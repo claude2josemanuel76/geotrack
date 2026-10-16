@@ -323,7 +323,7 @@ function pasoMaterial(c) {
   const sel = document.createElement('div');
   sel.className = 'elector';
   [['tablestaca', 'Tablestacas', 'Pantalla continua de perfiles'],
-   ['carril', 'Carriles hincados', 'Carriles discretos con entibación entre ellos']]
+   ['carril', 'Carriles hincados', 'Solo en cohesivos sin agua: el terreno arquea entre perfiles']]
   .forEach(([v, t, d]) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -359,9 +359,6 @@ function pasoMaterial(c) {
     s.addEventListener('input', () => { a.carril = s.value || null; marcarSucio(); });
     envolver(r, 'Carril', s);
     campo(r, 'Separación máxima entre carriles (m)', a, 'sMax', { tipo: 'number', paso: '0.1' });
-    campo(r, 'Entibación entre carriles', a, 'sigEnt', { numerico: true, ancho: true, opciones: [
-      [10, 'Madera C24 (σ 10 MPa)'], [160, 'Chapa de acero (σ 160 MPa)'],
-    ]});
     campo(r, 'Límite elástico del carril (MPa)', a, 'fyC', { tipo: 'number', paso: '10' });
   } else {
     const s = document.createElement('select');

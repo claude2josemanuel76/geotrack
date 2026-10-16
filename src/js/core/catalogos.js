@@ -50,7 +50,12 @@ function normalizarCarril(c, origen, avisos) {
   if (!(num(c.W) > 0) || !(num(c.Ix) > 0)) {
     avisos.push(`${origen} · ${nom}: faltan W o Ix; se omite.`); return null;
   }
-  return { nom, kg: num(c.kg), A: num(c.A), Ix: num(c.Ix), W: num(c.W), h: num(c.h), b: num(c.b), origen };
+  return { nom, kg: num(c.kg), A: num(c.A), Ix: num(c.Ix), W: num(c.W),
+           h: num(c.h), b: num(c.b),
+           /* cotas de la sección, solo para dibujarla; si faltan se estiman */
+           cab: num(c.cab), ea: num(c.ea), ep: num(c.ep),
+           tipo: c.tipo === 'grua' ? 'grua' : 'vignole',
+           origen };
 }
 
 function normalizarSuelo(s, origen, avisos) {

@@ -550,6 +550,34 @@ export function dictamen(R) {
 
   /* ---------- lo que afecta al elemento hincado ---------- */
   if (carril) {
+    /* Aplicabilidad. Entre carriles no se entiba: el terreno tiene que
+       sostenerse solo, por arqueo entre perfiles. Eso lo hace un suelo
+       cohesivo y no lo hace un granular, ni ningún suelo con agua. */
+    const hastaFondo = [];
+    let zz = 0;
+    for (const L of R.estratos) {
+      if (zz < inp.H) hastaFondo.push(L);
+      zz += +L.e || 0;
+    }
+    const granulares = hastaFondo.filter(L => L.dr !== 'coh');
+    L.push({ g: 'elemento', c: 'Terreno apto para carriles sin entibación',
+      v: granulares.length
+        ? 'hay ' + granulares.length + ' estrato' + (granulares.length > 1 ? 's' : '')
+          + ' no cohesivo sobre el fondo: ' + granulares.map(x => x.n).join(', ')
+        : 'todos los estratos sobre el fondo son cohesivos',
+      e: 'cohesivo en toda la altura libre', ok: granulares.length === 0,
+      n: 'Sin entibación el terreno salva el vano entre carriles por arqueo, '
+       + 'cosa que un granular no hace' });
+
+    const aguaEnAltura = inp.nfT < inp.H - 0.01;
+    L.push({ g: 'elemento', c: 'Ausencia de agua',
+      v: aguaEnAltura
+        ? 'nivel freático a ' + f2(inp.nfT) + ' m, por encima del fondo (' + f2(inp.H) + ' m)'
+        : 'sin agua por encima del fondo de excavación',
+      e: 'nivel freático bajo el fondo', ok: !aguaEnAltura,
+      n: 'El agua arrastra el terreno por el hueco entre carriles: con nivel freático '
+       + 'en la altura libre la solución no es válida' });
+
     const Madm = carril.c.W * R.sadmC / 1000;          // kN·m por carril
     L.push({ g: 'elemento', c: 'Capacidad estructural del carril',
       v: 'M = ' + f1(carril.M) + ' kN·m frente a ' + f1(Madm) + ' kN·m admisibles',
@@ -621,7 +649,7 @@ export function calcular(modelo, opciones = {}) {
     nfT: +m.agua.nfT, nfI: +m.agua.nfI,
     FS: 1.5, gM: +m.acero.gM, fyT: +m.acero.fyT, fyC: +m.acero.fyC,
     alfa: +m.hip.alfa, optMin: !!m.hip.optMin, optGrieta: !!m.hip.optGrieta,
-    sigEnt: +m.acero.sigEnt, sMaxAdm: +m.acero.sMax,
+    sMaxAdm: +m.acero.sMax,
     apoyos: (m.geom.apoyos || []).map(a => ({ z: +a.z, tipo: a.tipo, k: +a.k || 1e6 }))
                                  .sort((a, b) => a.z - b.z),
   };

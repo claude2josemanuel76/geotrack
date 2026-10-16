@@ -15,6 +15,8 @@
  * Coordenadas en metros: u a lo largo del muro, v hacia el trasdós.
  * @returns {{pts: number[][], tipo: string}}
  */
+const nudos = (n, b, v) => Array.from({ length: n + 1 }, (_, k) => [k * b, v(k)]);
+
 export function plantaTablestaca(t, nPasos) {
   const b = (t ? t.b : 600) / 1000, h = (t ? t.h : 300) / 1000;
   const fam = ((t && (t.fam || t.serie)) || '').toLowerCase();
@@ -27,7 +29,7 @@ export function plantaTablestaca(t, nPasos) {
       add(o + 0.70 * b, h / 2); add(o + 0.88 * b, -h / 2);
     }
     add(nPasos * b, -h / 2);
-    return { pts: p, tipo: 'Omega (sombrero)' };
+    return { pts: p, tipo: 'Omega (sombrero)', nudos: nudos(nPasos, b, () => -h / 2) };
   }
   if (fam.includes('zeta') || fam.startsWith('az')) { // Z, enclavamiento en las alas
     for (let k = 0; k < nPasos; k++) {
@@ -36,7 +38,8 @@ export function plantaTablestaca(t, nPasos) {
       else { add(o, h / 2); add(o + 0.35 * b, h / 2); add(o + 0.65 * b, -h / 2); }
     }
     add(nPasos * b, nPasos % 2 === 0 ? -h / 2 : h / 2);
-    return { pts: p, tipo: 'Z (enclavamiento en las alas)' };
+    return { pts: p, tipo: 'Z (enclavamiento en las alas)',
+             nudos: nudos(nPasos, b, k => (k % 2 === 0 ? -h / 2 : h / 2)) };
   }
   if (fam.includes('gu') || fam.includes('pu') || fam.includes('larssen')) {
     for (let k = 0; k < nPasos; k++) {
@@ -44,44 +47,102 @@ export function plantaTablestaca(t, nPasos) {
       add(o, 0); add(o + 0.20 * b, s * h / 2); add(o + 0.80 * b, s * h / 2);
     }
     add(nPasos * b, 0);
-    return { pts: p, tipo: 'U (enclavamiento en el eje)' };
+    return { pts: p, tipo: 'U (enclavamiento en el eje)', nudos: nudos(nPasos, b, () => 0) };
   }
   for (let k = 0; k < nPasos; k++) {                  // chapa KANALA o perfil ligero LP
     const o = k * b;
     add(o, -h / 2); add(o + 0.18 * b, h / 2); add(o + 0.82 * b, h / 2);
   }
   add(nPasos * b, -h / 2);
-  return { pts: p, tipo: 'Trapecial (chapa o perfil ligero)' };
+  return { pts: p, tipo: 'Trapecial (chapa o perfil ligero)', nudos: nudos(nPasos, b, () => -h / 2) };
 }
 
 /**
  * Silueta de un carril en el plano vertical, centrada en el origen.
- * Proporciones tipo Vignole deducidas del canto y del ancho de patín.
- * Coordenadas en metros: u transversal, w vertical (positivo hacia arriba).
- * @returns {{pts: number[][], tipo: string}}
+ * Se construye con las cotas de catálogo: canto, ancho de patín, ancho de
+ * cabeza, espesor de alma y espesor de patín. Si alguna falta se estima
+ * con proporciones del tipo correspondiente, pero los catálogos de fábrica
+ * las traen todas.
+ *
+ * Vignole (EN 13674): patín ancho y delgado, alma esbelta, cabeza alta.
+ * Grúa (DIN 536): casi simétrico, alma muy gruesa y cabeza ancha y plana.
+ *
+ * Coordenadas en metros: u transversal, w vertical hacia arriba.
+ * @returns {{pts: number[][], tipo: string, cotas: object}}
  */
 export function seccionCarril(c) {
-  const b = (c ? c.b : 150) / 1000;          // ancho del patín
-  const h = (c ? c.h : 160) / 1000;          // canto total
-  const bc = 0.52 * b;                       // ancho de cabeza
-  const ec = 0.10 * b;                       // espesor del alma
-  const hp = 0.13 * h;                       // altura del patín
-  const hc = 0.28 * h;                       // altura de la cabeza
-  const w0 = -h / 2;                         // cara inferior del patín
+  const grua = c && c.tipo === 'grua';
+  const b  = (c && c.b  ? c.b  : 150) / 1000;                   // ancho de patín
+  const h  = (c && c.h  ? c.h  : 160) / 1000;                   // canto total
+  const bc = (c && c.cab ? c.cab : (grua ? 0.50 : 0.47) * b * 1000) / 1000;
+  const ea = (c && c.ea  ? c.ea  : (grua ? 0.26 : 0.11) * b * 1000) / 1000;
+  const ep = (c && c.ep  ? c.ep  : (grua ? 0.24 : 0.09) * h * 1000) / 1000;
 
-  /* medio contorno, de la base hacia arriba; luego se refleja */
+  const hc = (grua ? 0.34 : 0.30) * h;        // altura de cabeza
+  const hAlma = h - ep - hc;                  // tramo recto de alma
+  const w0 = -h / 2;                          // cara inferior del patín
+  const rc = (grua ? 0.10 : 0.16) * bc;       // retranqueo del redondeo de cabeza
+
+  /* Medio contorno, del patín hacia arriba. Se refleja después. */
   const medio = [
-    [b / 2, w0],
-    [b / 2, w0 + 0.45 * hp],
-    [ec / 2 + 0.08 * b, w0 + hp],
-    [ec / 2, w0 + hp + 0.18 * (h - hp - hc)],
-    [ec / 2, w0 + hp + 0.82 * (h - hp - hc)],
-    [bc / 2 + 0.03 * b, w0 + h - hc],
-    [bc / 2, w0 + h - 0.72 * hc],
-    [bc / 2 - 0.06 * b, w0 + h],
+    [b / 2,              w0],                                   // punta del patín
+    [b / 2,              w0 + 0.42 * ep],                       // canto del patín
+    [ea / 2 + 0.10 * b,  w0 + ep],                              // final del chaflán
+    [ea / 2,             w0 + ep + 0.22 * hAlma],               // acuerdo con el alma
+    [ea / 2,             w0 + ep + 0.78 * hAlma],               // alma recta
+    [bc / 2,             w0 + ep + hAlma + 0.18 * hc],          // bajo la cabeza
+    [bc / 2,             w0 + h - 0.30 * hc],                   // costado de la cabeza
+    [bc / 2 - rc,        w0 + h],                               // coronación
   ];
   const pts = [...medio, ...medio.slice().reverse().map(([u, w]) => [-u, w])];
-  return { pts, tipo: 'Carril Vignole' };
+  return {
+    pts,
+    tipo: grua ? 'Carril de grúa (DIN 536)' : 'Carril Vignole (EN 13674)',
+    cotas: { b: b * 1000, h: h * 1000, cab: bc * 1000, ea: ea * 1000, ep: ep * 1000 },
+  };
+}
+
+/**
+ * Convierte una poligonal abierta en el contorno cerrado de una chapa de
+ * espesor e, desplazando la línea media a un lado y a otro. Es lo que
+ * permite dibujar la tablestaca como sección de verdad y no como un trazo.
+ * El inglete se limita para que los quiebros agudos no disparen la punta.
+ */
+export function engrosar(pts, e) {
+  const n = pts.length;
+  if (n < 2 || !(e > 0)) return pts.slice();
+  const d = e / 2;
+
+  const normal = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    return [-dy / l, dx / l];
+  };
+
+  const lado = signo => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const nAnt = i > 0 ? normal(pts[i - 1], pts[i]) : null;
+      const nSig = i < n - 1 ? normal(pts[i], pts[i + 1]) : null;
+      let nx, ny, k = 1;
+      if (!nAnt) { nx = nSig[0]; ny = nSig[1]; }
+      else if (!nSig) { nx = nAnt[0]; ny = nAnt[1]; }
+      else {
+        nx = nAnt[0] + nSig[0]; ny = nAnt[1] + nSig[1];
+        const l = Math.hypot(nx, ny);
+        if (l < 1e-9) { nx = nAnt[0]; ny = nAnt[1]; }
+        else {
+          nx /= l; ny /= l;
+          /* 1/cos(θ/2) para que el espesor se mantenga en el quiebro */
+          k = Math.min(3, 1 / Math.max(nx * nAnt[0] + ny * nAnt[1], 0.34));
+        }
+      }
+      out.push([pts[i][0] + signo * d * k * nx, pts[i][1] + signo * d * k * ny]);
+    }
+    return out;
+  };
+
+  return [...lado(1), ...lado(-1).reverse()];
 }
 
 /** Caja envolvente de una lista de puntos [[a,b], …]. */

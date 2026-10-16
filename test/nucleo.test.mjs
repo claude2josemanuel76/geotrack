@@ -3,7 +3,7 @@ import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();                      // los catálogos existen antes de tocar el modelo
 import { calcular } from '../src/js/core/calculo.js';
 import { modeloPorDefecto, migrar, validar } from '../src/js/core/proyecto.js';
-import { PERFILES, perfilPorNombre } from '../src/js/core/catalogos.js';
+import { PERFILES, SUELOS, perfilPorNombre } from '../src/js/core/catalogos.js';
 
 let fallos = 0, total = 0;
 const ok = (cond, msg) => { total++; if (!cond) { fallos++; console.log('  FALLO:', msg); } };
@@ -61,8 +61,8 @@ const mv = modeloPorDefecto(); mv.geom.apoyos = [{ z:5, tipo:'codal', k:1e6 }];
 ok(validar(mv).length === 1, 'la validación no detecta el apoyo bajo el fondo');
 const mig = migrar({ esquema:1, geom:{ H:3, Lm:20, modo:'anclada', za:1.2 },
   estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5 }] });
-ok(mig.esquema === 5 && mig.geom.apoyos.length === 1 && mig.estratos[0].kh > 0, 'la migración de esquema falla');
-console.log('6 validación y migración de esquema 1 → 5: correctas');
+ok(mig.esquema === 6 && mig.geom.apoyos.length === 1 && mig.estratos[0].kh > 0, 'la migración de esquema falla');
+console.log('6 validación y migración de esquema 1 → 6: correctas');
 
 /* 7 · auditoría 1.0.1 · el ancho eficaz debe aplicarse a los carriles también con apoyos */
 const mc = modeloPorDefecto(); mc.geom.H = 4; mc.geom.apoyos = [{ z:1.2, tipo:'codal', k:1e6 }];
@@ -213,8 +213,21 @@ ok(contiguos.every(x => Math.abs(x.D - Rt2.gob.tab.D) < 1e-9),
    'un carril con ancho eficaz completo debería dar la misma hinca que la pantalla');
 console.log('19b', contiguos.length, 'carriles con f = 1 → todos con D =', f2(Rt2.gob.tab.D));
 
+/* Caso realmente apto para carriles: cohesivo en toda la altura y sin agua
+   por encima del fondo. Es la única situación en la que la solución vale. */
+function modeloCarril() {
+  const x = modeloPorDefecto();
+  x.acero.elemento = 'carril';
+  x.agua.nfT = 12; x.agua.nfI = 4;
+  x.estratos = [
+    { ...SUELOS.find(s => s.n === 'Arcilla firme (CL/CH)'), e: 4 },
+    { ...SUELOS.find(s => s.n === 'Arcilla dura / marga (CH)'), e: 12 },
+  ];
+  return x;
+}
+
 /* 22 · el automático se queda con el más ligero QUE CUMPLE, no con el más ligero */
-const mauto = modeloPorDefecto(); mauto.acero.elemento = 'carril';
+const mauto = modeloCarril();
 const Rauto = calcular(mauto);
 const car = Rauto.mejorCarril;
 const MadmAuto = car.c.W * Rauto.sadmC / 1000;
@@ -241,12 +254,59 @@ console.log('20 agrupación →', gE.length, 'del elemento ·', gS.length, 'del 
 const m4 = migrar({ esquema:4, geom:{ H:3, Lm:20, apoyos:[] },
   acero:{ perfil:null, carril:'UIC 54 / 54E1' },
   estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5, kh:20000 }] });
-ok(m4.esquema === 5 && m4.acero.elemento === 'carril',
+ok(m4.esquema === 6 && m4.acero.elemento === 'carril',
    'la migración 4 → 5 no deduce el elemento');
 const m4b = migrar({ esquema:4, geom:{ H:3, Lm:20, apoyos:[] }, acero:{},
   estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5, kh:20000 }] });
 ok(m4b.acero.elemento === 'tablestaca', 'por defecto debería ser tablestaca');
 console.log('21 migración 4 → 5 → elemento', m4.acero.elemento, '/', m4b.acero.elemento);
+
+
+/* ============================================================
+   Aplicabilidad de la solución con carriles
+   ------------------------------------------------------------
+   Entre carriles no se entiba: el terreno salva el vano por
+   arqueo. Eso exige cohesivo y exige que no haya agua.
+   ============================================================ */
+
+const dicDe = (R, txt) => R.dic.R.find(x => x.c.includes(txt));
+
+/* 23 · cohesivo y seco: la solución es aplicable */
+const Rok = calcular(modeloCarril());
+ok(dicDe(Rok, 'Terreno apto').ok, 'un cohesivo debería admitir carriles');
+ok(dicDe(Rok, 'Ausencia de agua').ok, 'sin agua sobre el fondo no debería haber objeción');
+ok(Rok.dic.okElemento, 'el elemento debería cumplir en un caso apto');
+console.log('23 cohesivo y seco → carriles aplicables ·', Rok.mejorCarril.c.nom);
+
+/* 24 · un granular sobre el fondo invalida la solución */
+const mg = modeloCarril();
+mg.estratos = [{ ...SUELOS.find(s => s.n === 'Arena media densa (SP/SW)'), e: 4 },
+               { ...SUELOS.find(s => s.n === 'Arcilla dura / marga (CH)'), e: 12 }];
+const Rg = calcular(mg);
+ok(!dicDe(Rg, 'Terreno apto').ok, 'un granular sobre el fondo debería invalidar los carriles');
+ok(!Rg.dic.okElemento, 'el bloque del elemento no puede dar por bueno un granular');
+console.log('24 granular sobre el fondo → no aplicable:', dicDe(Rg, 'Terreno apto').v);
+
+/* 25 · agua por encima del fondo invalida la solución */
+const ma = modeloCarril(); ma.agua.nfT = 1.5;      // H = 3 m
+const Ra = calcular(ma);
+ok(!dicDe(Ra, 'Ausencia de agua').ok, 'con agua en la altura libre no valen carriles');
+console.log('25 agua a 1,5 m con H = 3 m → no aplicable');
+
+/* 26 · con tablestaca ninguna de las dos objeciones aparece */
+const mt3 = modeloPorDefecto();
+const Rt3 = calcular(mt3);
+ok(!dicDe(Rt3, 'Terreno apto'), 'la objeción de terreno no procede con tablestaca');
+ok(!dicDe(Rt3, 'Ausencia de agua'), 'la objeción de agua no procede con tablestaca');
+console.log('26 tablestaca → sin objeciones de aplicabilidad');
+
+/* 27 · sigEnt desaparece del modelo */
+const m5 = migrar({ esquema:5, geom:{ H:3, Lm:20, apoyos:[] },
+  acero:{ sigEnt:160, elemento:'carril' },
+  estratos:[{ n:'X', dr:'coh', e:10, g:18, gs:20, phi:24, c:5, cu:60, N:8, dd:0.5, kh:12000 }] });
+ok(m5.acero.sigEnt === undefined, 'la migración 5 → 6 debería quitar sigEnt');
+ok(m5.esquema === 6, 'la migración 5 → 6 no actualiza el esquema');
+console.log('27 migración 5 → 6 → sigEnt retirado');
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

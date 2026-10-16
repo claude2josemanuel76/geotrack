@@ -273,7 +273,7 @@ button.quitar {
 
 /* ---------- vista de la sección del perfil ---------- */
 .perfil-vista {
-  display: grid; grid-template-columns: minmax(300px, 460px) 1fr;
+  display: grid; grid-template-columns: minmax(340px, 540px) 1fr;
   gap: 18px; height: 100%; overflow: auto; padding: 14px 18px;
 }
 .perfil-vista h3 {

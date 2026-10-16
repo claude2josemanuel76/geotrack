@@ -23,7 +23,6 @@ const P3 = (x, y, z, kz = 1) =>
 const CG = ['#E3D3B0', '#D8C39C', '#C9B287', '#BCA478', '#AF976C'];
 const CC = ['#B7BFB6', '#A8B1A7', '#9FA9A0', '#949E95', '#89948A'];
 const ACERO = '#4A6572';
-const MADERA = '#A9814F';
 
 export function vista3D(R) {
   if (!R || !R.gob) return svgVacio('Calcula para ver la perspectiva.');
@@ -45,7 +44,7 @@ export function vista3D(R) {
   if (esCarril) {
     nEl = Math.max(3, Math.min(9, Math.round(4.8 / Math.max(sep, 0.25))));
     B = nEl * sep;
-    tipo = 'Carriles hincados con entibación';
+    tipo = 'Carriles hincados · el terreno arquea entre perfiles';
   } else {
     nEl = Math.max(4, Math.min(8, Math.round(4.8 / bEl)));
     const r = plantaTablestaca(t0, nEl);
@@ -94,12 +93,20 @@ export function vista3D(R) {
 
   /* --- 4 · el elemento hincado --- */
   if (esCarril) {
-    /* entibación entre carriles, retranqueada al trasdós */
+    /* Entre carriles NO se entiba: queda a la vista el propio terreno, que
+       salva el vano por arqueo. Se dibuja con sus estratos y en sombra,
+       porque está retranqueado respecto de los perfiles. */
     for (let k = 0; k < nEl; k++) {
       const x1 = k * sep + bEl, x2 = (k + 1) * sep;
       if (x2 <= x1) continue;
-      add([[x1, yI, 0], [x2, yI, 0], [x2, yI, -H], [x1, yI, -H]],
-          tono(MADERA, 1), 6, 1, 'rgba(0,0,0,.30)');
+      let za = 0;
+      estratos.forEach((L, i) => {
+        const z1 = -za, z2 = -Math.min(za + L.e, H); za += L.e;
+        if (-z1 >= H) return;
+        const col = (L.dr === 'coh' ? CC : CG)[i % 5];
+        add([[x1, yI, z1], [x2, yI, z1], [x2, yI, z2], [x1, yI, z2]],
+            tono(col, 0.80), 6, 1, 'rgba(0,0,0,.22)');
+      });
     }
     /* cada carril, como un prisma de b × h */
     for (let k = 0; k < nEl; k++) {
@@ -244,7 +251,9 @@ export function vista3D(R) {
      + `</text>`;
   s += `<text x="${mg}" y="${HS - 8}" font-size="9" fill="#66716B">`
      + `La parte hincada se representa en transparencia. Vista desde la excavación, por encima `
-     + `de la coronación${kz < 0.985 ? ' · escala vertical ×' + f2(kz) : ''}.</text>`;
+     + `de la coronación${kz < 0.985 ? ' · escala vertical ×' + f2(kz) : ''}.`
+     + (esCarril ? ' Entre carriles no se entiba: el terreno salva el vano por arqueo.' : '')
+     + `</text>`;
 
   return s + '</svg>';
 }

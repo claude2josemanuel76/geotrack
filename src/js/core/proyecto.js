@@ -9,7 +9,7 @@
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
 
-export const ESQUEMA = 5;
+export const ESQUEMA = 6;
 
 /* Suelos de arranque, referenciados por nombre y no por posición. */
 const SUELOS_INICIALES = [
@@ -37,7 +37,7 @@ export function modeloPorDefecto() {
     /* elemento: con qué se resuelve la contención, tablestaca o carriles.
        perfil y carril se guardan por NOMBRE; null = elección automática. */
     acero: { elemento:'tablestaca',
-             fyT:270, fyC:300, gM:1.5, sigEnt:10, sMax:2.5,
+             fyT:270, fyC:300, gM:1.5, sMax:2.5,
              perfil:null, carril:null, soloSBH:true },
     hip: { alfa:0.5, optMin:true, optGrieta:false },
     normativa: { marco:'cte', situa:'pt', sensibles:true,
@@ -70,6 +70,11 @@ const MIGRACIONES = {
     /* Hasta ahora se calculaban las dos cosas a la vez y se enseñaban juntas.
        Si el proyecto tenía carril fijado y no tablestaca, lo suyo es carriles. */
     p.acero.elemento = (p.acero.carril && !p.acero.perfil) ? 'carril' : 'tablestaca';
+    return p;
+  },
+  5: p => {                       // 5 → 6: entre carriles no se entiba
+    p.acero = p.acero || {};
+    delete p.acero.sigEnt;        // no lo usaba ningún cálculo y daba idea equivocada
     return p;
   },
 };

@@ -1,7 +1,7 @@
 {
   "id": "carriles",
   "nombre": "Carriles ferroviarios y de grúa",
-  "fuente": "Valores orientativos",
+  "fuente": "Perfil y cotas de sección según EN 13674 (Vignole) y DIN 536 (grúa); valores de cálculo orientativos",
   "tipo": "carriles",
   "carriles": [
     {
@@ -11,7 +11,11 @@
       "Ix": 900,
       "W": 140,
       "h": 128,
-      "b": 114
+      "b": 114,
+      "tipo": "vignole",
+      "cab": 58,
+      "ea": 12,
+      "ep": 11
     },
     {
       "nom": "Carril 40 kg/m",
@@ -20,7 +24,11 @@
       "Ix": 1249,
       "W": 178,
       "h": 138,
-      "b": 125
+      "b": 125,
+      "tipo": "vignole",
+      "cab": 62,
+      "ea": 13,
+      "ep": 12
     },
     {
       "nom": "Carril 45 kg/m",
@@ -29,7 +37,11 @@
       "Ix": 1610,
       "W": 205,
       "h": 142,
-      "b": 130
+      "b": 130,
+      "tipo": "vignole",
+      "cab": 65,
+      "ea": 13.5,
+      "ep": 12.5
     },
     {
       "nom": "S49 / 49E1",
@@ -38,7 +50,11 @@
       "Ix": 1819,
       "W": 240,
       "h": 149,
-      "b": 125
+      "b": 125,
+      "tipo": "vignole",
+      "cab": 67,
+      "ea": 14,
+      "ep": 13
     },
     {
       "nom": "UIC 50 / 50E5",
@@ -47,7 +63,11 @@
       "Ix": 2039,
       "W": 250,
       "h": 153,
-      "b": 140
+      "b": 140,
+      "tipo": "vignole",
+      "cab": 70,
+      "ea": 15.5,
+      "ep": 13.5
     },
     {
       "nom": "UIC 54 / 54E1",
@@ -56,7 +76,11 @@
       "Ix": 2338,
       "W": 279,
       "h": 159,
-      "b": 140
+      "b": 140,
+      "tipo": "vignole",
+      "cab": 70,
+      "ea": 16,
+      "ep": 13.7
     },
     {
       "nom": "UIC 60 / 60E1",
@@ -65,7 +89,11 @@
       "Ix": 3038,
       "W": 334,
       "h": 172,
-      "b": 150
+      "b": 150,
+      "tipo": "vignole",
+      "cab": 72,
+      "ea": 16.5,
+      "ep": 14
     },
     {
       "nom": "Carril grúa A75",
@@ -74,7 +102,11 @@
       "Ix": 1207,
       "W": 193,
       "h": 85,
-      "b": 150
+      "b": 150,
+      "tipo": "grua",
+      "cab": 75,
+      "ea": 38,
+      "ep": 20
     },
     {
       "nom": "Carril grúa A100",
@@ -83,7 +115,11 @@
       "Ix": 2189,
       "W": 298,
       "h": 95,
-      "b": 200
+      "b": 200,
+      "tipo": "grua",
+      "cab": 100,
+      "ea": 60,
+      "ep": 24
     }
   ]
 }
