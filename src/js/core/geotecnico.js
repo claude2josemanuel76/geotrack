@@ -274,8 +274,8 @@ export function aEstratosDeProyecto(leidos) {
 
     const cu = x.cu !== null && x.cu !== undefined ? +x.cu : null;
     const phi = x.phi !== null && x.phi !== undefined ? +x.phi : null;
-    /* Cohesivo si da cu, o si la descripción lo dice; si no, granular. */
-    const dr = (cu > 0 || (ref.dr === 'coh' && cu !== 0)) ? ref.dr || 'gran' : (ref.dr || 'gran');
+    /* Si el origen dice el comportamiento, manda; si no, el del suelo parecido. */
+    const dr = (x.dr === 'coh' || x.dr === 'gran') ? x.dr : (ref.dr || 'gran');
 
     const e = {
       n: x.nombre || ref.n || ('Estrato ' + (i + 1)),
@@ -304,6 +304,34 @@ export function aEstratosDeProyecto(leidos) {
       + 'aparecen marcados en la tabla.');
   }
   return { estratos, avisos };
+}
+
+/**
+ * Normaliza la lista que devuelve un modelo de lenguaje a la misma forma que
+ * produce analizarTabla, para que siga exactamente el mismo camino: revisión
+ * en pantalla, completado desde la biblioteca y aprobación del usuario.
+ */
+export function normalizarDeIA(lista) {
+  const n = v => (v === null || v === undefined || v === '' || !isFinite(+v) ? null : +v);
+  const leidos = (lista || []).map((x, i) => ({
+    nombre: String(x.nombre || x.n || '').trim() || ('Estrato ' + (i + 1)),
+    desde: n(x.desde), hasta: n(x.hasta),
+    e: n(x.espesor !== undefined ? x.espesor : x.e),
+    dr: x.dr === 'coh' || x.dr === 'gran' ? x.dr : null,
+    phi: n(x.phi), c: n(x.c), cu: n(x.cu),
+    g: n(x.g), gs: n(x.gs), N: n(x.N), kh: n(x.kh), dd: n(x.dd),
+    fila: i + 1, deducido: [],
+  }));
+  let prev = 0;
+  leidos.forEach(e => {
+    if (!(e.e > 0)) {
+      if (e.desde !== null && e.hasta !== null) e.e = e.hasta - e.desde;
+      else if (e.hasta !== null) { e.e = e.hasta - prev; e.deducido.push('espesor'); }
+    }
+    if (e.hasta !== null) prev = e.hasta;
+    else if (e.e > 0) prev += e.e;
+  });
+  return leidos;
 }
 
 /* --- entrada desde texto plano o CSV -------------------------------- */

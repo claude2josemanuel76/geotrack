@@ -6,7 +6,8 @@
    marcados como asumidos, y hasta que no se acepta no se toca
    nada. Un estudio geotécnico se interpreta, no se obedece.
    ============================================================ */
-import { analizarTabla, filasDeTexto, aEstratosDeProyecto } from '../core/geotecnico.js';
+import { analizarTabla, filasDeTexto, aEstratosDeProyecto,
+         normalizarDeIA } from '../core/geotecnico.js';
 
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '' : String(x).replace('.', ','));
 
@@ -41,6 +42,8 @@ export function abrirImportador(origen) {
     let estratos = [];
     let candidatas = [];
     let avisos = [...(origen.avisos || [])];
+    let ia = { configurada: false };
+    let trabajando = false;
 
     const cerrar = valor => { fondo.remove(); resolve(valor); };
 
@@ -76,6 +79,7 @@ export function abrirImportador(origen) {
       });
 
       if (!estratos.length) {
+        caja.appendChild(bloqueIA());
         caja.appendChild(zonaPegar(interpretar, candidatas));
       } else {
         const p = document.createElement('p');
@@ -89,6 +93,7 @@ export function abrirImportador(origen) {
         const sum = document.createElement('summary');
         sum.textContent = 'La tabla no es la correcta · pegar otra a mano';
         det.appendChild(sum);
+        det.appendChild(bloqueIA());
         det.appendChild(zonaPegar(interpretar, candidatas));
         caja.appendChild(det);
       }
@@ -173,6 +178,119 @@ export function abrirImportador(origen) {
       return env;
     }
 
+    /* La interpretación asistida saca el texto del equipo, así que se presenta
+       como lo que es: una excepción, explicada y con confirmación aparte. */
+    function bloqueIA() {
+      const d = document.createElement('div');
+      d.className = 'bloque-ia';
+      const t = document.createElement('b');
+      t.textContent = 'Interpretar con ayuda de IA';
+      d.appendChild(t);
+
+      const p = document.createElement('p');
+      p.className = 'ayuda';
+      p.textContent = ia.configurada
+        ? 'Envía el texto del estudio a la API de Anthropic para que extraiga la '
+          + 'estratigrafía. El texto SALE DE ESTE EQUIPO. Lo que devuelva se revisa '
+          + 'en esta misma tabla antes de aplicarse.'
+        : 'Puedes pedirle a un modelo de lenguaje que interprete el estudio cuando la '
+          + 'lectura automática no lo consiga. Hace falta una clave propia de la API de '
+          + 'Anthropic, y ten en cuenta que el texto del estudio saldría de este equipo.';
+      d.appendChild(p);
+
+      if (pidiendoClave) { d.appendChild(campoClave()); return d; }
+
+      if (trabajando) {
+        const e = document.createElement('p');
+        e.className = 'ayuda';
+        e.textContent = 'Interpretando…';
+        d.appendChild(e);
+        return d;
+      }
+
+      const fila = document.createElement('div');
+      fila.className = 'fila-ia';
+      if (ia.configurada) {
+        const b = document.createElement('button');
+        b.className = 'accion principal';
+        b.textContent = 'Enviar e interpretar con IA';
+        b.onclick = usarIA;
+        const cfg = document.createElement('button');
+        cfg.className = 'accion';
+        cfg.textContent = 'Cambiar clave';
+        cfg.onclick = configurarIA;
+        const pista = document.createElement('span');
+        pista.className = 'ayuda';
+        pista.textContent = 'clave ' + ia.pista + ' · modelo ' + ia.modelo;
+        fila.append(b, cfg, pista);
+      } else {
+        const cfg = document.createElement('button');
+        cfg.className = 'accion';
+        cfg.textContent = 'Configurar clave de la API…';
+        cfg.onclick = configurarIA;
+        fila.appendChild(cfg);
+      }
+      d.appendChild(fila);
+      return d;
+    }
+
+    /* Electron no admite window.prompt, así que la clave se pide aquí mismo. */
+    let pidiendoClave = false;
+    function configurarIA() { pidiendoClave = true; pintar(); }
+
+    function campoClave() {
+      const d = document.createElement('div');
+      d.className = 'fila-ia';
+      const i = document.createElement('input');
+      i.type = 'password';
+      i.placeholder = 'sk-ant-…';
+      i.autocomplete = 'off';
+      i.spellcheck = false;
+      i.className = 'clave-ia';
+      const g = document.createElement('button');
+      g.className = 'accion principal';
+      g.textContent = 'Guardar clave';
+      g.onclick = async () => {
+        try { ia = await window.hinca.iaConfigurar({ clave: i.value }); }
+        catch (e) { alert('No se ha podido guardar: ' + e.message); }
+        pidiendoClave = false;
+        pintar();
+      };
+      const b = document.createElement('button');
+      b.className = 'accion';
+      b.textContent = 'Cancelar';
+      b.onclick = () => { pidiendoClave = false; pintar(); };
+      const n = document.createElement('span');
+      n.className = 'ayuda';
+      n.textContent = 'Se guarda en la carpeta de datos de la aplicación, nunca en el proyecto.';
+      d.append(i, g, b, n);
+      return d;
+    }
+
+    async function usarIA() {
+      trabajando = true; pintar();
+      let r;
+      try { r = await window.hinca.iaInterpretar(origen.filas || [], origen.nombre); }
+      catch (e) { r = { ok: false, error: String(e.message || e) }; }
+      trabajando = false;
+      if (!r || r.cancelado) { pintar(); return; }
+      if (!r.ok) {
+        avisos = [...avisos, 'La interpretación con IA no ha salido: ' + (r.error || 'motivo desconocido')];
+        pintar(); return;
+      }
+      const leidos = normalizarDeIA(r.estratos);
+      const c = aEstratosDeProyecto(leidos);
+      estratos = c.estratos;
+      avisos = [
+        'Estratigrafía propuesta por el modelo a partir de ' + r.enviadas + ' líneas del '
+        + 'estudio. Revísala entera: es una interpretación, no una lectura.',
+        ...(r.notas ? ['Nota del modelo: ' + r.notas] : []),
+        ...c.avisos,
+      ];
+      if (!estratos.length) avisos.push('El modelo no ha encontrado ninguna estratigrafía.');
+      pintar();
+    }
+
     function zonaPegar(alInterpretar, previas) {
       const d = document.createElement('div');
       d.className = 'pegar';
@@ -200,7 +318,10 @@ export function abrirImportador(origen) {
       return d;
     }
 
-    interpretar(origen.filas || []);
+    (async () => {
+      try { ia = await window.hinca.iaEstado(); } catch { ia = { configurada: false }; }
+      interpretar(origen.filas || []);
+    })();
     fondo.addEventListener('mousedown', ev => { if (ev.target === fondo) cerrar(null); });
     document.addEventListener('keydown', function esc(ev) {
       if (ev.key === 'Escape') { document.removeEventListener('keydown', esc); cerrar(null); }
