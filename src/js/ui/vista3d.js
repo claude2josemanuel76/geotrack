@@ -20,20 +20,38 @@ const f1 = x => x.toFixed(1).replace('.', ',');
 const f2 = x => x.toFixed(2).replace('.', ',');
 const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
-const CG = ['#E3D3B0', '#D8C39C', '#C9B287', '#BCA478', '#AF976C'];
-const CC = ['#B7BFB6', '#A8B1A7', '#9FA9A0', '#949E95', '#89948A'];
+/* Paleta pastel por estrato, al estilo de GEO5: cada capa su color y su
+   trama, y el conjunto translúcido para que se vea lo enterrado. */
+const CAPAS = ['#F3CBCB', '#CDE6C4', '#C8D7F0', '#F4E9B4', '#E9CCEA', '#F8DCC2', '#CCE8E6'];
+const ARISTA = '#5A6672';
 const ACERO = '#53687A';
+const OPACO = 0.9;
+
+/** Trama geotécnica: punteado en granulares, rayado corto en cohesivos. */
+function tramas(estratos) {
+  return estratos.map((L, i) => {
+    const col = CAPAS[i % CAPAS.length];
+    const tinta = tono(col, 0.55);
+    const id = 'suelo' + i;
+    const marca = L.dr === 'coh'
+      ? '<line x1="1" y1="4" x2="7" y2="4" stroke="' + tinta + '" stroke-width="1"/>'
+      : '<circle cx="4" cy="4" r="1.1" fill="' + tinta + '"/>';
+    return { id, col,
+      def: '<pattern id="' + id + '" width="9" height="9" patternUnits="userSpaceOnUse">'
+         + '<rect width="9" height="9" fill="' + col + '"/>' + marca + '</pattern>' };
+  });
+}
 
 /* ============================================================
    Cámara
    ============================================================ */
 function crearCamara(B, Zvis) {
-  const dist = 1.32 * Math.max(B, Zvis, 3.5);
+  const dist = 3.1 * Math.max(B, Zvis, 3.5);
   const ang = 0.60;                                  // ~34° respecto de la normal al muro
   const o = {
     x: B / 2 - dist * Math.sin(ang),
     y: -dist * Math.cos(ang),                        // negativo: dentro de la excavación
-    z: 0.34 * Zvis + 0.9,                            // por encima de la coronación
+    z: 0.46 * Zvis + 1.4,                            // por encima de la coronación
   };
   /* Mirada horizontal al centro del muro: sin cabeceo no hay tercer punto de fuga. */
   let fx = B / 2 - o.x, fy = -o.y;
@@ -132,32 +150,35 @@ export function vista3D(R) {
 
   const C = crearCamara(B, Zvis);
   const caras = [];
-  const add = (pts, fill, orden, nor, op = 1, trazo = 'rgba(0,0,0,.26)') =>
+  const add = (pts, fill, orden, nor, op = 1, trazo = ARISTA) =>
     caras.push({ pts, fill, orden, nor, op, trazo });
 
+  const TR = tramas(estratos);
+  const relleno = i => 'url(#' + TR[Math.min(i, TR.length - 1)].id + ')';
+
   /* --- 1 · superficie del terreno retenido --- */
-  const L0 = estratos[0];
-  add([[0, yT, 0], [B, yT, 0], [B, Yd, 0], [0, Yd, 0]],
-      tono((L0.dr === 'coh' ? CC : CG)[0], 1.12), 0, [0, 0, 1]);
+  add([[0, yT, 0], [B, yT, 0], [B, Yd, 0], [0, Yd, 0]], relleno(0), 0, [0, 0, 1], OPACO);
 
   /* --- 2 · cara de corte en x = 0 --- */
   let ac = 0;
   estratos.forEach((L, i) => {
     const z1 = -ac, z2 = -Math.min(ac + L.e, Zvis); ac += L.e;
     if (-z1 >= Zvis) return;
-    const col = (L.dr === 'coh' ? CC : CG)[i % 5];
-    add([[0, yT, z1], [0, Yd, z1], [0, Yd, z2], [0, yT, z2]], tono(col, 0.88), 1, [-1, 0, 0]);
+    add([[0, yT, z1], [0, Yd, z1], [0, Yd, z2], [0, yT, z2]], relleno(i), 1, [-1, 0, 0], OPACO);
     if (z2 < -H) {
       const za = Math.min(z1, -H);
-      add([[0, yT, za], [0, -Yex, za], [0, -Yex, z2], [0, yT, z2]], tono(col, 0.95), 1, [-1, 0, 0]);
+      add([[0, yT, za], [0, -Yex, za], [0, -Yex, z2], [0, yT, z2]], relleno(i), 1, [-1, 0, 0], OPACO);
+      /* frente de la caja bajo la excavación: es lo que la cierra y le da
+         el aspecto de bloque de GEO5 en vez de una lámina suelta */
+      add([[0, -Yex, za], [B, -Yex, za], [B, -Yex, z2], [0, -Yex, z2]],
+          relleno(i), 1, [0, -1, 0], OPACO);
     }
   });
 
   /* --- 3 · fondo de la excavación --- */
   let acc = 0, Lf = estratos[0], j = 0;
   estratos.forEach((L, i) => { if (H >= acc && H < acc + L.e) { Lf = L; j = i; } acc += L.e; });
-  add([[0, yT, -H], [B, yT, -H], [B, -Yex, -H], [0, -Yex, -H]],
-      tono((Lf.dr === 'coh' ? CC : CG)[j % 5], 1.06), 2, [0, 0, 1]);
+  add([[0, yT, -H], [B, yT, -H], [B, -Yex, -H], [0, -Yex, -H]], relleno(j), 2, [0, 0, 1], 0.82);
 
   /* --- 4 · entre carriles no se entiba: queda el terreno arqueando --- */
   if (esCarril) {
@@ -168,16 +189,17 @@ export function vista3D(R) {
       estratos.forEach((L, i) => {
         const z1 = -za, z2 = -Math.min(za + L.e, H); za += L.e;
         if (-z1 >= H) return;
-        const col = (L.dr === 'coh' ? CC : CG)[i % 5];
         add([[x1, yI, z1], [x2, yI, z1], [x2, yI, z2], [x1, yI, z2]],
-            tono(col, 0.80), 3, [0, -1, 0]);
+            relleno(i), 3, [0, -1, 0], OPACO);
       });
     }
   }
 
-  /* --- 5 · el elemento hincado, sólido cerrado y solo la parte vista --- */
+  /* --- 5 · el elemento hincado --- */
   secciones.forEach(pol => {
     prisma(pol, 0, -H, ACERO, 6, 1, 'rgba(0,0,0,.34)').forEach(c => caras.push(c));
+    /* parte enterrada: se ve a través del terreno, con su contorno marcado */
+    prisma(pol, -H, -Zvis, ACERO, 10, 0.42, 'rgba(40,56,70,.55)').forEach(c => caras.push(c));
   });
 
   /* --- 6 · la parte hincada, en sección sobre el plano de corte ---
@@ -224,13 +246,15 @@ export function vista3D(R) {
 
   let s = `<svg viewBox="0 0 ${W} ${HS}" preserveAspectRatio="xMidYMid meet" role="img"`
         + ` aria-label="Perspectiva cónica del elemento hincado y del terreno">`;
+  s += '<defs>' + TR.map(t => t.def).join('') + '</defs>';
+  s += `<rect x="0" y="0" width="${W}" height="${HS}" fill="#ffffff"/>`;
 
   /* pintor: por grupos, y dentro de cada grupo de lo lejano a lo cercano */
   pintables.map(c => ({ c, d: dist(c) }))
            .sort((a, b) => a.c.orden - b.c.orden || b.d - a.d)
            .forEach(({ c }) => {
              s += `<polygon points="${poly(c.pts)}" fill="${c.fill}" fill-opacity="${c.op}"`
-                + ` stroke="${c.trazo}" stroke-width="0.7" stroke-linejoin="round"/>`;
+                + ` stroke="${c.trazo}" stroke-width="0.55" stroke-linejoin="round"/>`;
            });
 
   /* --- coronación de la tablestaca --- */
@@ -285,13 +309,14 @@ export function vista3D(R) {
 
   /* --- rótulos de estrato, al margen --- */
   ac = 0;
-  estratos.forEach(L => {
+  estratos.forEach((L, iL) => {
     const z1 = -ac, z2 = -Math.min(ac + L.e, Zvis); ac += L.e;
     if (-z1 >= Zvis) return;
     const p = pr([0, Yd, (z1 + z2) / 2]);
     s += `<line x1="10" y1="${p[1].toFixed(1)}" x2="${p[0].toFixed(1)}" y2="${p[1].toFixed(1)}"`
        + ` stroke="#9aa39b" stroke-width=".7" stroke-dasharray="3 2"/>`;
-    s += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2" fill="#9aa39b"/>`;
+    s += `<rect x="${(p[0] - 3).toFixed(1)}" y="${(p[1] - 3).toFixed(1)}" width="6" height="6"`
+       + ` fill="${TR[Math.min(iL, TR.length - 1)].col}" stroke="${ARISTA}" stroke-width=".6"/>`;
     s += `<text x="10" y="${(p[1] - 2).toFixed(1)}" font-size="10" fill="#3F3A2B">${esc(L.n)}</text>`;
     s += `<text x="10" y="${(p[1] + 9).toFixed(1)}" font-size="8.5" fill="#66716B">`
        + `${f1(-z1)}–${f1(-z2)} m · `
@@ -340,7 +365,7 @@ export function vista3D(R) {
      + `</text>`;
   s += `<text x="12" y="${HS - 8}" font-size="9" fill="#66716B">`
      + `Perspectiva cónica de dos puntos de fuga desde la excavación. La parte hincada `
-     + `se ve seccionada en el plano de corte.`
+     + `se ve a través del terreno, y seccionada en el plano de corte.`
      + (esCarril ? ' Entre carriles no se entiba: el terreno salva el vano por arqueo.' : '')
      + `</text>`;
 

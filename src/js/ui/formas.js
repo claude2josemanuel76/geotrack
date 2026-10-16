@@ -38,6 +38,30 @@ function plantaBase(t, nPasos) {
   const fam = ((t && (t.fam || t.serie)) || '').toLowerCase();
   const p = [], add = (u, v) => p.push([u, v]);
 
+  /* Chapa KANALA KD: no es un sombrero sino una chapa grecada con DOS valles
+     por ancho útil y los enclavamientos curvados en los dos extremos. Reparto
+     del ancho, simétrico y con los valles más largos que las crestas:
+       0,05 cresta · 0,09 alma · 0,22 valle · 0,09 alma · 0,10 cresta ·
+       0,09 alma · 0,22 valle · 0,09 alma · 0,05 cresta                 */
+  if (fam.includes('kanala') || /^kd/i.test((t && t.nom) || '')) {
+    const T = h / 2, F = -h / 2, lab = 0.11 * h;
+    for (let k = 0; k < nPasos; k++) {
+      const o = k * b;
+      add(o + 0.02 * b, T + lab);                    // labio de enclavamiento
+      add(o + 0.05 * b, T);
+      add(o + 0.14 * b, F); add(o + 0.36 * b, F);    // primer valle
+      add(o + 0.45 * b, T); add(o + 0.55 * b, T);    // cresta central
+      add(o + 0.64 * b, F); add(o + 0.86 * b, F);    // segundo valle
+      add(o + 0.95 * b, T);
+      add(o + 0.98 * b, T + lab);                    // labio de enclavamiento
+    }
+    return {
+      pts: p,
+      tipo: 'Chapa grecada de dos valles · KANALA KD',
+      nudos: nudos(nPasos, b, () => T + lab),
+    };
+  }
+
   /* Sombrero trapecial: cara ancha plana, dos almas inclinadas y dos alas
      cortas con el enclavamiento en la punta. Es la forma de las tres familias
      del catálogo SBH / Iguazuri —chapa KANALA KD, perfil ligero LP y OMEGA—,
