@@ -1,0 +1,122 @@
+/* ============================================================
+   HINCA Suite · Modelo de proyecto, versionado y migraciones
+   ------------------------------------------------------------
+   ESQUEMA se incrementa cada vez que cambia la forma del modelo.
+   Cada migración lleva un proyecto del esquema n al n+1, de modo
+   que los archivos guardados con versiones antiguas se siguen
+   abriendo en las nuevas.
+   ============================================================ */
+import { SUELOS } from './catalogos.js';
+import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
+
+export const ESQUEMA = 4;
+
+/* Suelos de arranque, referenciados por nombre y no por posición. */
+const SUELOS_INICIALES = [
+  ['Relleno antrópico suelto', 2.0],
+  ['Arena media densa (SP/SW)', 4.0],
+  ['Grava arenosa (GW)', 8.0],
+];
+
+function sueloInicial(nombre, e, i) {
+  const s = SUELOS.find(x => x.n === nombre) || SUELOS[i] || SUELOS[0];
+  if (!s) throw new Error('No hay catálogo de suelos cargado: llama antes a cargarCatalogos().');
+  return { ...s, e };
+}
+
+export function modeloPorDefecto() {
+  return {
+    esquema: ESQUEMA,
+    obra: { obra:'', cliente:'', ubic:'', expte:'', nnc:'NC-01',
+            elem:'Pantalla provisional de contención', redactor:'',
+            fecha: new Date().toISOString().slice(0, 10) },
+    geom: { H:3.0, Lm:20, apoyos:[] },
+    estratos: SUELOS_INICIALES.map(([n, e], i) => sueloInicial(n, e, i === 0 ? 0 : i === 1 ? 3 : 7)),
+    agua: { nfT:2.0, nfI:0.5 },
+    cargas: { q:10 },
+    /* perfil y carril se guardan por NOMBRE; null = elección automática */
+    acero: { fyT:270, fyC:300, gM:1.5, sigEnt:10, sMax:2.5,
+             perfil:null, carril:null, soloSBH:true },
+    hip: { alfa:0.5, optMin:true, optGrieta:false },
+    normativa: { marco:'cte', situa:'pt', sensibles:true,
+                 glo:1.8, sif:2.0, fon:2.5, pas:1.67, des:0.5 },
+  };
+}
+
+/* --- migraciones: la clave es el esquema de origen --- */
+const MIGRACIONES = {
+  1: p => {                       // 1 → 2: apoyo único pasa a lista de apoyos
+    p.geom.apoyos = (p.geom.modo === 'anclada' && p.geom.za != null)
+      ? [{ z:+p.geom.za, tipo:'codal', k:1e6 }] : [];
+    delete p.geom.modo; delete p.geom.za;
+    return p;
+  },
+  2: p => {                       // 2 → 3: módulo de balasto por estrato
+    p.estratos = (p.estratos || []).map(s => ({ kh:10000, ...s }));
+    return p;
+  },
+  3: p => {                       // 3 → 4: el perfil y el carril dejan de ser índices
+    p.acero = p.acero || {};
+    const iP = p.acero.perfilSel, iC = p.acero.carrilSel;
+    p.acero.perfil = (iP === null || iP === undefined) ? null : (PERFILES_1X[iP] || null);
+    p.acero.carril = (iC === null || iC === undefined) ? null : (CARRILES_1X[iC] || null);
+    delete p.acero.perfilSel; delete p.acero.carrilSel;
+    return p;
+  },
+};
+
+export function migrar(p) {
+  if (!p || typeof p !== 'object') throw new Error('Archivo de proyecto no válido');
+  let v = p.esquema || 1;
+  if (v > ESQUEMA) throw new Error(
+    `El proyecto se guardó con un esquema más nuevo (${v}) que el que entiende esta versión `
+    + `(${ESQUEMA}). Actualiza HINCA Suite para abrirlo.`);
+  while (v < ESQUEMA) {
+    const f = MIGRACIONES[v];
+    if (!f) throw new Error('No existe migración desde el esquema ' + v);
+    p = f(p); v++;
+  }
+  const base = modeloPorDefecto();
+  const out = {
+    ...base, ...p, esquema: ESQUEMA,
+    obra: { ...base.obra, ...(p.obra || {}) },
+    geom: { ...base.geom, ...(p.geom || {}) },
+    agua: { ...base.agua, ...(p.agua || {}) },
+    cargas: { ...base.cargas, ...(p.cargas || {}) },
+    acero: { ...base.acero, ...(p.acero || {}) },
+    hip: { ...base.hip, ...(p.hip || {}) },
+    normativa: { ...base.normativa, ...(p.normativa || {}) },
+  };
+  if (!Array.isArray(out.geom.apoyos)) out.geom.apoyos = [];
+  if (!Array.isArray(out.estratos) || !out.estratos.length) out.estratos = base.estratos;
+  return out;
+}
+
+/* --- validación previa al cálculo: devuelve la lista de problemas --- */
+export function validar(m) {
+  const err = [];
+  if (!(m.geom.H > 0)) err.push('La altura libre H debe ser mayor que cero.');
+  if (!(m.geom.Lm > 0)) err.push('La longitud de pantalla debe ser mayor que cero.');
+  if (!m.estratos.length) err.push('Debe definirse al menos un estrato.');
+  const OBLIG = ['e','g','gs','phi','c','N','dd','kh'];
+  m.estratos.forEach((s, i) => {
+    const faltan = OBLIG.filter(k => s[k] === undefined || s[k] === null || Number.isNaN(+s[k]));
+    if (faltan.length) err.push(`Estrato ${i + 1}: faltan datos (${faltan.join(', ')}).`);
+    if (s.dr !== 'gran' && s.dr !== 'coh') err.push(`Estrato ${i + 1}: comportamiento no definido.`);
+    if (!(s.gs >= s.g)) err.push(`Estrato ${i + 1}: γsat debe ser mayor o igual que γ.`);
+    if (!(s.e > 0)) err.push(`Estrato ${i + 1}: el espesor debe ser mayor que cero.`);
+    if (s.phi < 0 || s.phi > 50) err.push(`Estrato ${i + 1}: φ′ fuera de rango (0–50°).`);
+    if (s.dr === 'coh' && !(s.cu > 0)) err.push(`Estrato ${i + 1}: un estrato cohesivo necesita cu > 0.`);
+    if (!(s.kh > 0)) err.push(`Estrato ${i + 1}: el módulo de balasto debe ser mayor que cero.`);
+  });
+  const esp = m.estratos.reduce((a, s) => a + (+s.e || 0), 0);
+  if (esp < m.geom.H) err.push('Los estratos definidos no alcanzan el fondo de excavación.');
+  (m.geom.apoyos || []).forEach((a, i) => {
+    if (!(a.z >= 0)) err.push(`Apoyo ${i + 1}: la cota debe ser positiva.`);
+    if (a.z >= m.geom.H) err.push(`Apoyo ${i + 1}: está por debajo del fondo de excavación (${a.z} ≥ ${m.geom.H} m).`);
+  });
+  const zs = (m.geom.apoyos || []).map(a => +a.z).sort((x, y) => x - y);
+  for (let i = 1; i < zs.length; i++) if (zs[i] - zs[i - 1] < 0.2)
+    err.push('Hay dos apoyos a menos de 20 cm de separación.');
+  return err;
+}

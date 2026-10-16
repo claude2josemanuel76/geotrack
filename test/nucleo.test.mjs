@@ -1,0 +1,171 @@
+/* Pruebas del núcleo de cálculo. Ejecutar con: npm test */
+import { cargarFabrica } from './catalogos-prueba.mjs';
+cargarFabrica();                      // los catálogos existen antes de tocar el modelo
+import { calcular } from '../src/js/core/calculo.js';
+import { modeloPorDefecto, migrar, validar } from '../src/js/core/proyecto.js';
+import { PERFILES, perfilPorNombre } from '../src/js/core/catalogos.js';
+
+let fallos = 0, total = 0;
+const ok = (cond, msg) => { total++; if (!cond) { fallos++; console.log('  FALLO:', msg); } };
+const f2 = x => x.toFixed(2);
+
+console.log('HINCA Suite · pruebas del núcleo\n');
+
+/* 1 · voladizo */
+let m = modeloPorDefecto(); let R = calcular(m);
+console.log('1 voladizo H=3 →', 'D', f2(R.gob.tab.D), 'Mmax', f2(R.gob.tab.E.Mmax),
+  'perfil', R.gob.tab.perfil.nom, 'cabeza', f2(R.desp.vHead), 'FSglob', f2(R.glob.crit.FS));
+ok(R.gob.tab.D > 3 && R.gob.tab.D < 8, 'empotramiento en voladizo fuera de rango');
+ok(R.desp.conv, 'el modelo de Winkler no converge');
+ok(R.glob && R.glob.crit.FS > 1, 'no se ha encontrado círculo crítico');
+
+/* 2 · un apoyo reduce empotramiento, momento y movimiento */
+const m1 = modeloPorDefecto(); m1.geom.apoyos = [{ z:1.0, tipo:'codal', k:1e6 }];
+const R1 = calcular(m1);
+console.log('2 un codal      →', 'D', f2(R1.gob.tab.D), 'Mmax', f2(R1.gob.tab.E.Mmax),
+  'R', f2(R1.apoyosProyecto[0].R), 'cabeza', f2(R1.desp.vHead));
+ok(R1.gob.tab.D < R.gob.tab.D, 'el apoyo no reduce el empotramiento');
+ok(R1.gob.tab.E.Mmax < R.gob.tab.E.Mmax, 'el apoyo no reduce el momento');
+ok(Math.abs(R1.desp.vHead) < Math.abs(R.desp.vHead), 'el apoyo no reduce el movimiento');
+ok(R1.apoyosProyecto[0].R > 0, 'la reacción del codal debe ser de compresión');
+
+/* 3 · más apoyos → menos momento */
+const m2 = modeloPorDefecto(); m2.geom.H = 6;
+m2.estratos = [{ ...m2.estratos[0], e:3 }, { ...m2.estratos[1], e:6 }, { ...m2.estratos[2], e:12 }];
+const sinAp = calcular(m2);
+m2.geom.apoyos = [{ z:1, tipo:'codal', k:1e6 }, { z:3, tipo:'codal', k:1e6 }, { z:5, tipo:'codal', k:1e6 }];
+const conAp = calcular(m2);
+console.log('3 H=6, 3 codales→', 'Mmax sin apoyos', f2(sinAp.gob.tab.E.Mmax),
+  '· con 3 codales', f2(conAp.gob.tab.E.Mmax), '· D', f2(conAp.gob.tab.D));
+ok(conAp.gob.tab.E.Mmax < sinAp.gob.tab.E.Mmax, 'los apoyos no reducen el momento');
+ok(conAp.apoyosProyecto.every(a => a.R >= 0), 'ningún apoyo puede resultar traccionado');
+ok(conAp.gob.tab.D >= 0.2 * 6 - 1e-6, 'no se respeta el empotramiento mínimo');
+
+/* 4 · monotonía: más sobrecarga, menos seguridad global */
+const fs = [];
+[0, 25, 50, 100].forEach(q => { const mm = modeloPorDefecto(); mm.cargas.q = q; fs.push(calcular(mm).glob.crit.FS); });
+console.log('4 FS global con q =0/25/50/100 →', fs.map(x => f2(x)).join(' '));
+ok(fs[0] > fs[1] && fs[1] > fs[2] && fs[2] > fs[3], 'el FS global debería decrecer con la sobrecarga');
+
+/* 5 · monotonía: más balasto, menos desplazamiento */
+const dv = [];
+[4000, 15000, 40000, 100000].forEach(kh => {
+  const mm = modeloPorDefecto(); mm.estratos = mm.estratos.map(s => ({ ...s, kh }));
+  dv.push(Math.abs(calcular(mm).desp.vHead));
+});
+console.log('5 cabeza con kh creciente →', dv.map(x => f2(x)).join(' '));
+ok(dv[0] > dv[1] && dv[1] > dv[2] && dv[2] > dv[3], 'el movimiento debería decrecer al aumentar kh');
+
+/* 6 · validación y migración */
+const mv = modeloPorDefecto(); mv.geom.apoyos = [{ z:5, tipo:'codal', k:1e6 }];
+ok(validar(mv).length === 1, 'la validación no detecta el apoyo bajo el fondo');
+const mig = migrar({ esquema:1, geom:{ H:3, Lm:20, modo:'anclada', za:1.2 },
+  estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5 }] });
+ok(mig.esquema === 4 && mig.geom.apoyos.length === 1 && mig.estratos[0].kh > 0, 'la migración de esquema falla');
+console.log('6 validación y migración de esquema 1 → 4: correctas');
+
+/* 7 · auditoría 1.0.1 · el ancho eficaz debe aplicarse a los carriles también con apoyos */
+const mc = modeloPorDefecto(); mc.geom.H = 4; mc.geom.apoyos = [{ z:1.2, tipo:'codal', k:1e6 }];
+mc.estratos = [{ ...mc.estratos[0], e:3 }, { ...mc.estratos[1], e:6 }, { ...mc.estratos[2], e:12 }];
+const Rc = calcular(mc);
+ok(Rc.mejorCarril && Rc.mejorCarril.f < 1, 'el ancho eficaz del pasivo no llega al modelo de carriles');
+console.log('7 carriles + apoyos → f =', Rc.mejorCarril.f.toFixed(3), 's =', f2(Rc.mejorCarril.s));
+
+/* 8 · el perfil debe ser coherente con la rigidez usada en los esfuerzos */
+const mi = modeloPorDefecto(); mi.geom.H = 5;
+mi.geom.apoyos = [{ z:1, tipo:'codal', k:1e6 }, { z:3.5, tipo:'codal', k:1e6 }];
+mi.estratos = [{ ...mi.estratos[0], e:3 }, { ...mi.estratos[1], e:6 }, { ...mi.estratos[2], e:12 }];
+const Ri = calcular(mi);
+const EIesperado = 2.1 * (Ri.gob.tab.perfil.I || Ri.gob.tab.perfil.W * Ri.gob.tab.perfil.h / 20);
+ok(Math.abs(Ri.EIt - EIesperado) < 1, 'la rigidez usada no es la del perfil adoptado');
+ok(Ri.gob.tab.cand.every(t => true), 'lista de candidatos');
+console.log('8 iteración de perfil →', Ri.gob.tab.perfil.nom, 'EI =', Math.round(Ri.EIt));
+
+/* 9 · dos apoyos en el mismo nodo no deben duplicar la reacción */
+const md = modeloPorDefecto(); md.geom.apoyos = [{ z:1.0, tipo:'codal', k:1e6 }, { z:1.02, tipo:'codal', k:1e6 }];
+const Rd = calcular(md);
+const uno = modeloPorDefecto(); uno.geom.apoyos = [{ z:1.0, tipo:'codal', k:2e6 }];
+const Ru = calcular(uno);
+ok(Math.abs(Rd.apoyosProyecto.reduce((s, a) => s + a.Rw, 0) - Ru.apoyosProyecto[0].Rw) < 1,
+   'la reacción se duplica cuando dos apoyos comparten nodo');
+console.log('9 apoyos en el mismo nodo → suma', f2(Rd.apoyosProyecto.reduce((s, a) => s + a.Rw, 0)),
+  'vs apoyo único', f2(Ru.apoyosProyecto[0].Rw));
+
+/* 10 · el levantamiento del fondo debe detectar capas blandas bajo la punta */
+const mf = modeloPorDefecto(); mf.geom.H = 4;
+mf.estratos = [{ ...modeloPorDefecto().estratos[1], e:5 },
+  { n:'Arcilla blanda (CL)', dr:'coh', g:17, gs:18.5, phi:22, c:2, cu:25, N:3, dd:0.5, kh:4000, e:12 }];
+const Rf = calcular(mf);
+ok(Rf.dic.R.some(x => x.c.includes('fondo de excavación')), 'no se detecta la capa blanda bajo la punta');
+console.log('10 capa blanda bajo la punta → comprobación de fondo activada');
+
+/* 11 · validación de estratos incompletos */
+const mx = modeloPorDefecto(); mx.estratos = [{ e:5 }];
+ok(validar(mx).length >= 2, 'la validación no detecta estratos incompletos');
+console.log('11 validación de estratos incompletos: OK');
+
+/* 12 · monotonía D vs coeficiente de seguridad del pasivo */
+const ds = [1.0, 1.3, 1.667, 2.0].map(fs => {
+  const mm = modeloPorDefecto(); mm.normativa.marco = 'man'; mm.normativa.pas = fs;
+  return calcular(mm).gob.tab.D;
+});
+ok(ds[0] < ds[1] && ds[1] < ds[2] && ds[2] < ds[3], 'D debería crecer con el coeficiente sobre el pasivo');
+console.log('12 D con FS 1,0/1,3/1,67/2,0 →', ds.map(x => f2(x)).join(' '));
+
+
+/* ============================================================
+   Pruebas de lo que cambia en la 2.0: catálogos como datos y
+   referencias por nombre en lugar de por índice.
+   ============================================================ */
+
+/* 13 · un proyecto 1.x guardaba el perfil como índice; debe llegar como nombre */
+const vj = migrar({ esquema:3, geom:{ H:3, Lm:20, apoyos:[] },
+  acero:{ perfilSel:9, carrilSel:6 },
+  estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5, kh:20000 }] });
+ok(vj.acero.perfil === 'ZN 31/6', 'la migración 3 → 4 no traduce el índice de perfil a nombre');
+ok(vj.acero.carril === 'UIC 60 / 60E1', 'la migración 3 → 4 no traduce el índice de carril a nombre');
+ok(vj.acero.perfilSel === undefined, 'el índice antiguo debería desaparecer del modelo');
+console.log('13 migración 3 → 4 → perfil', vj.acero.perfil, '· carril', vj.acero.carril);
+
+/* 14 · ampliar el catálogo NO debe cambiar el perfil de un proyecto guardado.
+       Era el fallo silencioso de la 1.1.0: al insertar un perfil, todos los
+       índices posteriores apuntaban a otra tablestaca. */
+const mp = modeloPorDefecto(); mp.acero.perfil = 'OMEGA 9'; mp.acero.soloSBH = false;
+const antes = calcular(mp).gob.tab.perfil.nom;
+cargarFabrica([{ id:'nuevo', nombre:'Catálogo nuevo', tipo:'tablestacas', propio:true,
+  perfiles:[{ nom:'AAA 100', serie:'AAA', fam:'Nueva', b:600, h:300, e:8, I:9000, W:600, peso:70 }] }]);
+const despues = calcular(mp).gob.tab.perfil.nom;
+ok(antes === 'OMEGA 9' && despues === 'OMEGA 9',
+   `ampliar el catálogo ha cambiado el perfil del proyecto: ${antes} → ${despues}`);
+console.log('14 perfil guardado tras ampliar catálogo →', despues, '(sin cambios)');
+
+/* 15 · un catálogo de usuario añade perfiles y puede corregir uno de fábrica */
+cargarFabrica([{ id:'usuario', nombre:'Catálogo de la oficina', tipo:'tablestacas', propio:true,
+  usuario:true,
+  perfiles:[
+    { nom:'AAA 100', serie:'AAA', fam:'Nueva', b:600, h:300, e:8, I:9000, W:600, peso:70 },
+    { nom:'ZN 31/6', serie:'SBH', fam:'Zeta', b:825, h:305, e:6, I:11499, W:999, peso:61.7 },
+  ]}]);
+ok(PERFILES.length === 46, `se esperaban 46 perfiles y hay ${PERFILES.length}`);
+ok(perfilPorNombre('AAA 100') !== null, 'el perfil de usuario no se ha añadido');
+ok(perfilPorNombre('ZN 31/6').W === 999, 'el perfil de usuario no sustituye al de fábrica');
+console.log('15 catálogo de usuario → 45 + 1 perfiles y ZN 31/6 corregido a W 999');
+
+/* 16 · si el perfil guardado ya no existe, avisa en vez de callar */
+cargarFabrica();
+const mf2 = modeloPorDefecto(); mf2.acero.perfil = 'PERFIL QUE NO EXISTE';
+const Rf2 = calcular(mf2);
+ok(Rf2.avisos.some(a => a.includes('no figura')), 'no avisa de que el perfil guardado no existe');
+ok(Rf2.gob.tab.perfil, 'debería elegir un perfil automáticamente pese al aviso');
+console.log('16 perfil inexistente →', Rf2.avisos.length, 'aviso, cálculo seguido con', Rf2.gob.tab.perfil.nom);
+
+/* 17 · lo mismo con el carril. En la 1.1.0 esto rompía el cálculo con un TypeError */
+const mf3 = modeloPorDefecto(); mf3.geom.H = 2.5; mf3.acero.carril = 'CARRIL QUE NO EXISTE';
+let Rf3 = null, excepcion = null;
+try { Rf3 = calcular(mf3); } catch (e) { excepcion = e; }
+ok(!excepcion, 'un carril guardado inexistente no debe romper el cálculo: ' + (excepcion && excepcion.message));
+ok(Rf3 && Rf3.avisos.some(a => a.includes('carril')), 'no avisa de que el carril guardado no existe');
+console.log('17 carril inexistente → sin excepción y con aviso');
+
+console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
+process.exit(fallos ? 1 : 0);

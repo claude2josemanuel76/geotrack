@@ -1,0 +1,114 @@
+/* ============================================================
+   HINCA Suite · Registro de catálogos
+   ------------------------------------------------------------
+   Los catálogos ya no son código: son archivos JSON que se
+   cargan al arrancar. Hay dos orígenes y este es su orden:
+
+     1. fábrica  ·  recursos/catalogos/*.json  (se reemplazan en
+                    cada actualización de la aplicación)
+     2. usuario  ·  %APPDATA%\HINCA Suite\catalogos\*.json
+                    (los añade el usuario; nunca se tocan)
+
+   Un perfil de usuario con el mismo nombre que uno de fábrica
+   lo sustituye, de modo que se puede corregir un dato de
+   catálogo sin esperar a una versión nueva.
+
+   El núcleo de cálculo importa de aquí mediante enlaces vivos:
+   basta con llamar a cargarCatalogos() antes de calcular.
+   ============================================================ */
+
+export let PERFILES = [];
+export let CARRILES = [];
+export let SUELOS = [];
+export let ACEROS = [];
+export let GRADO_POR_FY = {};
+export let ORIGENES = [];
+
+const num = x => (x === null || x === undefined || x === '' ? null : +x);
+
+/* Completa los datos derivables y descarta lo que no sirve para calcular. */
+function normalizarPerfil(p, origen, avisos) {
+  const nom = String(p.nom || '').trim();
+  const W = num(p.W), b = num(p.b), h = num(p.h);
+  if (!nom) { avisos.push(`${origen}: hay un perfil sin nombre; se omite.`); return null; }
+  if (!(W > 0)) { avisos.push(`${origen} · ${nom}: falta el módulo resistente W; se omite.`); return null; }
+  if (!(b > 0) || !(h > 0)) { avisos.push(`${origen} · ${nom}: faltan ancho o canto; se omite.`); return null; }
+  return {
+    serie: p.serie || origen, nom, fam: p.fam || p.serie || origen,
+    b, h, e: num(p.e),
+    W, I: num(p.I) > 0 ? num(p.I) : Math.round(W * h / 20),
+    kgm: num(p.kgm), peso: num(p.peso) > 0 ? num(p.peso) : Math.round(0.0355 * W + 32),
+    M: p.M || null,
+    propio: !!p.propio,
+    origen,
+  };
+}
+
+function normalizarCarril(c, origen, avisos) {
+  const nom = String(c.nom || '').trim();
+  if (!nom) { avisos.push(`${origen}: hay un carril sin nombre; se omite.`); return null; }
+  if (!(num(c.W) > 0) || !(num(c.Ix) > 0)) {
+    avisos.push(`${origen} · ${nom}: faltan W o Ix; se omite.`); return null;
+  }
+  return { nom, kg: num(c.kg), A: num(c.A), Ix: num(c.Ix), W: num(c.W), h: num(c.h), b: num(c.b), origen };
+}
+
+function normalizarSuelo(s, origen, avisos) {
+  const n = String(s.n || '').trim();
+  if (!n) { avisos.push(`${origen}: hay un suelo sin nombre; se omite.`); return null; }
+  if (s.dr !== 'gran' && s.dr !== 'coh') {
+    avisos.push(`${origen} · ${n}: comportamiento debe ser "gran" o "coh"; se omite.`); return null;
+  }
+  return { n, dr: s.dr, g: num(s.g), gs: num(s.gs), phi: num(s.phi), c: num(s.c),
+           cu: num(s.cu), N: num(s.N), dd: num(s.dd), kh: num(s.kh), origen };
+}
+
+/* Sustituye por nombre conservando la posición del primero que apareció. */
+function fundir(destino, nuevos, clave) {
+  nuevos.forEach(x => {
+    const i = destino.findIndex(y => y[clave] === x[clave]);
+    if (i >= 0) destino[i] = x; else destino.push(x);
+  });
+}
+
+/**
+ * @param {Array<object>} lista catálogos ya parseados, en orden de prioridad creciente
+ * @returns {{avisos: string[]}}
+ */
+export function cargarCatalogos(lista) {
+  const avisos = [];
+  const perfiles = [], carriles = [], suelos = [], aceros = [], origenes = [];
+
+  (lista || []).forEach(cat => {
+    if (!cat || typeof cat !== 'object') { avisos.push('Catálogo ilegible; se omite.'); return; }
+    const origen = String(cat.nombre || cat.id || 'catálogo sin nombre');
+    origenes.push({ id: cat.id || origen, nombre: origen, tipo: cat.tipo || '?',
+                    fuente: cat.fuente || '', usuario: !!cat.usuario });
+
+    if (Array.isArray(cat.perfiles)) {
+      const propio = cat.propio !== undefined ? !!cat.propio : true;
+      fundir(perfiles, cat.perfiles
+        .map(p => normalizarPerfil({ propio, ...p }, origen, avisos)).filter(Boolean), 'nom');
+    }
+    if (Array.isArray(cat.carriles))
+      fundir(carriles, cat.carriles.map(c => normalizarCarril(c, origen, avisos)).filter(Boolean), 'nom');
+    if (Array.isArray(cat.suelos))
+      fundir(suelos, cat.suelos.map(s => normalizarSuelo(s, origen, avisos)).filter(Boolean), 'n');
+    if (Array.isArray(cat.aceros))
+      fundir(aceros, cat.aceros.filter(a => a && a.id && num(a.fy) > 0)
+        .map(a => ({ id: String(a.id), nom: a.nom || a.id, fy: num(a.fy) })), 'id');
+  });
+
+  if (!perfiles.length) avisos.push('No se ha cargado ningún perfil de tablestaca.');
+  if (!suelos.length) avisos.push('No se ha cargado ningún tipo de suelo.');
+  if (!aceros.length) avisos.push('No se ha cargado ningún grado de acero.');
+
+  PERFILES = perfiles; CARRILES = carriles; SUELOS = suelos; ACEROS = aceros;
+  GRADO_POR_FY = Object.fromEntries(aceros.map(a => [a.fy, a.id]));
+  ORIGENES = origenes;
+  return { avisos };
+}
+
+/* Búsqueda por nombre: así se guardan las referencias en los proyectos. */
+export const perfilPorNombre = nom => PERFILES.find(t => t.nom === nom) || null;
+export const carrilPorNombre = nom => CARRILES.find(c => c.nom === nom) || null;

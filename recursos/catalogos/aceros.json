@@ -1,0 +1,23 @@
+{
+  "id": "aceros",
+  "nombre": "Aceros de tablestaca",
+  "fuente": "",
+  "tipo": "aceros",
+  "aceros": [
+    {
+      "id": "37",
+      "nom": "St Sp 37 · S235 JRC",
+      "fy": 240
+    },
+    {
+      "id": "45",
+      "nom": "St Sp 45 · S275 JRC",
+      "fy": 270
+    },
+    {
+      "id": "S",
+      "nom": "St Sp S · S355 JOC",
+      "fy": 355
+    }
+  ]
+}

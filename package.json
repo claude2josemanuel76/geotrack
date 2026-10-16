@@ -1,0 +1,72 @@
+{
+  "name": "hinca-suite",
+  "productName": "HINCA Suite",
+  "version": "2.0.0",
+  "description": "Cálculo de hinca de tablestacas y carriles ferroviarios",
+  "author": "Excavaciones y Obras Alpesa S.L.",
+  "license": "UNLICENSED",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/nucleo.test.mjs",
+    "dist": "electron-builder --win --x64",
+    "publicar": "node publicador/publicar.mjs",
+    "claves": "node publicador/generar-claves.mjs"
+  },
+  "devDependencies": {
+    "electron": "37.10.3",
+    "electron-builder": "^26.15.3"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "build": {
+    "appId": "es.alpesa.hinca",
+    "productName": "HINCA Suite",
+    "copyright": "Excavaciones y Obras Alpesa S.L.",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "comun/**/*",
+      "package.json",
+      "!src/package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "recursos",
+        "to": "recursos"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "HINCA-Suite-${version}-Instalador.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "HINCA Suite",
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "language": "1034",
+      "deleteAppDataOnUninstall": false
+    },
+    "fileAssociations": [
+      {
+        "ext": "hinca",
+        "name": "Proyecto HINCA",
+        "description": "Proyecto de cálculo de hinca",
+        "role": "Editor"
+      }
+    ]
+  }
+}
