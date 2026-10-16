@@ -122,8 +122,9 @@ function panelGeometria(P, R, yz, L, H, TR) {
     s += `<text x="${(xMuro + 5).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="8.5" fill="#1d2733">`
        + `${f1(a.R)} kN/m</text>`;
     if (mov !== null) {
-      s += `<text x="${(xMuro - 50).toFixed(1)}" y="${(y + 24).toFixed(1)}" text-anchor="end"`
-         + ` font-size="8.5" fill="#5d6a7a">${f1(mov)} mm</text>`;
+      /* junto a la reacción y no a la izquierda: ahí chocaba con el eje de cotas */
+      s += `<text x="${(xMuro + 5).toFixed(1)}" y="${(y + 8).toFixed(1)}" font-size="8"`
+         + ` fill="#5d6a7a">${f1(mov)} mm</text>`;
     }
   });
 
