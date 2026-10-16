@@ -409,3 +409,31 @@ body.imprimiendo .hoja {
   border: 0; box-shadow: none; break-after: page; page-break-after: always;
 }
 body.imprimiendo .hoja:last-child { break-after: auto; page-break-after: auto; }
+
+/* ---------- asistente de importación ---------- */
+.modal-fondo {
+  position: fixed; inset: 0; background: rgba(20,30,42,.42);
+  display: grid; place-items: center; z-index: 50; padding: 20px;
+}
+.modal {
+  background: var(--panel); border-radius: 5px; border: 1px solid var(--borde);
+  box-shadow: 0 10px 34px rgba(0,0,0,.28);
+  width: min(1180px, 96vw); max-height: 90vh; overflow: auto; padding: 18px 20px 14px;
+}
+.modal h2 { margin: 0 0 4px; font-size: 15px; color: var(--azul-oscuro); }
+.modal > .ayuda { margin: 0 0 10px; }
+.modal details { margin-top: 12px; }
+.modal summary { cursor: pointer; color: var(--azul); }
+.modal-pie {
+  display: flex; justify-content: flex-end; gap: 9px;
+  margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--borde-suave);
+}
+.importa-envoltura { overflow-x: auto; margin: 8px 0; }
+table.datos.importa { min-width: 980px; }
+table.datos.importa td.asumido { background: #fdf3e0; }
+table.datos.importa td.asumido input,
+table.datos.importa td.asumido select { color: var(--ambar); }
+.pegar textarea {
+  width: 100%; font: 12px/1.4 ui-monospace, Consolas, monospace;
+  border: 1px solid var(--borde); border-radius: 3px; padding: 7px; margin-bottom: 8px;
+}

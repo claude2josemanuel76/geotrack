@@ -1,14 +1,14 @@
 {
   "name": "hinca-suite",
   "productName": "HINCA Suite",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "description": "Cálculo de hinca de tablestacas y carriles ferroviarios",
   "author": "José Manuel Arnaiz Clemente",
   "license": "UNLICENSED",
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/nucleo.test.mjs",
+    "test": "node test/nucleo.test.mjs && node test/geotecnico.test.mjs",
     "dist": "electron-builder --win --x64",
     "publicar": "node publicador/publicar.mjs",
     "claves": "node publicador/generar-claves.mjs"
@@ -18,7 +18,8 @@
     "electron-builder": "^26.15.3"
   },
   "dependencies": {
-    "electron-updater": "^6.6.2"
+    "electron-updater": "^6.6.2",
+    "pdfjs-dist": "^6.4.299"
   },
   "build": {
     "appId": "es.alpesa.hinca",
@@ -67,6 +68,9 @@
         "description": "Proyecto de cálculo de hinca",
         "role": "Editor"
       }
+    ],
+    "asarUnpack": [
+      "node_modules/pdfjs-dist/**"
     ]
   }
 }

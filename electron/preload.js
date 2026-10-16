@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('hinca', {
   catalogos:       () => ipcRenderer.invoke('catalogos'),
+  geotecnico:      () => ipcRenderer.invoke('geotecnico'),
   proyectoInicial: () => ipcRenderer.invoke('proyectoInicial'),
   abrir:           () => ipcRenderer.invoke('abrir'),
   guardar:         (datos, comoNuevo) => ipcRenderer.invoke('guardar', datos, !!comoNuevo),

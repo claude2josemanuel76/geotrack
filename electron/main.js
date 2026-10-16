@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 
 const catalogos = require('./catalogos.cjs');
 const actualizacion = require('./actualizacion.cjs');
+const geotecnico = require('./geotecnico.cjs');
 
 let win = null;
 let rutaActual = null;
@@ -49,6 +50,7 @@ function construirMenu() {
     { label: 'Archivo', submenu: [
       { label: 'Nuevo proyecto', accelerator: 'CmdOrCtrl+N', click: () => enviar('nuevo') },
       { label: 'Abrir…', accelerator: 'CmdOrCtrl+O', click: () => enviar('abrir') },
+      { label: 'Importar estudio geotécnico…', click: () => enviar('geotecnico') },
       { type: 'separator' },
       { label: 'Guardar', accelerator: 'CmdOrCtrl+S', click: () => enviar('guardar') },
       { label: 'Guardar como…', accelerator: 'CmdOrCtrl+Shift+S', click: () => enviar('guardarComo') },
@@ -87,6 +89,7 @@ function construirMenu() {
 
 /* ---------------- catálogos ---------------- */
 ipcMain.handle('catalogos', () => catalogos.cargar());
+ipcMain.handle('geotecnico', () => geotecnico.abrir(win));
 
 /* ---------------- archivo ---------------- */
 ipcMain.handle('proyectoInicial', async () => {

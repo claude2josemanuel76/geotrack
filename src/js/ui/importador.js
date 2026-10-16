@@ -1,0 +1,209 @@
+/* ============================================================
+   HINCA Suite · Asistente de importación del estudio geotécnico
+   ------------------------------------------------------------
+   Lo leído NUNCA entra solo en el proyecto: se enseña en una
+   tabla editable, con los datos que no venían en el informe
+   marcados como asumidos, y hasta que no se acepta no se toca
+   nada. Un estudio geotécnico se interpreta, no se obedece.
+   ============================================================ */
+import { analizarTabla, filasDeTexto, aEstratosDeProyecto } from '../core/geotecnico.js';
+
+const f2 = x => (x === null || x === undefined || !isFinite(x) ? '' : String(x).replace('.', ','));
+
+const CAMPOS = [
+  ['n', 'Estrato', 'texto', 180],
+  ['e', 'Espesor (m)', 'num', 84],
+  ['dr', 'Comport.', 'dr', 92],
+  ['g', 'γ', 'num', 66],
+  ['gs', 'γsat', 'num', 66],
+  ['phi', 'φ′ (°)', 'num', 62],
+  ['c', 'c′ (kPa)', 'num', 68],
+  ['cu', 'cu (kPa)', 'num', 70],
+  ['N', 'N SPT', 'num', 60],
+  ['dd', 'δ/φ′', 'num', 58],
+  ['kh', 'kh', 'num', 80],
+];
+
+/**
+ * Abre el asistente y resuelve con los estratos aceptados, o con null.
+ * @param {{filas: string[][], nombre: string, avisos: string[]}} origen
+ * @returns {Promise<object[]|null>}
+ */
+export function abrirImportador(origen) {
+  return new Promise(resolve => {
+    const fondo = document.createElement('div');
+    fondo.className = 'modal-fondo';
+    const caja = document.createElement('div');
+    caja.className = 'modal';
+    fondo.appendChild(caja);
+    document.body.appendChild(fondo);
+
+    let estratos = [];
+    let candidatas = [];
+    let avisos = [...(origen.avisos || [])];
+
+    const cerrar = valor => { fondo.remove(); resolve(valor); };
+
+    const interpretar = filas => {
+      const r = analizarTabla(filas);
+      avisos = [...(origen.avisos || []), ...r.avisos];
+      candidatas = r.candidatas || [];
+      const c = aEstratosDeProyecto(r.estratos);
+      avisos = [...avisos, ...c.avisos];
+      estratos = c.estratos;
+      pintar();
+    };
+
+    function pintar() {
+      caja.textContent = '';
+
+      const h = document.createElement('h2');
+      h.textContent = 'Importar estudio geotécnico';
+      caja.appendChild(h);
+
+      const sub = document.createElement('p');
+      sub.className = 'ayuda';
+      sub.textContent = origen.nombre
+        ? `Archivo: ${origen.nombre}${origen.paginas ? ' · ' + origen.paginas + ' páginas' : ''}`
+        : 'Tabla pegada a mano';
+      caja.appendChild(sub);
+
+      avisos.forEach(a => {
+        const d = document.createElement('div');
+        d.className = 'aviso';
+        d.textContent = a;
+        caja.appendChild(d);
+      });
+
+      if (!estratos.length) {
+        caja.appendChild(zonaPegar(interpretar, candidatas));
+      } else {
+        const p = document.createElement('p');
+        p.className = 'ayuda';
+        p.innerHTML = '';
+        p.textContent = 'Revisa y corrige antes de aplicar. Las celdas en ámbar llevan un '
+          + 'valor tomado de la biblioteca de suelos porque el informe no lo daba.';
+        caja.appendChild(p);
+        caja.appendChild(tabla());
+        const det = document.createElement('details');
+        const sum = document.createElement('summary');
+        sum.textContent = 'La tabla no es la correcta · pegar otra a mano';
+        det.appendChild(sum);
+        det.appendChild(zonaPegar(interpretar, candidatas));
+        caja.appendChild(det);
+      }
+
+      const pie = document.createElement('div');
+      pie.className = 'modal-pie';
+      const cancelar = document.createElement('button');
+      cancelar.className = 'accion';
+      cancelar.textContent = 'Cancelar';
+      cancelar.onclick = () => cerrar(null);
+      const aceptar = document.createElement('button');
+      aceptar.className = 'accion principal';
+      aceptar.textContent = `Aplicar ${estratos.length} estrato${estratos.length === 1 ? '' : 's'} al proyecto`;
+      aceptar.disabled = !estratos.length;
+      aceptar.onclick = () => cerrar(estratos.map(e => {
+        const { __asumidos, __refencia, ...limpio } = e;
+        return limpio;
+      }));
+      pie.append(cancelar, aceptar);
+      caja.appendChild(pie);
+    }
+
+    function tabla() {
+      const t = document.createElement('table');
+      t.className = 'datos importa';
+      const thead = document.createElement('thead');
+      const trh = document.createElement('tr');
+      CAMPOS.forEach(([, et, , w]) => {
+        const th = document.createElement('th');
+        th.textContent = et;
+        th.style.width = w + 'px';
+        trh.appendChild(th);
+      });
+      trh.appendChild(document.createElement('th'));
+      thead.appendChild(trh);
+      t.appendChild(thead);
+
+      const tb = document.createElement('tbody');
+      estratos.forEach((e, i) => {
+        const tr = document.createElement('tr');
+        CAMPOS.forEach(([k, , tipo]) => {
+          const td = document.createElement('td');
+          if ((e.__asumidos || []).includes(k === 'e' ? 'espesor' : k)) {
+            td.className = 'asumido';
+            td.title = 'Valor tomado de la biblioteca de suelos'
+              + (e.__refencia ? ' (' + e.__refencia + ')' : '');
+          }
+          let ctrl;
+          if (tipo === 'dr') {
+            ctrl = document.createElement('select');
+            [['gran', 'Granular'], ['coh', 'Cohesivo']].forEach(([v, n]) => {
+              const op = document.createElement('option');
+              op.value = v; op.textContent = n;
+              if (e.dr === v) op.selected = true;
+              ctrl.appendChild(op);
+            });
+          } else {
+            ctrl = document.createElement('input');
+            if (tipo === 'num') { ctrl.type = 'number'; ctrl.step = 'any'; }
+            ctrl.value = tipo === 'num' ? (isFinite(e[k]) ? e[k] : '') : (e[k] ?? '');
+          }
+          ctrl.addEventListener('input', () => {
+            e[k] = tipo === 'num' ? (ctrl.value === '' ? null : +ctrl.value) : ctrl.value;
+            e.__asumidos = (e.__asumidos || []).filter(a => a !== (k === 'e' ? 'espesor' : k));
+            td.classList.remove('asumido');
+          });
+          td.appendChild(ctrl);
+          tr.appendChild(td);
+        });
+        const tdx = document.createElement('td');
+        const x = document.createElement('button');
+        x.className = 'quitar'; x.textContent = '×'; x.title = 'No importar este estrato';
+        x.onclick = () => { estratos.splice(i, 1); pintar(); };
+        tdx.appendChild(x); tr.appendChild(tdx);
+        tb.appendChild(tr);
+      });
+      t.appendChild(tb);
+
+      const env = document.createElement('div');
+      env.className = 'importa-envoltura';
+      env.appendChild(t);
+      return env;
+    }
+
+    function zonaPegar(alInterpretar, previas) {
+      const d = document.createElement('div');
+      d.className = 'pegar';
+      const p = document.createElement('p');
+      p.className = 'ayuda';
+      p.textContent = 'Copia la tabla de estratos del informe o de una hoja de cálculo y '
+        + 'pégala aquí. Vale separada por tabuladores, por punto y coma o por barras.';
+      const ta = document.createElement('textarea');
+      ta.rows = 9;
+      /* Si el documento traía filas con pinta de datos de suelo se precargan:
+         es mucho más cómodo corregirlas que teclear la tabla entera. */
+      if (previas && previas.length) {
+        ta.value = previas.map(f => f.join(String.fromCharCode(9))).join(String.fromCharCode(10));
+        p.textContent = 'Estas son las filas del documento que parecen datos de suelos. '
+          + 'Añade arriba una línea de cabecera con los nombres de columna '
+          + '(por ejemplo: Nombre, Espesor, γ, γsat, φ′, c′, cu) y vuelve a interpretar.';
+      }
+      ta.placeholder = 'Nº\tLitología\tEspesor (m)\tγ\tγsat\tφ′\tc′\tcu\n'
+        + '1\tRelleno antrópico\t1,80\t17,0\t19,0\t28\t0\t0';
+      const b = document.createElement('button');
+      b.className = 'accion';
+      b.textContent = 'Interpretar lo pegado';
+      b.onclick = () => alInterpretar(filasDeTexto(ta.value));
+      d.append(p, ta, b);
+      return d;
+    }
+
+    interpretar(origen.filas || []);
+    fondo.addEventListener('mousedown', ev => { if (ev.target === fondo) cerrar(null); });
+    document.addEventListener('keydown', function esc(ev) {
+      if (ev.key === 'Escape') { document.removeEventListener('keydown', esc); cerrar(null); }
+    });
+  });
+}

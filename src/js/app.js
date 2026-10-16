@@ -9,6 +9,7 @@ import { vista3D } from './ui/vista3d.js';
 import { vistaPerfil } from './ui/vistaperfil.js';
 import { vistaEsfuerzos } from './ui/esfuerzos.js';
 import { generarInforme } from './ui/informe.js';
+import { abrirImportador } from './ui/importador.js';
 
 const $ = s => document.querySelector(s);
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -156,7 +157,11 @@ function pasoTerreno(c) {
     S.m.estratos.push({ ...SUELOS[+sel.value], e: 2.0 });
     marcarSucio(); pintarPaso(); alCambiar();
   };
-  añadir.append(sel, bt);
+  const btImp = document.createElement('button');
+  btImp.className = 'accion';
+  btImp.textContent = 'Importar estudio geotécnico…';
+  btImp.onclick = importarGeotecnico;
+  añadir.append(sel, bt, btImp);
   c.appendChild(añadir);
 
   const COLS = [
@@ -825,6 +830,21 @@ async function exportarPDF() {
   }
 }
 
+/* El estudio geotécnico se lee, se revisa y solo entonces entra en el
+   proyecto: nada de volcar en silencio lo que diga un PDF. */
+async function importarGeotecnico() {
+  let origen = null;
+  try { origen = await window.hinca.geotecnico(); }
+  catch (e) { alert('No se ha podido abrir el estudio: ' + e.message); return; }
+  if (!origen) return;
+  const aceptados = await abrirImportador(origen);
+  if (!aceptados || !aceptados.length) return;
+  S.m.estratos = aceptados;
+  marcarSucio();
+  pintarPaso();
+  hacerCalculo();
+}
+
 function marcarSucio() {
   S.sucio = true;
   $('#estadoArchivo').textContent = (S.ruta ? S.ruta : 'Sin guardar') + ' •';
@@ -907,6 +927,7 @@ async function arrancar() {
         break;
       case 'calcular': hacerCalculo(); break;
       case 'abrir': await abrir(); break;
+      case 'geotecnico': await importarGeotecnico(); break;
       case 'guardar': await guardar(false); break;
       case 'guardarComo': await guardar(true); break;
       case 'pdf': await exportarPDF(); break;
