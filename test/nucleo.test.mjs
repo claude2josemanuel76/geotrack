@@ -2,7 +2,7 @@
 import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();                      // los catálogos existen antes de tocar el modelo
 import { calcular } from '../src/js/core/calculo.js';
-import { modeloPorDefecto, migrar, validar } from '../src/js/core/proyecto.js';
+import { modeloPorDefecto, migrar, validar, ESQUEMA } from '../src/js/core/proyecto.js';
 import { PERFILES, SUELOS, perfilPorNombre } from '../src/js/core/catalogos.js';
 
 let fallos = 0, total = 0;
@@ -61,8 +61,8 @@ const mv = modeloPorDefecto(); mv.geom.apoyos = [{ z:5, tipo:'codal', k:1e6 }];
 ok(validar(mv).length === 1, 'la validación no detecta el apoyo bajo el fondo');
 const mig = migrar({ esquema:1, geom:{ H:3, Lm:20, modo:'anclada', za:1.2 },
   estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5 }] });
-ok(mig.esquema === 6 && mig.geom.apoyos.length === 1 && mig.estratos[0].kh > 0, 'la migración de esquema falla');
-console.log('6 validación y migración de esquema 1 → 6: correctas');
+ok(mig.esquema === ESQUEMA && mig.geom.apoyos.length === 1 && mig.estratos[0].kh > 0, 'la migración de esquema falla');
+console.log('6 validación y migración de esquema 1 → ' + ESQUEMA + ': correctas');
 
 /* 7 · auditoría 1.0.1 · el ancho eficaz debe aplicarse a los carriles también con apoyos */
 const mc = modeloPorDefecto(); mc.geom.H = 4; mc.geom.apoyos = [{ z:1.2, tipo:'codal', k:1e6 }];
@@ -254,7 +254,7 @@ console.log('20 agrupación →', gE.length, 'del elemento ·', gS.length, 'del 
 const m4 = migrar({ esquema:4, geom:{ H:3, Lm:20, apoyos:[] },
   acero:{ perfil:null, carril:'UIC 54 / 54E1' },
   estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5, kh:20000 }] });
-ok(m4.esquema === 6 && m4.acero.elemento === 'carril',
+ok(m4.esquema === ESQUEMA && m4.acero.elemento === 'carril',
    'la migración 4 → 5 no deduce el elemento');
 const m4b = migrar({ esquema:4, geom:{ H:3, Lm:20, apoyos:[] }, acero:{},
   estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5, kh:20000 }] });
@@ -305,8 +305,89 @@ const m5 = migrar({ esquema:5, geom:{ H:3, Lm:20, apoyos:[] },
   acero:{ sigEnt:160, elemento:'carril' },
   estratos:[{ n:'X', dr:'coh', e:10, g:18, gs:20, phi:24, c:5, cu:60, N:8, dd:0.5, kh:12000 }] });
 ok(m5.acero.sigEnt === undefined, 'la migración 5 → 6 debería quitar sigEnt');
-ok(m5.esquema === 6, 'la migración 5 → 6 no actualiza el esquema');
+ok(m5.esquema === ESQUEMA, 'la migración no deja el proyecto en el esquema actual');
 console.log('27 migración 5 → 6 → sigEnt retirado');
+
+
+/* ============================================================
+   Marcos de verificación: factor de seguridad, estados límite
+   y EN 1997
+   ============================================================ */
+
+const conMarco = nor => {
+  const m = modeloPorDefecto();
+  m.normativa = { ...m.normativa, ...nor };
+  return calcular(m);
+};
+
+/* 28 · el CTE sigue dando exactamente el resultado auditado */
+const Rcte = conMarco({ marco: 'cte', situa: 'pt' });
+ok(Math.abs(Rcte.D - 4.77) < 0.005, 'el resultado del CTE ha cambiado: D = ' + f2(Rcte.D));
+ok(Rcte.EX.teoria === 'asd', 'el CTE es un marco de factor de seguridad');
+ok(Rcte.estratos[0].phi === Rcte.estratosCar[0].phi, 'en ASD no se minora el terreno');
+console.log('28 CTE → D', f2(Rcte.D), '· γpas', f2(Rcte.inp.FS), '· terreno sin minorar');
+
+/* 29 · en estados límite SÍ se minora el terreno y se mayoran las acciones */
+const Rlsd = conMarco({ marco: 'lsd' });
+ok(Rlsd.EX.teoria === 'lsd', 'lsd debería ser teoría de estados límite');
+ok(Rlsd.estratos[0].phi < Rlsd.estratosCar[0].phi - 1, 'el ángulo de rozamiento no se ha minorado');
+const phiEsperado = Math.atan(Math.tan(Rlsd.estratosCar[0].phi * Math.PI / 180) / 1.25) * 180 / Math.PI;
+ok(Math.abs(Rlsd.estratos[0].phi - phiEsperado) < 1e-6, 'φ′ debe minorarse sobre su tangente');
+ok(Math.abs(Rlsd.inp.FS - 1.35 * 1.40) < 0.01, 'el divisor del pasivo debería ser gG·gR');
+ok(Rlsd.D > Rcte.D, 'con suelo y resistencia minorados la hinca debería salir mayor');
+console.log('29 LSD → φ′', f2(Rlsd.estratosCar[0].phi), '→', f2(Rlsd.estratos[0].phi),
+  '· γpas', f2(Rlsd.inp.FS), '· D', f2(Rlsd.D));
+
+/* 30 · los cuatro enfoques de EN 1997 dan los coeficientes normalizados */
+const ENF = {
+  '1-1': { gG: 1.35, gQ: 1.50, gPhi: 1.00, gR: 1.00 },
+  '1-2': { gG: 1.00, gQ: 1.30, gPhi: 1.25, gR: 1.00 },
+  '2':   { gG: 1.35, gQ: 1.50, gPhi: 1.00, gR: 1.40 },
+  '3':   { gG: 1.00, gQ: 1.30, gPhi: 1.25, gR: 1.00 },
+};
+let okEnf = true;
+const resumen = [];
+for (const [da, esp] of Object.entries(ENF)) {
+  const R = conMarco({ marco: 'ec7', da });
+  for (const k of Object.keys(esp)) if (Math.abs(R.EX[k] - esp[k]) > 1e-9) {
+    okEnf = false;
+    console.log('  coeficiente ' + k + ' del enfoque ' + da + ': ' + R.EX[k] + ' en vez de ' + esp[k]);
+  }
+  if (R.EX.da !== da) okEnf = false;
+  resumen.push(da + ' D=' + f2(R.D));
+}
+ok(okEnf, 'los juegos A, M y R de EN 1997 no son los normalizados');
+console.log('30 EN 1997 →', resumen.join(' · '));
+
+/* 31 · el enfoque 2 pide más hinca que la combinación 1 del enfoque 1,
+       porque minora además la resistencia pasiva */
+const Rda11 = conMarco({ marco: 'ec7', da: '1-1' });
+const Rda2 = conMarco({ marco: 'ec7', da: '2' });
+ok(Rda2.D > Rda11.D, 'el enfoque 2 debería ser más exigente en hinca que el 1-1');
+console.log('31 DA1-1 D', f2(Rda11.D), '< DA2 D', f2(Rda2.D));
+
+/* 32 · el enfoque 1 resuelve las dos combinaciones y presenta la que gobierna */
+const Rda1 = conMarco({ marco: 'ec7', da: '1' });
+const Rda12 = conMarco({ marco: 'ec7', da: '1-2' });
+ok(Array.isArray(Rda1.combinaciones) && Rda1.combinaciones.length === 2,
+   'el enfoque 1 debería resolver las dos combinaciones');
+ok(Math.abs(Rda1.D - Math.max(Rda11.D, Rda12.D)) < 1e-9,
+   'debería gobernar la combinación de mayor hinca');
+ok(Rda1.avisos.some(a => a.includes('gobierna la combinación')), 'no se dice cuál gobierna');
+console.log('32 DA1 → gobierna la', Rda1.combinacion, '· D', f2(Rda1.D),
+  '(1-1:', f2(Rda11.D) + ', 1-2:', f2(Rda12.D) + ')');
+
+/* 33 · la sobrecarga entra con su propio coeficiente, no con el permanente */
+const base33 = conMarco({ marco: 'ec7', da: '2' });
+ok(Math.abs(base33.inp.q - 10 * 1.50 / 1.35) < 1e-9,
+   'la sobrecarga debería entrar afectada por gQ/gG, no por gG');
+console.log('33 sobrecarga 10 kPa → entra como', f2(base33.inp.q),
+  'con γpas', f2(base33.inp.FS), '(efecto neto γQ = 1,50)');
+
+/* 34 · un marco desconocido no debe romper: se cae al CTE */
+const Rx = conMarco({ marco: 'loquesea' });
+ok(Rx.EX.marco === 'cte', 'un marco desconocido debería resolverse como CTE');
+console.log('34 marco desconocido → se resuelve como', Rx.EX.marco);
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

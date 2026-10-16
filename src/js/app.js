@@ -3,7 +3,7 @@
    ============================================================ */
 import { cargarCatalogos, PERFILES, CARRILES, SUELOS, ACEROS, ORIGENES } from './core/catalogos.js';
 import { modeloPorDefecto, migrar, validar, ESQUEMA } from './core/proyecto.js';
-import { calcular } from './core/calculo.js';
+import { calcular, exigencias } from './core/calculo.js';
 import { dibujarSeccion } from './ui/dibujo.js';
 import { vista3D } from './ui/vista3d.js';
 import { vistaPerfil } from './ui/vistaperfil.js';
@@ -405,24 +405,121 @@ function envolver(r, etiqueta, ctrl) {
 }
 
 function pasoNormativa(c) {
-  titulo(c, 'Criterios de comprobación');
-  const r = rejilla(c);
   const n = S.m.normativa;
-  campo(r, 'Marco', n, 'marco', { ancho: true, opciones: [
-    ['cte', 'CTE DB SE-C, tabla 2.1'], ['man', 'Criterios del redactor'],
-  ]});
-  campo(r, 'Situación', n, 'situa', { opciones: [
-    ['pt', 'Persistente o transitoria'], ['ex', 'Extraordinaria'],
-  ]});
-  campo(r, 'Coef. sobre el pasivo', n, 'pas', { tipo: 'number', paso: '0.01' });
-  campo(r, 'Estabilidad global ≥', n, 'glo', { tipo: 'number', paso: '0.1' });
-  campo(r, 'Sifonamiento ≥', n, 'sif', { tipo: 'number', paso: '0.1' });
-  campo(r, 'Fondo de excavación ≥', n, 'fon', { tipo: 'number', paso: '0.1' });
-  campo(r, 'Desplazamiento máx. (% de H)', n, 'des', { tipo: 'number', paso: '0.1' });
-  const d = document.createElement('div');
-  d.style.marginTop = '10px';
-  casilla(d, 'Hay edificios o servicios sensibles próximos', n, 'sensibles');
-  c.appendChild(d);
+  titulo(c, 'Marco de verificación');
+
+  /* --- elección del marco --- */
+  const r0 = rejilla(c);
+  campo(r0, 'Metodología', n, 'marco', { ancho: true, opciones: [
+    ['cte', 'CTE DB SE-C, tabla 2.1 · factor de seguridad'],
+    ['asd', 'Teoría del factor de seguridad (ASD)'],
+    ['lsd', 'Teoría de los estados límite (LSD)'],
+    ['ec7', 'UNE-EN 1997-1 · Eurocódigo 7'],
+    ['man', 'Criterios del redactor'],
+  ]}).addEventListener('input', () => pintarPaso());
+
+  const marco = n.marco || 'cte';
+
+  /* --- parámetros propios de cada marco --- */
+  if (marco === 'cte') {
+    const r = rejilla(c);
+    campo(r, 'Situación', n, 'situa', { opciones: [
+      ['pt', 'Persistente o transitoria'], ['ex', 'Extraordinaria'],
+    ]}).addEventListener('input', () => pintarPaso());
+    const d = document.createElement('div');
+    d.style.cssText = 'grid-column:1/-1';
+    casilla(d, 'Hay edificios o servicios sensibles próximos', n, 'sensibles');
+    d.querySelector('input').addEventListener('change', () => pintarPaso());
+    r.appendChild(d);
+  }
+
+  if (marco === 'asd' || marco === 'man') {
+    const r = rejilla(c);
+    campo(r, 'Coeficiente sobre el pasivo', n, 'pas', { tipo: 'number', paso: '0.01' });
+    campo(r, 'Estabilidad global ≥', n, 'glo', { tipo: 'number', paso: '0.1' });
+    campo(r, 'Sifonamiento ≥', n, 'sif', { tipo: 'number', paso: '0.1' });
+    campo(r, 'Fondo de excavación ≥', n, 'fon', { tipo: 'number', paso: '0.1' });
+  }
+
+  if (marco === 'lsd') {
+    subtitulo(c, 'Coeficientes parciales del terreno');
+    const r1 = rejilla(c);
+    campo(r1, 'γφ′ sobre tan φ′', n, 'gPhi', { tipo: 'number', paso: '0.05' });
+    campo(r1, 'γc′ sobre la cohesión', n, 'gC', { tipo: 'number', paso: '0.05' });
+    campo(r1, 'γcu sobre la resistencia sin drenaje', n, 'gCu', { tipo: 'number', paso: '0.05' });
+    subtitulo(c, 'Acciones y resistencia');
+    const r2 = rejilla(c);
+    campo(r2, 'γG acción permanente', n, 'gG', { tipo: 'number', paso: '0.05' });
+    campo(r2, 'γQ acción variable', n, 'gQ', { tipo: 'number', paso: '0.05' });
+    campo(r2, 'γR resistencia pasiva', n, 'gR', { tipo: 'number', paso: '0.05' });
+    campo(r2, 'Estabilidad global ≥', n, 'glo', { tipo: 'number', paso: '0.1' });
+    campo(r2, 'Sifonamiento ≥', n, 'sif', { tipo: 'number', paso: '0.1' });
+    campo(r2, 'Fondo de excavación ≥', n, 'fon', { tipo: 'number', paso: '0.1' });
+  }
+
+  if (marco === 'ec7') {
+    const r = rejilla(c);
+    campo(r, 'Enfoque de proyecto', n, 'da', { ancho: true, opciones: [
+      ['1',   'Enfoque 1 · se comprueban las dos combinaciones'],
+      ['1-1', 'Enfoque 1, combinación 1 · A1 + M1 + R1'],
+      ['1-2', 'Enfoque 1, combinación 2 · A2 + M2 + R1'],
+      ['2',   'Enfoque 2 · A1 + M1 + R2'],
+      ['3',   'Enfoque 3 · A2 + M2 + R3'],
+    ]}).addEventListener('input', () => pintarPaso());
+  }
+
+  /* --- siempre: aptitud al servicio --- */
+  const rs = rejilla(c);
+  campo(rs, 'Desplazamiento máximo en cabeza (% de H)', n, 'des', { tipo: 'number', paso: '0.1' });
+
+  /* --- resumen de lo que se va a aplicar --- */
+  resumenMarco(c, n);
+}
+
+function subtitulo(c, t) {
+  const h = document.createElement('h3');
+  h.className = 'subtitulo';
+  h.textContent = t;
+  c.appendChild(h);
+}
+
+/* Enseña los coeficientes que realmente van a entrar en el cálculo,
+   vengan de la norma o los haya puesto el redactor. */
+function resumenMarco(c, nor) {
+  let EX;
+  try { EX = exigencias(nor); } catch { return; }
+  const uno = x => Math.abs((x ?? 1) - 1) < 1e-9;
+  const pares = [];
+  if (!uno(EX.gPhi) || !uno(EX.gC) || !uno(EX.gCu))
+    pares.push(['Terreno', `γφ′ ${f2(EX.gPhi)} · γc′ ${f2(EX.gC)} · γcu ${f2(EX.gCu)}`]);
+  else pares.push(['Terreno', 'sin minorar']);
+  if (!uno(EX.gG) || !uno(EX.gQ))
+    pares.push(['Acciones', `γG ${f2(EX.gG)} · γQ ${f2(EX.gQ)}`]);
+  else pares.push(['Acciones', 'sin mayorar']);
+  pares.push(['Empuje pasivo', 'dividido por ' + f2(EX.pas)]);
+  pares.push(['Seguridad exigida',
+    `global ${f2(EX.glo)} · sifonamiento ${f2(EX.sif)} · fondo ${f2(EX.fon)}`]);
+
+  const caja = document.createElement('div');
+  caja.className = 'resumen-marco';
+  const h = document.createElement('b');
+  h.textContent = EX.ref;
+  caja.appendChild(h);
+  const ul = document.createElement('dl');
+  pares.forEach(([k, v]) => {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v;
+    ul.append(dt, dd);
+  });
+  caja.appendChild(ul);
+  if (EX.teoria === 'lsd') {
+    const p = document.createElement('p');
+    p.textContent = 'Con valores de cálculo la comprobación es acción ≤ resistencia, de ahí que '
+      + 'los factores de seguridad exigidos bajen a la unidad. El sifonamiento se mantiene como '
+      + 'estado límite HYD, con γG,dst/γG,stb = 1,35/0,90.';
+    caja.appendChild(p);
+  }
+  c.appendChild(caja);
 }
 
 /* ============================================================

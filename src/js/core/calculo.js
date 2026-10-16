@@ -496,21 +496,135 @@ export function alturaMax(inp, estratos, Mcap, hayCoh, EI = 2.1 * 20000) {
 /* ============================================================
    8 · Exigencias normativas y dictamen
    ============================================================ */
+/** Gobierna la combinación con más incumplimientos y, en empate, la de
+    mayor hinca. Cumplir exige cumplir en las dos. */
+function envolventeEnfoque1(c1, c2) {
+  const falla = R => !R || !R.gob ? 99
+    : R.dic.R.filter(x => !x.els && !x.info && !x.ok).length;
+  const prof = R => (R && R.D) || 0;
+  const peor = (falla(c2) > falla(c1) || (falla(c2) === falla(c1) && prof(c2) > prof(c1))) ? c2 : c1;
+  const otra = peor === c1 ? c2 : c1;
+  const R = peor;
+  if (R && R.dic) {
+    R.dic.todo = !!(c1.dic && c2.dic && c1.dic.todo && c2.dic.todo);
+    R.dic.okElemento = !!(c1.dic && c2.dic && c1.dic.okElemento && c2.dic.okElemento);
+    R.dic.okSistema = !!(c1.dic && c2.dic && c1.dic.okSistema && c2.dic.okSistema);
+  }
+  R.combinaciones = [c1, c2];
+  R.combinacion = peor.EX.da;
+  R.avisos = R.avisos || [];
+  R.avisos.push('Enfoque 1 de EN 1997: gobierna la combinación ' + peor.EX.da
+    + ' (D = ' + prof(peor).toFixed(2).replace('.', ',') + ' m frente a '
+    + prof(otra).toFixed(2).replace('.', ',') + ' m de la ' + otra.EX.da + ').');
+  return R;
+}
+
+/* ============================================================
+   Marcos de verificación
+   ------------------------------------------------------------
+   Los tres enfoques se reducen al mismo juego de coeficientes:
+
+     gPhi, gC, gCu   minoran la resistencia del terreno
+     gG, gQ          mayoran las acciones permanente y variable
+     gR              minora la resistencia pasiva movilizada
+     glo, sif, fon   factores de seguridad exigidos
+
+   · Factor de seguridad (ASD): no se minora ni se mayora nada
+     (todos los coeficientes a 1) y la seguridad se pide como FS.
+     El CTE DB SE-C es un caso particular con sus valores de tabla.
+   · Estados límite (LSD): se minoran suelo y resistencia, se mayoran
+     acciones, y los FS exigidos bajan a la unidad.
+   · EN 1997: un LSD con los juegos A, M y R normalizados.
+   ============================================================ */
+
+const A1 = { gG: 1.35, gQ: 1.50 };
+const A2 = { gG: 1.00, gQ: 1.30 };
+const M1 = { gPhi: 1.00, gC: 1.00, gCu: 1.00 };
+const M2 = { gPhi: 1.25, gC: 1.25, gCu: 1.40 };
+const R1 = { gR: 1.00 }, R2 = { gR: 1.40 }, R3 = { gR: 1.00 };
+
+export const ENFOQUES_EC7 = {
+  '1':   { nombre: 'Enfoque 1 · ambas combinaciones', combinaciones: ['1-1', '1-2'] },
+  '1-1': { ...A1, ...M1, ...R1, nombre: 'Enfoque 1, combinación 1 (A1 + M1 + R1)' },
+  '1-2': { ...A2, ...M2, ...R1, nombre: 'Enfoque 1, combinación 2 (A2 + M2 + R1)' },
+  '2':   { ...A1, ...M1, ...R2, nombre: 'Enfoque 2 (A1 + M1 + R2)' },
+  '3':   { ...A2, ...M2, ...R3, nombre: 'Enfoque 3 (A2 + M2 + R3)' },
+};
+
+const SIN_MINORAR = { gPhi: 1, gC: 1, gCu: 1, gG: 1, gQ: 1, gR: 1 };
+const nz = (x, d) => (isFinite(+x) && +x > 0 ? +x : d);
+
 export function exigencias(nor) {
-  if (nor.marco === 'man') return {
-    ...nor, manual: true, ref: 'Criterios fijados manualmente por el redactor',
+  const sen = !!nor.sensibles, des = nor.des;
+  const marco = nor.marco || 'cte';
+
+  /* --- criterios fijados a mano --- */
+  if (marco === 'man') return {
+    ...SIN_MINORAR, ...nor, marco: 'man', manual: true, teoria: 'asd',
+    ref: 'Criterios fijados manualmente por el redactor',
   };
-  const sen = nor.sensibles;
-  if (nor.situa === 'ex') return {
-    marco: 'cte', situa: 'ex', sensibles: sen, manual: false,
-    glo: 1.2, sif: 2.0, fon: sen ? 2.5 : 2.0, pas: 1 / 0.8, des: nor.des,
-    ref: 'CTE DB SE-C, tabla 2.1 · situación extraordinaria',
+
+  /* --- factor de seguridad, valores del redactor --- */
+  if (marco === 'asd') return {
+    ...SIN_MINORAR, marco: 'asd', teoria: 'asd', manual: false, situa: nor.situa, sensibles: sen,
+    glo: nz(nor.glo, 1.5), sif: nz(nor.sif, 2.0), fon: nz(nor.fon, 2.5),
+    pas: nz(nor.pas, 1.5), des,
+    ref: 'Teoría del factor de seguridad · coeficientes del redactor',
   };
+
+  /* --- estados límite, coeficientes del redactor --- */
+  if (marco === 'lsd') {
+    const gG = nz(nor.gG, 1.35), gR = nz(nor.gR, 1.40);
+    return {
+      marco: 'lsd', teoria: 'lsd', manual: false, situa: nor.situa, sensibles: sen,
+      gPhi: nz(nor.gPhi, 1.25), gC: nz(nor.gC, 1.25), gCu: nz(nor.gCu, 1.40),
+      gG, gQ: nz(nor.gQ, 1.50), gR,
+      pas: gG * gR, glo: nz(nor.glo, 1.0), sif: nz(nor.sif, 1.5), fon: nz(nor.fon, 1.0), des,
+      ref: 'Teoría de los estados límite · coeficientes parciales del redactor',
+    };
+  }
+
+  /* --- EN 1997 --- */
+  if (marco === 'ec7') {
+    const da = ENFOQUES_EC7[nor.da] ? nor.da : '2';
+    const E = ENFOQUES_EC7[da];
+    return {
+      marco: 'ec7', da, teoria: 'lsd', manual: false, situa: nor.situa, sensibles: sen,
+      gPhi: E.gPhi, gC: E.gC, gCu: E.gCu, gG: E.gG, gQ: E.gQ, gR: E.gR,
+      pas: E.gG * E.gR,
+      /* Con valores de cálculo la comprobación es acción ≤ resistencia. El
+         sifonamiento se mantiene como HYD, con γG,dst/γG,stb = 1,35/0,90. */
+      glo: 1.0, sif: 1.5, fon: 1.0, des,
+      ref: 'UNE-EN 1997-1 · ' + E.nombre,
+    };
+  }
+
+  /* --- CTE DB SE-C, tabla 2.1 (factor de seguridad) --- */
+  const ex = nor.situa === 'ex';
   return {
-    marco: 'cte', situa: 'pt', sensibles: sen, manual: false,
-    glo: 1.8, sif: 2.0, fon: sen ? 2.5 : 2.0, pas: 1 / 0.6, des: nor.des,
-    ref: 'CTE DB SE-C, tabla 2.1 · situación persistente o transitoria',
+    ...SIN_MINORAR, marco: 'cte', teoria: 'asd', situa: ex ? 'ex' : 'pt',
+    sensibles: sen, manual: false,
+    glo: ex ? 1.2 : 1.8, sif: 2.0, fon: sen ? 2.5 : 2.0,
+    pas: ex ? 1 / 0.8 : 1 / 0.6, des,
+    ref: 'CTE DB SE-C, tabla 2.1 · situación '
+       + (ex ? 'extraordinaria' : 'persistente o transitoria'),
   };
+}
+
+/**
+ * Valores de cálculo del terreno: la resistencia se minora por los
+ * coeficientes del marco. El ángulo de rozamiento se minora sobre su
+ * tangente, como pide EN 1997-1.
+ */
+export function estratosDeCalculo(estratos, EX) {
+  if (EX.gPhi === 1 && EX.gC === 1 && EX.gCu === 1) return estratos;
+  const gr = 180 / Math.PI;
+  return estratos.map(s => ({
+    ...s,
+    phi: Math.atan(Math.tan((+s.phi || 0) / gr) / EX.gPhi) * gr,
+    c: (+s.c || 0) / EX.gC,
+    cu: (+s.cu || 0) / EX.gCu,
+  }));
 }
 
 export function chequeos(R) {
@@ -598,20 +712,26 @@ export function dictamen(R) {
   }
 
   /* ---------- lo que afecta al conjunto tablestaca/carril + terreno ---------- */
+  /* Bajo estados límite no procede hablar de factor de seguridad sobre el
+     pasivo: lo que hay es una resistencia minorada y unas acciones mayoradas. */
   L.push({ g: 'sistema', c: 'Equilibrio de la pantalla (rotación o traslación)',
-    v: 'FS = ' + f2(inp.FS) + ' sobre el empuje pasivo', e: '≥ ' + f2(EX.pas),
-    ok: inp.FS >= EX.pas - 0.005, n: EX.manual ? 'Criterio del redactor' : 'CTE DB SE-C, tabla 2.1' });
+    v: EX.teoria === 'lsd'
+      ? 'D = ' + f2(R.D != null ? R.D : tab.D) + ' m con el pasivo dividido por '
+        + f2(inp.FS) + ' (γG·γR)'
+      : 'FS = ' + f2(inp.FS) + ' sobre el empuje pasivo',
+    e: EX.teoria === 'lsd' ? 'existe equilibrio con los valores de cálculo' : '≥ ' + f2(EX.pas),
+    ok: inp.FS >= EX.pas - 0.005, n: EX.ref });
   if (glob) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
     v: 'FS = ' + f2(glob.crit.FS), e: '≥ ' + f2(EX.glo), ok: glob.crit.FS >= EX.glo,
-    n: EX.manual ? 'Criterio del redactor' : 'CTE DB SE-C, tabla 2.1' });
+    n: EX.ref });
   if (C.FSsif !== null) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
     v: 'FS = ' + f2(C.FSsif), e: '≥ ' + f2(EX.sif), ok: C.FSsif >= EX.sif,
-    n: EX.manual ? 'Criterio del redactor' : 'CTE DB SE-C, tabla 2.1' });
+    n: EX.ref });
   else L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
     v: 'No procede (sin desnivel de agua)', e: '—', ok: true, n: 'CTE DB SE-C, 6.3.2.2' });
   if (C.FSlev !== null) L.push({ g: 'sistema', c: 'Estabilidad del fondo de excavación',
     v: 'FS = ' + f2(C.FSlev), e: '≥ ' + f2(EX.fon), ok: C.FSlev >= EX.fon,
-    n: EX.manual ? 'Criterio del redactor' : 'CTE DB SE-C, tabla 2.1' });
+    n: EX.ref });
   /* Equilibrio vertical: la componente descendente del rozamiento del trasdós más el peso
      propio deben ser absorbidos por el fuste y la punta (CTE DB SE-C 6.3). */
   if (R.vert) L.push({ g: 'sistema', c: 'Equilibrio vertical de la pantalla',
@@ -643,6 +763,14 @@ export function dictamen(R) {
    9 · Orquestador: del modelo al resultado completo
    ============================================================ */
 export function calcular(modelo, opciones = {}) {
+  const nor = modelo.normativa || {};
+  /* El enfoque 1 obliga a comprobar las dos combinaciones: se calculan
+     ambas y se presenta la que gobierna, exigiendo que cumplan las dos. */
+  if (nor.marco === 'ec7' && (nor.da || '2') === '1' && !opciones.unaSola) {
+    const c1 = calcular({ ...modelo, normativa: { ...nor, da: '1-1' } }, { unaSola: true });
+    const c2 = calcular({ ...modelo, normativa: { ...nor, da: '1-2' } }, { unaSola: true });
+    return envolventeEnfoque1(c1, c2);
+  }
   const m = modelo;
   const inp = {
     H: +m.geom.H, Lm: +m.geom.Lm, q: +m.cargas.q,
@@ -654,12 +782,16 @@ export function calcular(modelo, opciones = {}) {
                                  .sort((a, b) => a.z - b.z),
   };
   const EX = exigencias(m.normativa);
-  if (!EX.manual) inp.FS = Math.round(EX.pas * 100) / 100;
-  else inp.FS = +m.normativa.pas;
+  /* El divisor del pasivo recoge a la vez la mayoración de la acción
+     permanente y la minoración de la resistencia; la sobrecarga entra con
+     gQ/gG para que su mayoración resulte la suya y no la permanente. */
+  inp.FS = EX.manual ? +m.normativa.pas : Math.round(EX.pas * 100) / 100;
+  inp.q = inp.q * (EX.gQ || 1) / (EX.gG || 1);
   inp.Dmax = Math.max(25, 5 * inp.H);
   inp.grado = GRADO_POR_FY[inp.fyT] || '45';
 
-  const estratos = m.estratos;
+  /* Valores de cálculo del terreno según el marco elegido. */
+  const estratos = estratosDeCalculo(m.estratos, EX);
   const sadmT = inp.fyT / inp.gM, sadmC = inp.fyC / inp.gM;
   const hayCoh = estratos.some(s => s.dr === 'coh' && s.cu > 0);
   const fases = hayCoh ? ['CP', 'LP'] : ['LP'];
@@ -668,7 +800,8 @@ export function calcular(modelo, opciones = {}) {
   let gob = null;
   if (val.length) gob = val.reduce((x, y) => (y.tab.E.Mmax + y.tab.D > x.tab.E.Mmax + x.tab.D ? y : x));
 
-  const R = { modelo: m, inp, estratos, A, gob, sadmT, sadmC, hayCoh, EX, avisos: [] };
+  const R = { modelo: m, inp, estratos, estratosCar: m.estratos, A, gob,
+              sadmT, sadmC, hayCoh, EX, avisos: [] };
   if (!gob) return R;
 
   /* Perfil adoptado. La referencia guardada en el proyecto es el NOMBRE, nunca un

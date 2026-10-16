@@ -297,3 +297,22 @@ table.ficha td {
 }
 table.ficha tr:nth-child(even) th, table.ficha tr:nth-child(even) td { background: #f7f9fb; }
 .perfil-aviso { padding: 24px; }
+
+/* ---------- paso de criterios ---------- */
+#entrada h3.subtitulo {
+  margin: 14px 0 7px; font-size: 11px; letter-spacing: .5px;
+  text-transform: uppercase; color: var(--texto-tenue);
+  border-bottom: 1px solid var(--borde-suave); padding-bottom: 4px;
+}
+.resumen-marco {
+  margin-top: 14px; padding: 10px 13px; border-radius: 3px;
+  background: #f2f6fa; border: 1px solid var(--borde-suave);
+}
+.resumen-marco > b { color: var(--azul-oscuro); }
+.resumen-marco dl {
+  display: grid; grid-template-columns: max-content 1fr;
+  gap: 2px 14px; margin: 7px 0 0;
+}
+.resumen-marco dt { color: var(--texto-tenue); }
+.resumen-marco dd { margin: 0; font-variant-numeric: tabular-nums; }
+.resumen-marco p { margin: 8px 0 0; color: var(--texto-tenue); }
