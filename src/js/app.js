@@ -384,6 +384,10 @@ function pasoMaterial(c) {
     s.addEventListener('input', () => { a.perfil = s.value || null; marcarSucio(); });
     envolver(r, 'Tablestaca', s);
     campo(r, 'Grado de acero', a, 'fyT', { numerico: true, opciones: ACEROS.map(x => [x.fy, x.nom]) });
+    campo(r, 'Cara ancha del perfil', a, 'orientacion', { ancho: true, opciones: [
+      ['intrados', 'Hacia la excavación · enclavamientos al terreno'],
+      ['trasdos',  'Contra el terreno · enclavamientos a la excavación'],
+    ]});
     const d = document.createElement('div');
     d.style.cssText = 'grid-column:1/-1;margin-top:2px';
     casilla(d, 'Limitar la elección automática al catálogo propio', a, 'soloSBH');
@@ -411,9 +415,7 @@ function pasoNormativa(c) {
   /* --- elección del marco --- */
   const r0 = rejilla(c);
   campo(r0, 'Metodología', n, 'marco', { ancho: true, opciones: [
-    ['cte', 'CTE DB SE-C, tabla 2.1 · factor de seguridad'],
-    ['asd', 'Teoría del factor de seguridad (ASD)'],
-    ['lsd', 'Teoría de los estados límite (LSD)'],
+    ['cte', 'CTE DB SE-C, tabla 2.1'],
     ['ec7', 'UNE-EN 1997-1 · Eurocódigo 7'],
     ['man', 'Criterios del redactor'],
   ]}).addEventListener('input', () => pintarPaso());
@@ -433,7 +435,7 @@ function pasoNormativa(c) {
     r.appendChild(d);
   }
 
-  if (marco === 'asd' || marco === 'man') {
+  if (marco === 'man' || marco === 'asd') {
     const r = rejilla(c);
     campo(r, 'Coeficiente sobre el pasivo', n, 'pas', { tipo: 'number', paso: '0.01' });
     campo(r, 'Estabilidad global ≥', n, 'glo', { tipo: 'number', paso: '0.1' });

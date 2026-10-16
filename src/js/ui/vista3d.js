@@ -1,29 +1,94 @@
 /* ============================================================
-   HINCA Suite · Perspectiva axonométrica
+   HINCA Suite · Perspectiva cónica
    ------------------------------------------------------------
-   Punto de vista: desde el interior de la excavación y por
-   encima de la coronación. Es la perspectiva en la que se ven a
-   la vez la forma en planta del elemento hincado y la sucesión
-   de estratos en la cara de corte.
+   Cámara de DOS PUNTOS DE FUGA: se sitúa dentro de la excavación,
+   por encima de la coronación, mirando en horizontal y en oblicuo
+   respecto del muro. Al no haber cabeceo las verticales siguen
+   siendo verticales y fugan solo las dos direcciones horizontales,
+   que es la perspectiva habitual de un dibujo de obra.
 
-   Vale para los dos elementos: pantalla continua de tablestacas
-   o carriles hincados separados con su entibación.
+   Cada sólido se construye cerrado y se descartan sus caras
+   ocultas antes de pintar, para que no asome el interior de un
+   perfil ni aparezcan caras por delante de lo que deben tapar.
+
+   Ejes del modelo: x recorre el muro, y entra hacia el terreno
+   retenido, z hacia arriba (coronación en z = 0).
    ============================================================ */
-import { plantaTablestaca, tono } from './formas.js';
+import { plantaTablestaca, seccionCarril, engrosar, tono } from './formas.js';
 
 const f1 = x => x.toFixed(1).replace('.', ',');
 const f2 = x => x.toFixed(2).replace('.', ',');
 const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
-/* Base axonométrica: x recorre el muro, y entra hacia el trasdós, z hacia arriba. */
-const EX = [0.93, 0.15], EY = [0.40, -0.34], EZ = [0, -1];
-const P3 = (x, y, z, kz = 1) =>
-  [x * EX[0] + y * EY[0], x * EX[1] + y * EY[1] + z * kz * EZ[1]];
-
 const CG = ['#E3D3B0', '#D8C39C', '#C9B287', '#BCA478', '#AF976C'];
 const CC = ['#B7BFB6', '#A8B1A7', '#9FA9A0', '#949E95', '#89948A'];
-const ACERO = '#4A6572';
+const ACERO = '#53687A';
 
+/* ============================================================
+   Cámara
+   ============================================================ */
+function crearCamara(B, Zvis) {
+  const dist = 1.32 * Math.max(B, Zvis, 3.5);
+  const ang = 0.60;                                  // ~34° respecto de la normal al muro
+  const o = {
+    x: B / 2 - dist * Math.sin(ang),
+    y: -dist * Math.cos(ang),                        // negativo: dentro de la excavación
+    z: 0.34 * Zvis + 0.9,                            // por encima de la coronación
+  };
+  /* Mirada horizontal al centro del muro: sin cabeceo no hay tercer punto de fuga. */
+  let fx = B / 2 - o.x, fy = -o.y;
+  const ln = Math.hypot(fx, fy) || 1;
+  fx /= ln; fy /= ln;
+  return { o, f: [fx, fy], r: [fy, -fx] };
+}
+
+/** Punto del modelo al plano de imagen. Devuelve [x, y, profundidad]. */
+function proyectar(C, p) {
+  const vx = p[0] - C.o.x, vy = p[1] - C.o.y, vz = p[2] - C.o.z;
+  const prof = vx * C.f[0] + vy * C.f[1];
+  const dx = vx * C.r[0] + vy * C.r[1];
+  const z = Math.max(prof, 0.3);
+  return [dx / z, -vz / z, prof];
+}
+
+/* ============================================================
+   Sólidos
+   ============================================================ */
+function areaFirmada(pol) {
+  let a = 0;
+  for (let i = 0, n = pol.length; i < n; i++) {
+    const p = pol[i], q = pol[(i + 1) % n];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return a / 2;
+}
+
+/** Polígono en sentido antihorario, para que las normales salgan hacia fuera. */
+const antihorario = pol => (areaFirmada(pol) < 0 ? pol.slice().reverse() : pol.slice());
+
+/** Extruye un polígono horizontal entre dos cotas, con la normal de cada cara. */
+function prisma(pol2d, zSup, zInf, color, orden, op, trazo) {
+  const pol = antihorario(pol2d);
+  const caras = [];
+  for (let i = 0, n = pol.length; i < n; i++) {
+    const a = pol[i], b = pol[(i + 1) % n];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy);
+    if (l < 1e-9) continue;
+    const nor = [dy / l, -dx / l, 0];
+    caras.push({
+      pts: [[a[0], a[1], zSup], [b[0], b[1], zSup], [b[0], b[1], zInf], [a[0], a[1], zInf]],
+      nor, fill: tono(color, 0.72 + 0.32 * Math.abs(nor[1])), orden, op, trazo,
+    });
+  }
+  caras.push({
+    pts: pol.map(p => [p[0], p[1], zSup]),
+    nor: [0, 0, 1], fill: tono(color, 1.24), orden, op, trazo,
+  });
+  return caras;
+}
+
+/* ============================================================ */
 export function vista3D(R) {
   if (!R || !R.gob) return svgVacio('Calcula para ver la perspectiva.');
 
@@ -31,227 +96,251 @@ export function vista3D(R) {
   const esCarril = R.elemento === 'carril' && R.mejorCarril;
   const car = esCarril ? R.mejorCarril.c : null;
   const t0 = esCarril ? null : gob.tab.perfil;
+  const orient = (R.modelo && R.modelo.acero && R.modelo.acero.orientacion) || 'intrados';
 
   const H = inp.H, D = R.D != null ? R.D : gob.tab.D, Ztot = H + D;
-
-  /* --- geometría en planta del elemento --- */
   const sep = esCarril ? R.mejorCarril.s : 0;
-  const bEl = ((esCarril ? car.b : (t0 ? t0.b : 600))) / 1000;
-  const hEl = ((esCarril ? car.h : (t0 ? t0.h : 300))) / 1000;
-  const esp = (t0 ? (t0.e || 9) : 9) / 1000;
+  const hEl = (esCarril ? car.h : (t0 ? t0.h : 300)) / 1000;
+  const bEl = (esCarril ? car.b : (t0 ? t0.b : 600)) / 1000;
 
-  let plan = null, tipo = '', nEl = 0, B = 0;
+  let secciones = [], tipo = '', nEl = 0, B = 0, coronacion = null;
   if (esCarril) {
-    nEl = Math.max(3, Math.min(9, Math.round(4.8 / Math.max(sep, 0.25))));
+    nEl = Math.max(3, Math.min(10, Math.round(5.2 / Math.max(sep, 0.25))));
     B = nEl * sep;
-    tipo = 'Carriles hincados · el terreno arquea entre perfiles';
+    tipo = 'Carriles hincados · patín contra el terreno';
+    /* El carril se hinca con el patín apoyado contra el terreno retenido y la
+       cabeza hacia la excavación: así la inercia que resiste el empuje es Ix y
+       el ancho eficaz del pasivo es el del patín, que es lo que usa el cálculo. */
+    const { pts } = seccionCarril(car);
+    for (let k = 0; k < nEl; k++) {
+      const x0 = k * sep + sep / 2;
+      secciones.push(pts.map(([u, w]) => [x0 + u, -w]));
+    }
   } else {
-    nEl = Math.max(4, Math.min(8, Math.round(4.8 / bEl)));
-    const r = plantaTablestaca(t0, nEl);
-    plan = r.pts; tipo = r.tipo;
+    nEl = Math.max(3, Math.min(7, Math.round(5.2 / bEl)));
+    const r = plantaTablestaca(t0, nEl, orient);
+    tipo = r.tipo;
     B = nEl * bEl;
+    coronacion = r.pts;
+    secciones = [engrosar(r.pts, Math.max((t0 && t0.e ? t0.e : 9) / 1000, 0.006))];
   }
 
-  /* El bloque se recorta a una profundidad representable; el resto de la hinca
-     se señala con símbolo de rotura y su cota real en la acotación. */
-  const Zvis = Math.min(Ztot, H + Math.max(1.5, 0.55 * H));
+  const Zvis = Math.min(Ztot, H + Math.max(1.5, 0.6 * H));
   const recortado = Zvis < Ztot - 0.05;
-  const Yd = Math.min(3.0, Math.max(1.8, 0.30 * Zvis)), Yex = Yd;
-  const xExt = Math.abs(EX[0]) * B + Math.abs(EY[0]) * (Yd + Yex);
-  const yPlano = Math.abs(EX[1]) * B + Math.abs(EY[1]) * (Yd + Yex);
-  const kz = Math.max(0.50, Math.min(1, (0.82 * xExt - yPlano) / Math.max(Zvis, 0.1)));
+  const Yd = Math.min(2.4, Math.max(1.3, 0.24 * Zvis)), Yex = 0.45 * Yd;
   const yT = hEl / 2, yI = -hEl / 2;
 
+  const C = crearCamara(B, Zvis);
   const caras = [];
-  const add = (pts, fill, orden, op = 1, stroke = 'rgba(0,0,0,.25)') =>
-    caras.push({ pts, fill, orden, op, stroke,
-                 prof: pts.reduce((a, p) => a + p[1], 0) / pts.length });
+  const add = (pts, fill, orden, nor, op = 1, trazo = 'rgba(0,0,0,.26)') =>
+    caras.push({ pts, fill, orden, nor, op, trazo });
 
   /* --- 1 · superficie del terreno retenido --- */
   const L0 = estratos[0];
   add([[0, yT, 0], [B, yT, 0], [B, Yd, 0], [0, Yd, 0]],
-      tono((L0.dr === 'coh' ? CC : CG)[0], 1.10), 0);
+      tono((L0.dr === 'coh' ? CC : CG)[0], 1.12), 0, [0, 0, 1]);
 
-  /* --- 2 · cara de corte en x = 0: los estratos --- */
+  /* --- 2 · cara de corte en x = 0 --- */
   let ac = 0;
   estratos.forEach((L, i) => {
     const z1 = -ac, z2 = -Math.min(ac + L.e, Zvis); ac += L.e;
     if (-z1 >= Zvis) return;
     const col = (L.dr === 'coh' ? CC : CG)[i % 5];
-    add([[0, yT, z1], [0, Yd, z1], [0, Yd, z2], [0, yT, z2]], tono(col, 0.86), 1);
+    add([[0, yT, z1], [0, Yd, z1], [0, Yd, z2], [0, yT, z2]], tono(col, 0.88), 1, [-1, 0, 0]);
     if (z2 < -H) {
       const za = Math.min(z1, -H);
-      add([[0, yI, za], [0, -Yex, za], [0, -Yex, z2], [0, yI, z2]], tono(col, 0.94), 4);
+      add([[0, yT, za], [0, -Yex, za], [0, -Yex, z2], [0, yT, z2]], tono(col, 0.95), 1, [-1, 0, 0]);
     }
   });
 
   /* --- 3 · fondo de la excavación --- */
   let acc = 0, Lf = estratos[0], j = 0;
   estratos.forEach((L, i) => { if (H >= acc && H < acc + L.e) { Lf = L; j = i; } acc += L.e; });
-  add([[0, yI, -H], [B, yI, -H], [B, -Yex, -H], [0, -Yex, -H]],
-      tono((Lf.dr === 'coh' ? CC : CG)[j % 5], 1.06), 3);
+  add([[0, yT, -H], [B, yT, -H], [B, -Yex, -H], [0, -Yex, -H]],
+      tono((Lf.dr === 'coh' ? CC : CG)[j % 5], 1.06), 2, [0, 0, 1]);
 
-  /* --- 4 · el elemento hincado --- */
+  /* --- 4 · entre carriles no se entiba: queda el terreno arqueando --- */
   if (esCarril) {
-    /* Entre carriles NO se entiba: queda a la vista el propio terreno, que
-       salva el vano por arqueo. Se dibuja con sus estratos y en sombra,
-       porque está retranqueado respecto de los perfiles. */
     for (let k = 0; k < nEl; k++) {
-      const x1 = k * sep + bEl, x2 = (k + 1) * sep;
-      if (x2 <= x1) continue;
+      const x1 = k * sep + (sep + bEl) / 2, x2 = (k + 1) * sep + (sep - bEl) / 2;
+      if (x2 - x1 < 1e-3) continue;
       let za = 0;
       estratos.forEach((L, i) => {
         const z1 = -za, z2 = -Math.min(za + L.e, H); za += L.e;
         if (-z1 >= H) return;
         const col = (L.dr === 'coh' ? CC : CG)[i % 5];
         add([[x1, yI, z1], [x2, yI, z1], [x2, yI, z2], [x1, yI, z2]],
-            tono(col, 0.80), 6, 1, 'rgba(0,0,0,.22)');
+            tono(col, 0.80), 3, [0, -1, 0]);
       });
     }
-    /* cada carril, como un prisma de b × h */
-    for (let k = 0; k < nEl; k++) {
-      const x1 = k * sep, x2 = x1 + bEl;
-      /* parte hincada, en fantasma */
-      add([[x1, yI, -H], [x2, yI, -H], [x2, yI, -Zvis], [x1, yI, -Zvis]],
-          tono(ACERO, 0.95), 5, 0.30, 'none');
-      add([[x2, yI, -H], [x2, yT, -H], [x2, yT, -Zvis], [x2, yI, -Zvis]],
-          tono(ACERO, 0.72), 5, 0.30, 'none');
-      /* parte vista */
-      add([[x1, yI, 0], [x2, yI, 0], [x2, yI, -H], [x1, yI, -H]],
-          tono(ACERO, 1.02), 7, 1, 'rgba(0,0,0,.35)');
-      add([[x2, yI, 0], [x2, yT, 0], [x2, yT, -H], [x2, yI, -H]],
-          tono(ACERO, 0.74), 7, 1, 'rgba(0,0,0,.35)');
-      add([[x1, yI, 0], [x2, yI, 0], [x2, yT, 0], [x1, yT, 0]],
-          tono(ACERO, 1.18), 8, 1, 'rgba(0,0,0,.35)');
-    }
-  } else {
-    const seg = [];
-    for (let k = 0; k < plan.length - 1; k++) {
-      const [x1, y1] = plan[k], [x2, y2] = plan[k + 1];
-      const dx = x2 - x1, dy = y2 - y1, ln = Math.hypot(dx, dy) || 1;
-      seg.push({ x1, y1, x2, y2, ilum: 0.72 + 0.28 * Math.abs(dx / ln), prof: (y1 + y2) / 2 });
-    }
-    seg.sort((a, c) => c.prof - a.prof);
-    seg.forEach(s => {
-      add([[s.x1, s.y1, -H], [s.x2, s.y2, -H], [s.x2, s.y2, -Zvis], [s.x1, s.y1, -Zvis]],
-          tono(ACERO, s.ilum), 5, 0.30, 'none');
-      add([[s.x1, s.y1, 0], [s.x2, s.y2, 0], [s.x2, s.y2, -H], [s.x1, s.y1, -H]],
-          tono(ACERO, s.ilum), 6, 1, 'rgba(0,0,0,.30)');
-    });
   }
 
-  /* ---------- proyección y encuadre ---------- */
-  const W = 900, mg = 46, mgIzq = 150;
+  /* --- 5 · el elemento hincado, sólido cerrado y solo la parte vista --- */
+  secciones.forEach(pol => {
+    prisma(pol, 0, -H, ACERO, 6, 1, 'rgba(0,0,0,.34)').forEach(c => caras.push(c));
+  });
+
+  /* --- 6 · la parte hincada, en sección sobre el plano de corte ---
+     Dibujarla en transparencia por delante del terreno dejaba sólidos
+     colgando en el aire. Aquí se ve donde de verdad se vería: en el corte. */
+  add([[0, yT, -H], [0, yI, -H], [0, yI, -Zvis], [0, yT, -Zvis]],
+      tono(ACERO, 0.80), 4, [-1, 0, 0], 1, 'rgba(0,0,0,.40)');
+
+  /* ---------- caras ocultas ---------- */
+  const visible = c => {
+    if (c.op < 1) return true;                       // lo translúcido se ve entero
+    let gx = 0, gy = 0, gz = 0;
+    c.pts.forEach(p => { gx += p[0]; gy += p[1]; gz += p[2]; });
+    const n = c.pts.length;
+    return c.nor[0] * (C.o.x - gx / n) + c.nor[1] * (C.o.y - gy / n)
+         + c.nor[2] * (C.o.z - gz / n) > 0;
+  };
+  const pintables = caras.filter(visible);
+  if (!pintables.length) return svgVacio('No hay nada que representar.');
+
+  /* ---------- encuadre ---------- */
+  const W = 900, mgIzq = 138, mgDer = 92, mgSup = 40, mgInf = 42;
   const todos = [];
-  caras.forEach(c => c.pts.forEach(p => todos.push(P3(p[0], p[1], p[2], kz))));
+  pintables.forEach(c => c.pts.forEach(p => todos.push(proyectar(C, p))));
   const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
   const x0 = Math.min(...xs), x1m = Math.max(...xs);
   const y0 = Math.min(...ys), y1m = Math.max(...ys);
-  const HS = Math.round(Math.max(420, Math.min(620,
-    (W - mgIzq - mg) * (y1m - y0) / (x1m - x0) + 2 * mg + 26)));
-  const es = Math.min((W - mgIzq - mg) / (x1m - x0), (HS - 2 * mg - 26) / (y1m - y0));
-  const pr = (x, y, z) => {
-    const q = P3(x, y, z, kz);
-    return [mgIzq + (q[0] - x0) * es, mg + 20 + (q[1] - y0) * es];
+  const HS = Math.round(Math.max(440, Math.min(690,
+    (W - mgIzq - mgDer) * (y1m - y0) / Math.max(x1m - x0, 1e-6) + mgSup + mgInf)));
+  const es = Math.min((W - mgIzq - mgDer) / Math.max(x1m - x0, 1e-6),
+                      (HS - mgSup - mgInf) / Math.max(y1m - y0, 1e-6));
+  const pr = p => {
+    const q = proyectar(C, p);
+    return [mgIzq + (q[0] - x0) * es, mgSup + (q[1] - y0) * es];
   };
-  const poly = pts => pts.map(p => pr(...p).map(v => v.toFixed(1)).join(',')).join(' ');
+  const poly = pts => pts.map(p => pr(p).map(v => v.toFixed(1)).join(',')).join(' ');
+  const dist = c => {
+    let d = 0;
+    c.pts.forEach(p => {
+      d += Math.hypot(p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z);
+    });
+    return d / c.pts.length;
+  };
 
   let s = `<svg viewBox="0 0 ${W} ${HS}" preserveAspectRatio="xMidYMid meet" role="img"`
-        + ` aria-label="Perspectiva del elemento hincado y del terreno">`;
+        + ` aria-label="Perspectiva cónica del elemento hincado y del terreno">`;
 
-  caras.sort((a, c) => a.orden - c.orden || c.prof - a.prof).forEach(c => {
-    s += `<polygon points="${poly(c.pts)}" fill="${c.fill}" fill-opacity="${c.op}"`
-       + ` stroke="${c.stroke}" stroke-width="0.6"/>`;
-  });
+  /* pintor: por grupos, y dentro de cada grupo de lo lejano a lo cercano */
+  pintables.map(c => ({ c, d: dist(c) }))
+           .sort((a, b) => a.c.orden - b.c.orden || b.d - a.d)
+           .forEach(({ c }) => {
+             s += `<polygon points="${poly(c.pts)}" fill="${c.fill}" fill-opacity="${c.op}"`
+                + ` stroke="${c.trazo}" stroke-width="0.7" stroke-linejoin="round"/>`;
+           });
 
-  /* --- 5 · coronación: la forma del perfil, resaltada --- */
-  if (!esCarril) {
-    const linea = plan.map(([u, v]) => pr(u, v, 0).map(q => q.toFixed(1)).join(',')).join(' ');
-    s += `<polyline points="${linea}" fill="none" stroke="${tono(ACERO, 0.55)}"`
-       + ` stroke-width="${Math.max(3, esp * es * 1.35)}" stroke-linejoin="round" stroke-linecap="round"/>`;
-    s += `<polyline points="${linea}" fill="none" stroke="#9FB3BD"`
-       + ` stroke-width="${Math.max(1.4, esp * es * 0.55)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  /* --- coronación de la tablestaca --- */
+  if (coronacion) {
+    const linea = coronacion.map(([u, v]) => pr([u, v, 0]).map(q => q.toFixed(1)).join(',')).join(' ');
+    s += `<polyline points="${linea}" fill="none" stroke="#CBD8E0" stroke-width="1.5"`
+       + ` stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>`;
   }
 
-  /* --- 6 · nivel freático en la cara de corte --- */
+  /* --- nivel freático --- */
   if (inp.nfT < Ztot) {
-    const a = pr(0, yT, -inp.nfT), c = pr(0, Yd, -inp.nfT);
-    s += `<line x1="${a[0]}" y1="${a[1]}" x2="${c[0]}" y2="${c[1]}" stroke="#1F7A8C"`
-       + ` stroke-width="1.6" stroke-dasharray="6 3"/>`;
+    const a = pr([0, yT, -inp.nfT]), c = pr([0, Yd, -inp.nfT]);
+    s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${c[0].toFixed(1)}"`
+       + ` y2="${c[1].toFixed(1)}" stroke="#1F7A8C" stroke-width="1.6" stroke-dasharray="6 3"/>`;
     const mx = (a[0] + c[0]) / 2, my = (a[1] + c[1]) / 2;
-    s += `<polygon points="${mx - 6},${my - 8} ${mx + 6},${my - 8} ${mx},${my}" fill="#1F7A8C"/>`;
+    s += `<polygon points="${(mx - 6).toFixed(1)},${(my - 8).toFixed(1)} `
+       + `${(mx + 6).toFixed(1)},${(my - 8).toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}" fill="#1F7A8C"/>`;
   }
 
-  /* --- 7 · codales --- */
+  /* --- sobrecarga sobre el trasdós --- */
+  if (inp.q > 0) {
+    for (let k = 0; k < 6; k++) {
+      const x = (k + 0.5) * B / 6;
+      const a = pr([x, Yd * 0.70, 0.85]), b = pr([x, Yd * 0.70, 0.06]);
+      s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}"`
+         + ` y2="${b[1].toFixed(1)}" stroke="#4a5c70" stroke-width="1.2"/>`;
+      s += `<polygon points="${(b[0] - 3.2).toFixed(1)},${(b[1] - 6).toFixed(1)} `
+         + `${(b[0] + 3.2).toFixed(1)},${(b[1] - 6).toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}"`
+         + ` fill="#4a5c70"/>`;
+    }
+    const et = pr([0, Yd * 0.70, 0.95]);
+    s += `<text x="${(et[0] - 8).toFixed(1)}" y="${(et[1] - 3).toFixed(1)}" text-anchor="end"`
+       + ` font-size="10" font-weight="600" fill="#3b4a5c">q = ${f1(inp.q)} kPa</text>`;
+  }
+
+  /* --- codales y tirantes --- */
   (R.apoyosProyecto || []).forEach(ap => {
-    if (ap.tipo !== 'codal') return;
-    [0.28, 0.72].forEach(fx => {
-      const a = pr(B * fx, yI, -ap.z), c = pr(B * fx, -Yex * 0.85, -ap.z);
-      s += `<line x1="${a[0]}" y1="${a[1]}" x2="${c[0]}" y2="${c[1]}" stroke="#B23A1E"`
-         + ` stroke-width="5" stroke-linecap="round"/>`;
-      s += `<circle cx="${a[0]}" cy="${a[1]}" r="3" fill="#8E2C15"/>`;
+    const col = ap.tipo === 'anclaje' ? '#9c3d2e' : '#B23A1E';
+    [0.3, 0.7].forEach(fx => {
+      const a = pr([B * fx, yI, -ap.z]);
+      const c = ap.tipo === 'anclaje'
+        ? pr([B * fx, Yd * 0.85, -ap.z - Yd * 0.5])
+        : pr([B * fx, -Yex * 0.85, -ap.z]);
+      s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${c[0].toFixed(1)}"`
+         + ` y2="${c[1].toFixed(1)}" stroke="${col}" stroke-width="4.5" stroke-linecap="round"/>`;
+      s += `<circle cx="${a[0].toFixed(1)}" cy="${a[1].toFixed(1)}" r="3" fill="${col}"/>`;
     });
-    const et = pr(B * 0.72, -Yex * 0.85, -ap.z);
-    s += `<text x="${et[0] + 6}" y="${et[1] + 4}" font-size="9.5" fill="#B23A1E">${f1(ap.R)} kN/m</text>`;
+    const et = pr([B * 0.7, ap.tipo === 'anclaje' ? Yd * 0.85 : -Yex * 0.85, -ap.z]);
+    s += `<text x="${(et[0] + 7).toFixed(1)}" y="${(et[1] + 4).toFixed(1)}" font-size="9.5"`
+       + ` fill="${col}">${f1(ap.R)} kN/m</text>`;
   });
 
-  /* --- 8 · rótulos de los estratos --- */
+  /* --- rótulos de estrato, al margen --- */
   ac = 0;
   estratos.forEach(L => {
     const z1 = -ac, z2 = -Math.min(ac + L.e, Zvis); ac += L.e;
     if (-z1 >= Zvis) return;
-    /* Los rótulos salen hacia la izquierda del bloque: dentro se montarían
-       sobre el elemento hincado y no habría quien los leyera. */
-    /* El rótulo va al margen izquierdo, fuera del bloque, con línea de guía:
-       dentro se montaría sobre el elemento hincado y no habría quien lo leyera. */
-    const p = pr(0, Yd, (z1 + z2) / 2);
-    const xTxt = 10, xGuia = mgIzq - 14;
-    s += `<line x1="${xGuia}" y1="${p[1]}" x2="${p[0].toFixed(1)}" y2="${p[1]}"`
+    const p = pr([0, Yd, (z1 + z2) / 2]);
+    s += `<line x1="10" y1="${p[1].toFixed(1)}" x2="${p[0].toFixed(1)}" y2="${p[1].toFixed(1)}"`
        + ` stroke="#9aa39b" stroke-width=".7" stroke-dasharray="3 2"/>`;
-    s += `<circle cx="${p[0].toFixed(1)}" cy="${p[1]}" r="2" fill="#9aa39b"/>`;
-    s += `<text x="${xTxt}" y="${p[1] + 1}" font-size="10" fill="#3F3A2B">${esc(L.n)}</text>`;
-    s += `<text x="${xTxt}" y="${p[1] + 12}" font-size="8.5" fill="#66716B">`
-       + `${f1(-z1)}–${f1(-z2)} m · ${L.dr === 'coh' ? 'cu = ' + L.cu + ' kPa' : 'φ′ = ' + L.phi + '°'}</text>`;
+    s += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2" fill="#9aa39b"/>`;
+    s += `<text x="10" y="${(p[1] - 2).toFixed(1)}" font-size="10" fill="#3F3A2B">${esc(L.n)}</text>`;
+    s += `<text x="10" y="${(p[1] + 9).toFixed(1)}" font-size="8.5" fill="#66716B">`
+       + `${f1(-z1)}–${f1(-z2)} m · `
+       + `${L.dr === 'coh' ? 'cu = ' + Math.round(L.cu) + ' kPa' : 'φ′ = ' + L.phi.toFixed(0) + '°'}`
+       + `</text>`;
   });
 
-  /* --- 9 · cotas H y D --- */
+  /* --- cotas H y D --- */
   const cot = (za, zb, txt, col) => {
-    const a = pr(B, yI, za), c = pr(B, yI, zb);
-    return `<line x1="${a[0] + 14}" y1="${a[1]}" x2="${c[0] + 14}" y2="${c[1]}" stroke="${col}" stroke-width="1"/>`
-      + `<line x1="${a[0] + 9}" y1="${a[1]}" x2="${a[0] + 19}" y2="${a[1]}" stroke="${col}"/>`
-      + `<line x1="${c[0] + 9}" y1="${c[1]}" x2="${c[0] + 19}" y2="${c[1]}" stroke="${col}"/>`
-      + `<text x="${a[0] + 23}" y="${(a[1] + c[1]) / 2 + 3}" font-size="10" fill="${col}">${txt}</text>`;
+    const a = pr([B, yI, za]), c = pr([B, yI, zb]);
+    const x = Math.max(a[0], c[0]) + 18;
+    return `<line x1="${x.toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${x.toFixed(1)}"`
+         + ` y2="${c[1].toFixed(1)}" stroke="${col}" stroke-width="1"/>`
+         + `<line x1="${(x - 5).toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${(x + 5).toFixed(1)}"`
+         + ` y2="${a[1].toFixed(1)}" stroke="${col}"/>`
+         + `<line x1="${(x - 5).toFixed(1)}" y1="${c[1].toFixed(1)}" x2="${(x + 5).toFixed(1)}"`
+         + ` y2="${c[1].toFixed(1)}" stroke="${col}"/>`
+         + `<text x="${(x + 8).toFixed(1)}" y="${((a[1] + c[1]) / 2 + 3).toFixed(1)}" font-size="10"`
+         + ` fill="${col}">${txt}</text>`;
   };
   s += cot(0, -H, 'H = ' + f2(H) + ' m', '#16211E');
   s += cot(-H, -Zvis, 'D = ' + f2(D) + ' m' + (recortado ? ' (recortada)' : ''), '#B23A1E');
 
   if (recortado) {
-    /* Símbolo de rotura dibujado ya en el plano de la pantalla: en coordenadas
-       del modelo el diente de sierra se deformaba con la proyección. */
-    const a = pr(0, yI, -Zvis), c = pr(B, yI, -Zvis);
-    const n = 14;
+    const a = pr([0, -Yex, -Zvis]), c = pr([0, Yd, -Zvis]);
     let zz = '';
-    for (let k = 0; k <= n; k++) {
-      const u = k / n;
-      const x = a[0] + (c[0] - a[0]) * u, y = a[1] + (c[1] - a[1]) * u;
-      zz += `${x.toFixed(1)},${(y + (k % 2 ? 6 : -2)).toFixed(1)} `;
+    for (let k = 0; k <= 14; k++) {
+      const t = k / 14;
+      zz += `${(a[0] + (c[0] - a[0]) * t).toFixed(1)},`
+          + `${(a[1] + (c[1] - a[1]) * t + (k % 2 ? 6 : -2)).toFixed(1)} `;
     }
     s += `<polyline points="${zz}" fill="none" stroke="#8A7B5C" stroke-width="1.5"`
        + ` stroke-linejoin="round"/>`;
   }
 
-  /* --- 10 · rótulos generales --- */
+  /* --- rótulos generales --- */
   const nombre = esCarril ? car.nom : (t0 ? t0.nom : 'PANTALLA');
-  s += `<text x="${mg}" y="18" font-size="14" letter-spacing="1" font-weight="600" fill="#1E3A32">`
+  s += `<text x="12" y="18" font-size="14" letter-spacing="1" font-weight="600" fill="#1E3A32">`
      + `${esc(nombre.toUpperCase())} · ${esc(tipo.toUpperCase())}</text>`;
-  s += `<text x="${W - mg}" y="18" text-anchor="end" font-size="9.5" fill="#66716B">`
+  s += `<text x="${W - 12}" y="18" text-anchor="end" font-size="9.5" fill="#66716B">`
      + (esCarril
         ? `canto ${car.h} mm · patín ${car.b} mm · cada ${f2(sep)} m · ${nEl} carriles`
-        : `ancho ${t0 ? t0.b : '—'} mm · canto ${t0 ? t0.h : '—'} mm · espesor ${t0 && t0.e ? t0.e : '—'} mm · ${nEl} tablestacas`)
+        : `ancho ${t0 ? t0.b : '—'} mm · canto ${t0 ? t0.h : '—'} mm · ${nEl} tablestacas`
+          + (tipo.startsWith('Sombrero')
+             ? ` · cara ancha hacia ${orient === 'trasdos' ? 'el terreno' : 'la excavación'}` : ''))
      + `</text>`;
-  s += `<text x="${mg}" y="${HS - 8}" font-size="9" fill="#66716B">`
-     + `La parte hincada se representa en transparencia. Vista desde la excavación, por encima `
-     + `de la coronación${kz < 0.985 ? ' · escala vertical ×' + f2(kz) : ''}.`
+  s += `<text x="12" y="${HS - 8}" font-size="9" fill="#66716B">`
+     + `Perspectiva cónica de dos puntos de fuga desde la excavación. La parte hincada `
+     + `se ve seccionada en el plano de corte.`
      + (esCarril ? ' Entre carriles no se entiba: el terreno salva el vano por arqueo.' : '')
      + `</text>`;
 
@@ -259,6 +348,7 @@ export function vista3D(R) {
 }
 
 function svgVacio(texto) {
-  return `<svg viewBox="0 0 900 420" preserveAspectRatio="xMidYMid meet">`
-       + `<text x="450" y="210" text-anchor="middle" font-size="13" fill="#8c98a6">${esc(texto)}</text></svg>`;
+  return `<svg viewBox="0 0 900 430" preserveAspectRatio="xMidYMid meet">`
+       + `<text x="450" y="215" text-anchor="middle" font-size="13" fill="#8c98a6">`
+       + `${esc(texto)}</text></svg>`;
 }

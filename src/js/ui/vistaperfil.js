@@ -33,7 +33,8 @@ export function vistaPerfil(R) {
    Tablestaca
    ============================================================ */
 function panelTablestaca(R, t) {
-  const { pts, tipo, nudos } = plantaTablestaca(t, 2);
+  const orient = (R.modelo && R.modelo.acero && R.modelo.acero.orientacion) || 'intrados';
+  const { pts, tipo, nudos } = plantaTablestaca(t, 2, orient);
   const e = Math.max((t.e || 8) / 1000, 0.003);
 
   const dibujo = dibujar({
@@ -52,6 +53,7 @@ function panelTablestaca(R, t) {
     ['Designación', t.nom],
     ['Serie / familia', (t.serie || '—') + ' · ' + (t.fam || '—')],
     ['Geometría del muro', tipo],
+    ['Cara ancha', orient === 'trasdos' ? 'contra el terreno' : 'hacia la excavación'],
     ['Ancho útil b', f0(t.b) + ' mm'],
     ['Canto h', f0(t.h) + ' mm'],
     ['Espesor e', t.e ? f1(t.e) + ' mm' : 'no tabulado'],

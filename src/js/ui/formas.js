@@ -17,19 +17,51 @@
  */
 const nudos = (n, b, v) => Array.from({ length: n + 1 }, (_, k) => [k * b, v(k)]);
 
-export function plantaTablestaca(t, nPasos) {
+/**
+ * @param {object} t        perfil del catálogo
+ * @param {number} nPasos   repeticiones del perfil
+ * @param {string} orient   hacia dónde mira la cara ancha del sombrero:
+ *                          'intrados' (a la excavación, por defecto) o 'trasdos'
+ */
+export function plantaTablestaca(t, nPasos, orient = 'intrados') {
+  const giro = orient === 'trasdos' ? 1 : -1;
+  const vuelta = r => (giro === 1 ? r : {
+    ...r,
+    pts: r.pts.map(([u, v]) => [u, -v]),
+    nudos: (r.nudos || []).map(([u, v]) => [u, -v]),
+  });
+  return vuelta(plantaBase(t, nPasos));
+}
+
+function plantaBase(t, nPasos) {
   const b = (t ? t.b : 600) / 1000, h = (t ? t.h : 300) / 1000;
   const fam = ((t && (t.fam || t.serie)) || '').toLowerCase();
   const p = [], add = (u, v) => p.push([u, v]);
 
-  if (fam.includes('omega')) {                        // sombrero, alas al trasdós
+  /* Sombrero trapecial: cara ancha plana, dos almas inclinadas y dos alas
+     cortas con el enclavamiento en la punta. Es la forma de las tres familias
+     del catálogo SBH / Iguazuri —chapa KANALA KD, perfil ligero LP y OMEGA—,
+     que solo se diferencian en lo profundo del sombrero. */
+  if (fam.includes('omega') || fam.includes('kanala') || fam.includes('ligero')
+      || /^(kd|lp)/i.test(t && t.nom || '')) {
+    const ala = 0.10 * b, alma = 0.12 * b;        // desarrollo horizontal de cada tramo
     for (let k = 0; k < nPasos; k++) {
       const o = k * b;
-      add(o, -h / 2); add(o + 0.12 * b, -h / 2); add(o + 0.30 * b, h / 2);
-      add(o + 0.70 * b, h / 2); add(o + 0.88 * b, -h / 2);
+      add(o, -h / 2);                              // punta del ala, con el enclavamiento
+      add(o + ala, -h / 2);                        // ala
+      add(o + ala + alma, h / 2);                  // alma inclinada
+      add(o + b - ala - alma, h / 2);              // cara ancha
+      add(o + b - ala, -h / 2);                    // alma opuesta
     }
     add(nPasos * b, -h / 2);
-    return { pts: p, tipo: 'Omega (sombrero)', nudos: nudos(nPasos, b, () => -h / 2) };
+    const nom = (t && t.fam) || '';
+    return {
+      pts: p,
+      tipo: nom.toLowerCase().includes('kanala') ? 'Sombrero trapecial · chapa KANALA'
+          : nom.toLowerCase().includes('ligero') ? 'Sombrero trapecial · perfil ligero LP'
+          : 'Sombrero trapecial · OMEGA',
+      nudos: nudos(nPasos, b, () => -h / 2),
+    };
   }
   if (fam.includes('zeta') || fam.startsWith('az')) { // Z, enclavamiento en las alas
     for (let k = 0; k < nPasos; k++) {
@@ -49,12 +81,12 @@ export function plantaTablestaca(t, nPasos) {
     add(nPasos * b, 0);
     return { pts: p, tipo: 'U (enclavamiento en el eje)', nudos: nudos(nPasos, b, () => 0) };
   }
-  for (let k = 0; k < nPasos; k++) {                  // chapa KANALA o perfil ligero LP
+  for (let k = 0; k < nPasos; k++) {                  // forma de reserva, trapecial simple
     const o = k * b;
     add(o, -h / 2); add(o + 0.18 * b, h / 2); add(o + 0.82 * b, h / 2);
   }
   add(nPasos * b, -h / 2);
-  return { pts: p, tipo: 'Trapecial (chapa o perfil ligero)', nudos: nudos(nPasos, b, () => -h / 2) };
+  return { pts: p, tipo: 'Trapecial', nudos: nudos(nPasos, b, () => -h / 2) };
 }
 
 /**

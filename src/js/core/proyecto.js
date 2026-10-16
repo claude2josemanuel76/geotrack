@@ -9,7 +9,7 @@
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
 
-export const ESQUEMA = 7;
+export const ESQUEMA = 8;
 
 /* Suelos de arranque, referenciados por nombre y no por posición. */
 const SUELOS_INICIALES = [
@@ -36,7 +36,9 @@ export function modeloPorDefecto() {
     cargas: { q:10 },
     /* elemento: con qué se resuelve la contención, tablestaca o carriles.
        perfil y carril se guardan por NOMBRE; null = elección automática. */
-    acero: { elemento:'tablestaca',
+    /* orientacion: hacia dónde mira la cara ancha del sombrero de la
+       tablestaca, 'intrados' (a la excavación) o 'trasdos' (al terreno). */
+    acero: { elemento:'tablestaca', orientacion:'intrados',
              fyT:270, fyC:300, gM:1.5, sMax:2.5,
              perfil:null, carril:null, soloSBH:true },
     hip: { alfa:0.5, optMin:true, optGrieta:false },
@@ -83,6 +85,11 @@ const MIGRACIONES = {
   6: p => {                       // 6 → 7: marcos de verificación ASD, LSD y EN 1997
     p.normativa = { da:'2', gPhi:1.25, gC:1.25, gCu:1.40,
                     gG:1.35, gQ:1.50, gR:1.40, ...(p.normativa || {}) };
+    return p;
+  },
+  7: p => {                       // 7 → 8: orientación del perfil frente al empuje
+    p.acero = p.acero || {};
+    if (!p.acero.orientacion) p.acero.orientacion = 'intrados';
     return p;
   },
 };
