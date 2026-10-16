@@ -450,5 +450,31 @@ ok(Math.abs(Evol38.zMmax - 5.32) < 0.1, 'el máximo debe seguir en el punto de c
 console.log('38 voladizo → M cierra en', f2(ultimo), 'kN·m/m en la punta · Mmax en z',
   f2(Evol38.zMmax), 'm');
 
+
+/* 39 · el perfil elegido a mano manda, también con apoyos.
+       Con codales se recalcula la rigidez y se vuelve a elegir perfil; ahí
+       quedaba una búsqueda por índice de la versión antigua que, al recibir
+       un nombre, descartaba en silencio lo que había pedido el usuario. */
+const conPerfil = (nom, apoyos) => {
+  const m = modeloPorDefecto();
+  m.acero.perfil = nom;
+  m.acero.soloSBH = false;
+  if (apoyos) m.geom.apoyos = [{ z: 1.0, tipo: 'codal', k: 1e6 }];
+  const R = calcular(m);
+  return R.gob.tab.perfil ? R.gob.tab.perfil.nom : null;
+};
+ok(conPerfil('OMEGA 9', false) === 'OMEGA 9', 'en voladizo no se respeta el perfil elegido');
+ok(conPerfil('OMEGA 9', true) === 'OMEGA 9', 'con apoyos no se respeta el perfil elegido');
+ok(conPerfil('AZ 26-700', true) === 'AZ 26-700', 'con apoyos se ignora otro perfil elegido');
+ok(conPerfil(null, true) !== null, 'sin elección debe seguir eligiendo solo');
+const RavisoP = (() => {
+  const m = modeloPorDefecto();
+  m.acero.perfil = 'NO EXISTE'; m.geom.apoyos = [{ z: 1.0, tipo: 'codal', k: 1e6 }];
+  return calcular(m);
+})();
+ok(RavisoP.avisos.some(a => a.includes('no figura')),
+   'un perfil inexistente debe seguir avisando también con apoyos');
+console.log('39 perfil elegido a mano → respetado en voladizo y con apoyos');
+
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

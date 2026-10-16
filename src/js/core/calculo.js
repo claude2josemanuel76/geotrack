@@ -854,7 +854,10 @@ export function calcular(modelo, opciones = {}) {
       gob.tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT).M >= gob.tab.E.Mmax)
                              .sort((a, b) => a.peso - b.peso);
       let nuevo;
-      if (sel != null && PERFILES[sel]) nuevo = PERFILES[sel];
+      /* La referencia es el NOMBRE del perfil. Aquí quedaba la búsqueda por
+         índice de la versión antigua, que con un nombre daba undefined y
+         descartaba en silencio la elección del usuario. */
+      if (sel) nuevo = perfilPorNombre(sel) || t0;
       else if (soloSBH) nuevo = gob.tab.cand.find(t => t.propio)
         || PERFILES.filter(t => t.propio).sort((a, b) => b.W - a.W)[0];
       else nuevo = gob.tab.cand[0];

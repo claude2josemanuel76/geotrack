@@ -8,11 +8,11 @@
       <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfdce8"/>
     </linearGradient>
     <clipPath id="caja">
-      <rect x="0" y="0" width="1024" height="1024" rx="209.92" ry="209.92"/>
+      <rect x="0" y="0" width="1024" height="1024"/>
     </clipPath>
   </defs>
 
-  <rect x="0" y="0" width="1024" height="1024" rx="209.92" ry="209.92" fill="url(#cielo)"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#cielo)"/>
 
   <g clip-path="url(#caja)">
     <!-- el terreno retenido -->
