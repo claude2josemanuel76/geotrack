@@ -90,8 +90,8 @@ function acercaDe(win) {
   return dialog.showMessageBox(win, {
     type: 'info', title: 'HINCA Suite',
     message: 'HINCA Suite ' + app.getVersion(),
-    detail: 'Cálculo de hinca de tablestacas y carriles.
-© 2026 José Manuel Arnaiz Clemente.\n'
+    detail: 'Cálculo de hinca de tablestacas y carriles.\n'
+          + '© 2026 José Manuel Arnaiz Clemente\n'
           + 'Excavaciones y Obras Alpesa S.L.\n\n'
           + 'Las actualizaciones se reparten como un archivo .hiu firmado y se '
           + 'aplican desde Ayuda → Actualizar desde archivo…',
