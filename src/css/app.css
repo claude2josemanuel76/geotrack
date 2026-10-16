@@ -326,3 +326,86 @@ table.ficha tr:nth-child(even) th, table.ficha tr:nth-child(even) td { backgroun
 .esfuerzos > svg { width: 100%; height: auto; max-height: 100%; display: block; }
 
 #estado #copyright { color: var(--texto-tenue); }
+
+/* ============================================================
+   Nota de cálculo
+   ============================================================ */
+.informe { height: 100%; overflow: auto; background: #e9edf2; padding: 16px 0; }
+.hoja {
+  width: 190mm; min-height: 268mm; margin: 0 auto 16px; padding: 10mm 12mm 12mm;
+  background: #fff; border: 1px solid var(--borde); box-shadow: 0 1px 4px rgba(0,0,0,.08);
+  display: flex; flex-direction: column;
+  font-size: 9.6pt; line-height: 1.38; color: #1d2733;
+}
+.hoja-cab {
+  display: flex; justify-content: space-between; gap: 20px;
+  border-bottom: 1.2px solid #1d2733; padding-bottom: 5px; margin-bottom: 10px;
+  font-size: 8.4pt;
+}
+.hoja-cab span, .hoja-cab b { display: block; }
+.hoja-doc { text-align: right; color: var(--texto-tenue); }
+.hoja-cuerpo { flex: 1; }
+.hoja-pie {
+  border-top: .8px solid var(--borde); margin-top: 10px; padding-top: 4px;
+  font-size: 7.4pt; color: var(--texto-tenue); text-align: center;
+}
+
+.hoja h1 { font-size: 13pt; margin: 0 0 10px; text-align: center; }
+.hoja h2 {
+  font-size: 11pt; margin: 14px 0 7px; padding-bottom: 3px;
+  border-bottom: 1px solid #1d2733;
+}
+.hoja h3 { font-size: 9.8pt; margin: 11px 0 5px; color: var(--azul-oscuro); }
+.hoja p { margin: 4px 0; }
+.hoja .nota { color: var(--texto-tenue); font-size: 8.6pt; }
+
+dl.datos-informe {
+  display: grid; grid-template-columns: 58mm 1fr; gap: 1px 10px; margin: 4px 0;
+}
+dl.datos-informe dt { color: var(--texto-tenue); }
+dl.datos-informe dd { margin: 0; font-weight: 600; }
+
+table.tabla-informe { width: 100%; border-collapse: collapse; margin: 5px 0 8px; font-size: 8.6pt; }
+table.tabla-informe th {
+  background: #eef2f7; border: .7px solid #9fb0c4; padding: 3px 4px;
+  text-align: left; font-weight: 600;
+}
+table.tabla-informe td { border: .7px solid #c2ccd8; padding: 2.5px 4px; }
+table.tabla-informe.numerica td { text-align: right; font-variant-numeric: tabular-nums; }
+table.tabla-informe.numerica td:first-child { text-align: left; }
+table.tabla-informe.ajustada { font-size: 7.8pt; }
+table.tabla-informe.verif td:nth-child(5) { color: var(--texto-tenue); font-size: 7.8pt; }
+table.tabla-informe td.ok { color: var(--verde); font-weight: 700; }
+table.tabla-informe td.mal { color: var(--rojo); font-weight: 700; }
+
+.veredicto-informe {
+  padding: 5px 9px; font-weight: 700; border-radius: 2px; margin: 4px 0 2px;
+}
+.veredicto-informe.ok { background: var(--verde-fondo); color: var(--verde); }
+.veredicto-informe.mal { background: var(--rojo-fondo); color: var(--rojo); }
+ul.avisos-informe { margin: 4px 0; padding-left: 16px; color: var(--ambar); }
+
+figure.fig { margin: 6px 0 10px; }
+figure.fig svg { width: 100%; height: auto; border: .7px solid var(--borde-suave); }
+figure.fig figcaption {
+  font-size: 8.2pt; color: var(--texto-tenue); text-align: center; margin-top: 3px;
+}
+
+/* ---------- modo impresión: la página es la nota de cálculo ---------- */
+body.imprimiendo { overflow: visible; height: auto; }
+body.imprimiendo #barra,
+body.imprimiendo #pasos,
+body.imprimiendo #entrada,
+body.imprimiendo #resultados,
+body.imprimiendo #vistas,
+body.imprimiendo #estado { display: none !important; }
+body.imprimiendo #armazon { display: block; height: auto; min-height: 0; }
+body.imprimiendo #centro,
+body.imprimiendo #lienzo { display: block; overflow: visible; height: auto; }
+body.imprimiendo #lienzoContenido { overflow: visible; height: auto; }
+body.imprimiendo .informe { height: auto; overflow: visible; padding: 0; background: #fff; }
+body.imprimiendo .hoja {
+  width: auto; min-height: 0; margin: 0; padding: 0 0 6mm;
+  border: 0; box-shadow: none; break-after: page; page-break-after: always;
+}
+body.imprimiendo .hoja:last-child { break-after: auto; page-break-after: auto; }

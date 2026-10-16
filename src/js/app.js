@@ -8,6 +8,7 @@ import { dibujarSeccion } from './ui/dibujo.js';
 import { vista3D } from './ui/vista3d.js';
 import { vistaPerfil } from './ui/vistaperfil.js';
 import { vistaEsfuerzos } from './ui/esfuerzos.js';
+import { generarInforme } from './ui/informe.js';
 
 const $ = s => document.querySelector(s);
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -20,6 +21,7 @@ const S = {
   avisos: [],
   paso: 'proyecto',
   vista: 'seccion',
+  version: '',
   sucio: false,
   caducado: true,   // hay cambios sin calcular
   ruta: null,
@@ -750,6 +752,7 @@ const VISTAS = [
   { id: '3d',        t: 'Perspectiva 3D' },
   { id: 'esfuerzos', t: 'Esfuerzos y deformada' },
   { id: 'perfil',    t: 'Sección del perfil' },
+  { id: 'informe',   t: 'Nota de cálculo' },
 ];
 
 function pintarPestanas() {
@@ -777,6 +780,8 @@ function pintarVista() {
     c.innerHTML = vistaEsfuerzos(S.R);
   } else if (S.vista === 'perfil') {
     c.innerHTML = vistaPerfil(S.R);
+  } else if (S.vista === 'informe') {
+    c.innerHTML = generarInforme(S.R, S.m, S.version);
   } else {
     c.innerHTML = '<svg id="seccion" viewBox="0 0 900 560" preserveAspectRatio="xMidYMid meet"></svg>';
     dibujarSeccion($('#seccion'), S.m, S.R);
@@ -801,6 +806,23 @@ function pintarPaso() {
   const c = $('#entrada');
   c.textContent = '';
   (PASOS.find(p => p.id === S.paso) || PASOS[0]).pinta(c);
+}
+
+/* Para imprimir se cambia a la nota de cálculo y se oculta todo lo demás:
+   printToPDF captura la ventana entera, así que la página ha de ser el informe. */
+async function exportarPDF() {
+  if (S.caducado || !S.R) hacerCalculo();
+  const vistaPrevia = S.vista;
+  S.vista = 'informe';
+  pintarPestanas(); pintarVista();
+  document.body.classList.add('imprimiendo');
+  await new Promise(r => setTimeout(r, 350));
+  try { await window.hinca.pdf((S.m.obra.nnc || 'nota-de-calculo') + '.pdf'); }
+  finally {
+    document.body.classList.remove('imprimiendo');
+    S.vista = vistaPrevia;
+    pintarPestanas(); pintarVista();
+  }
 }
 
 function marcarSucio() {
@@ -857,7 +879,8 @@ async function cargarLosCatalogos() {
    Arranque
    ============================================================ */
 async function arrancar() {
-  $('#version').textContent = 'v' + await window.hinca.version();
+  S.version = await window.hinca.version();
+  $('#version').textContent = 'v' + S.version;
   await cargarLosCatalogos();
 
   S.m = modeloPorDefecto();
@@ -886,7 +909,7 @@ async function arrancar() {
       case 'abrir': await abrir(); break;
       case 'guardar': await guardar(false); break;
       case 'guardarComo': await guardar(true); break;
-      case 'pdf': await window.hinca.pdf((S.m.obra.nnc || 'nota-de-calculo') + '.pdf'); break;
+      case 'pdf': await exportarPDF(); break;
       case 'recargarCatalogos':
         await cargarLosCatalogos(); pintarPaso(); hacerCalculo();
         break;

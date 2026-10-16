@@ -1,0 +1,370 @@
+/* ============================================================
+   HINCA Suite · Nota de cálculo
+   ------------------------------------------------------------
+   Documento A4 con el mismo orden de apartados que la salida de
+   GEO5 para verificación de pantallas:
+
+     Entrada de datos
+       Proyecto · Configuración · Geometría de la estructura ·
+       Material · Módulo de reacción · Datos básicos del suelo ·
+       Excavación, terreno y agua · Configuraciones generales
+     Resultados del análisis
+       Distribución de presiones · Gráficos · Fuerzas de apoyo ·
+       Verificaciones
+
+   Cada página lleva cabecera con los datos de la obra y pie con
+   el programa, como en aquella salida.
+   ============================================================ */
+import { GW, DZ } from '../core/calculo.js';
+import { vistaEsfuerzos } from './esfuerzos.js';
+import { dibujarSeccion } from './dibujo.js';
+
+const AUTOR = 'José Manuel Arnaiz Clemente';
+
+const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
+const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
+const f0 = x => (x === null || x === undefined || !isFinite(x) ? '—' : String(Math.round(x)));
+const esc = s => String(s === null || s === undefined ? '' : s)
+  .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const fecha = s => {
+  if (!s) return '—';
+  const p = String(s).split('-');
+  return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : esc(s);
+};
+
+/* ============================================================ */
+export function generarInforme(R, m, version) {
+  if (!R || !R.gob) {
+    return `<div class="informe"><p class="ayuda perfil-aviso">`
+         + `Calcula el proyecto para poder generar la nota de cálculo.</p></div>`;
+  }
+  const paginas = [
+    entradaDatos(R, m),
+    terrenoYExcavacion(R, m),
+    resultados(R, m),
+    graficos(R, m),
+    verificaciones(R, m),
+  ];
+  return `<div class="informe">`
+       + paginas.map(c => hoja(m, version, c)).join('')
+       + `</div>`;
+}
+
+function hoja(m, version, cuerpo) {
+  const o = m.obra;
+  return `<section class="hoja">
+    <header class="hoja-cab">
+      <div class="hoja-emp">
+        <b>${esc(o.cliente || 'Cliente sin indicar')}</b>
+        <span>${esc(o.obra || 'Obra sin indicar')}</span>
+        <span>${esc(o.ubic || '')}</span>
+      </div>
+      <div class="hoja-doc">
+        <span>${esc(o.elem || '')}</span>
+        <span>${esc(o.redactor || '')}</span>
+        <span>${esc(o.nnc || '')}${o.expte ? ' · expte. ' + esc(o.expte) : ''}</span>
+      </div>
+    </header>
+    <div class="hoja-cuerpo">${cuerpo}</div>
+    <footer class="hoja-pie">[HINCA Suite · versión ${esc(version || '')} ·
+      Excavaciones y Obras Alpesa S.L. · © ${new Date().getFullYear()} ${AUTOR}]</footer>
+  </section>`;
+}
+
+/* ============================================================
+   1 · Entrada de datos
+   ============================================================ */
+function entradaDatos(R, m) {
+  const EX = R.EX, esCarril = R.elemento === 'carril' && R.mejorCarril;
+  const el = esCarril ? R.mejorCarril.c : R.gob.tab.perfil;
+  const L = R.inp.H + (R.D != null ? R.D : R.gob.tab.D);
+
+  let s = `<h1>Verificación de estructuras de hinca</h1>`;
+  s += `<h2>Entrada de datos</h2>`;
+
+  s += `<h3>Proyecto</h3>` + lista([
+    ['Obra', m.obra.obra], ['Cliente', m.obra.cliente],
+    ['Emplazamiento', m.obra.ubic], ['Expediente', m.obra.expte],
+    ['Nota de cálculo', m.obra.nnc], ['Redactor', m.obra.redactor],
+    ['Fecha', fecha(m.obra.fecha)], ['Elemento', m.obra.elem],
+  ]);
+
+  s += `<h3>Configuración</h3>`;
+  s += `<p class="nota">(entrada para la tarea actual)</p>`;
+  s += lista([
+    ['Cálculo del empuje activo', 'Coulomb con rozamiento trasdós-acero'],
+    ['Cálculo del empuje pasivo', 'Coulomb con δ ≤ φ′/3, topado en 1,5·Kp de Rankine'],
+    ['Módulo de reacción del suelo', 'por estrato, elastoplástico (Winkler)'],
+    ['Metodología de verificación', EX.ref],
+    ['Situación de diseño', EX.situa === 'ex' ? 'extraordinaria' : 'permanente o transitoria'],
+  ]);
+
+  const uno = x => Math.abs((x ?? 1) - 1) < 1e-9;
+  s += tabla(['Coeficiente', 'Símbolo', 'Valor'], [
+    ['Minoración de tan φ′', 'γφ′', f2(EX.gPhi)],
+    ['Minoración de la cohesión', 'γc′', f2(EX.gC)],
+    ['Minoración de la resistencia sin drenaje', 'γcu', f2(EX.gCu)],
+    ['Mayoración de la acción permanente', 'γG', f2(EX.gG)],
+    ['Mayoración de la acción variable', 'γQ', f2(EX.gQ)],
+    ['Minoración del empuje pasivo', 'γR', f2(EX.gR)],
+    ['Divisor adoptado sobre el pasivo', '—', f2(R.inp.FS)],
+    ['Estabilidad global exigida', 'FS', f2(EX.glo)],
+    ['Sifonamiento exigido', 'FS', f2(EX.sif)],
+    ['Fondo de excavación exigido', 'FS', f2(EX.fon)],
+    ['Movimiento admisible en cabeza', '—', f2(EX.des) + ' % de H'],
+  ]);
+  if (uno(EX.gPhi) && uno(EX.gG)) {
+    s += `<p class="nota">Metodología de factor de seguridad: ni las acciones ni la `
+       + `resistencia del terreno se afectan por coeficientes; la seguridad se exige `
+       + `como factor sobre el empuje pasivo y sobre cada mecanismo.</p>`;
+  }
+
+  s += `<h3>Geometría de la estructura</h3>`;
+  s += `<p>Longitud de estructura = <b>${f2(L)} m</b> · altura libre H = <b>${f2(R.inp.H)} m</b>`
+     + ` · empotramiento D = <b>${f2(R.D != null ? R.D : R.gob.tab.D)} m</b>`
+     + ` · longitud de pantalla = <b>${f2(R.inp.Lm)} m</b></p>`;
+
+  s += `<h3>Material de la estructura</h3>`;
+  if (esCarril) {
+    s += lista([
+      ['Elemento', 'Carriles hincados, patín contra el terreno'],
+      ['Designación', el.nom],
+      ['Separación adoptada', f2(R.mejorCarril.s) + ' m'],
+      ['Área de la sección', f1(el.A) + ' cm²'],
+      ['Momento de inercia Ix', f0(el.Ix) + ' cm⁴'],
+      ['Módulo resistente W', f0(el.W) + ' cm³'],
+      ['Masa lineal', f1(el.kg) + ' kg/m'],
+      ['Límite elástico', f0(R.inp.fyC) + ' MPa · γM = ' + f2(R.inp.gM)],
+    ]);
+  } else {
+    s += lista([
+      ['Elemento', 'Pantalla continua de tablestacas'],
+      ['Designación', el ? el.nom : '—'],
+      ['Serie y familia', el ? (el.serie || '—') + ' · ' + (el.fam || '—') : '—'],
+      ['Ancho útil / canto / espesor', el ? `${f0(el.b)} / ${f0(el.h)} / ${el.e ? f1(el.e) : '—'} mm` : '—'],
+      ['Momento de inercia I', el ? f0(el.I) + ' cm⁴/m' : '—'],
+      ['Módulo resistente W', el ? f0(el.W) + ' cm³/m' : '—'],
+      ['Peso', el ? f1(el.peso) + ' kg/m²' : '—'],
+      ['Acero', f0(R.inp.fyT) + ' MPa · γM = ' + f2(R.inp.gM)],
+      ['Momento admisible', f1(R.gob.tab.cap.M) + ' kN·m/m'
+        + (R.gob.tab.cap.catalogo ? ' (de catálogo)' : ' (W·fy/γM)')],
+    ]);
+  }
+  return s;
+}
+
+/* ============================================================
+   2 · Terreno, excavación y agua
+   ============================================================ */
+function terrenoYExcavacion(R, m) {
+  let s = `<h3>Datos básicos del suelo</h3>`;
+  s += `<p class="nota">Valores característicos introducidos. Los de cálculo salen de `
+     + `aplicarles los coeficientes del apartado de configuración.</p>`;
+  s += tabla(
+    ['Nº', 'Nombre', 'Comport.', 'e [m]', 'φ′ [°]', 'c′ [kPa]', 'cu [kPa]',
+     'γ [kN/m³]', 'γsat [kN/m³]', 'δ/φ′', 'N SPT', 'kh [kN/m³]'],
+    (R.estratosCar || R.estratos).map((x, i) => [
+      String(i + 1), x.n, x.dr === 'coh' ? 'cohesivo' : 'granular',
+      f2(x.e), f1(x.phi), f1(x.c), f1(x.cu), f1(x.g), f1(x.gs), f2(x.dd), f0(x.N), f0(x.kh),
+    ]), 'ajustada');
+
+  if (R.estratos !== R.estratosCar) {
+    s += `<h3>Valores de cálculo del terreno</h3>`;
+    s += tabla(['Nº', 'Nombre', 'φ′d [°]', 'c′d [kPa]', 'cud [kPa]'],
+      R.estratos.map((x, i) => [String(i + 1), x.n, f1(x.phi), f1(x.c), f1(x.cu)]));
+  }
+
+  s += `<h3>Excavación</h3>`;
+  s += `<p>El suelo del lado de la excavación está rebajado <b>${f2(R.inp.H)} m</b> `
+     + `respecto de la coronación. Detrás de la estructura el terreno es horizontal.</p>`;
+
+  s += `<h3>Influencia del agua</h3>`;
+  const nfT = R.inp.nfT, H = R.inp.H;
+  s += `<p>` + (nfT >= H
+    ? `El nivel freático del trasdós está a ${f2(nfT)} m, por debajo del fondo de excavación.`
+    : `El nivel freático del trasdós está a ${f2(nfT)} m, dentro de la altura libre.`)
+    + ` En el intradós, el agua se sitúa ${f2(R.inp.nfI)} m por debajo del fondo.`
+    + ` Peso específico del agua γw = ${f2(GW)} kN/m³.</p>`;
+
+  s += `<h3>Sobrecargas</h3>`;
+  s += `<p>Sobrecarga uniforme en el trasdós q = <b>${f1(+m.cargas.q)} kPa</b> (valor característico)`
+     + (Math.abs(R.inp.q - (+m.cargas.q)) > 1e-6
+        ? `, que entra en el cálculo como ${f1(R.inp.q)} kPa por efecto de los coeficientes.` : '.')
+     + `</p>`;
+  s += `<p class="nota">`
+     + (m.hip.optMin ? 'Se aplica empuje activo mínimo en cohesivos (0,25·σv). ' : '')
+     + (m.hip.optGrieta ? 'Se considera la grieta de tracción rellena de agua. ' : '')
+     + `Adherencia trasdós-acero a/cu = ${f2(m.hip.alfa)}.</p>`;
+
+  if ((m.geom.apoyos || []).length) {
+    s += `<h3>Apoyos</h3>`;
+    s += tabla(['Nivel', 'Tipo', 'Cota z [m]', 'Rigidez k [kN/m/m]'],
+      m.geom.apoyos.map((a, i) => [
+        String(i + 1), a.tipo === 'anclaje' ? 'Tirante o anclaje' : 'Codal o viga riostra',
+        f2(+a.z), f0(+a.k)]));
+  } else {
+    s += `<h3>Apoyos</h3><p>Sin apoyos: la estructura trabaja en voladizo.</p>`;
+  }
+  return s;
+}
+
+/* ============================================================
+   3 · Resultados
+   ============================================================ */
+function resultados(R, m) {
+  const esCarril = R.elemento === 'carril' && R.mejorCarril;
+  const D = R.D != null ? R.D : R.gob.tab.D;
+
+  let s = `<h2>Resultados del análisis</h2>`;
+  s += `<p class="nota">Fase determinante: ${R.gob.fase === 'CP'
+    ? 'corto plazo (tensiones totales, cu)' : 'largo plazo (tensiones efectivas, φ′ y c′)'}.</p>`;
+
+  s += `<h3>Solución adoptada</h3>`;
+  if (esCarril) {
+    const c = R.mejorCarril;
+    s += lista([
+      ['Carril', c.c.nom],
+      ['Profundidad de hinca D', f2(c.D) + ' m'],
+      ['Longitud por carril', f2(c.L) + ' m'],
+      ['Separación entre carriles', f2(c.s) + ' m'],
+      ['Ancho eficaz del pasivo', 'mín(3·b, s) → factor ' + f2(c.f)],
+      ['Momento de cálculo', f1(c.M) + ' kN·m por carril'],
+      ['Momento admisible', f1(c.c.W * R.sadmC / 1000) + ' kN·m por carril'],
+      ['Número de carriles', f0(c.nCarr) + ' en ' + f1(R.inp.Lm) + ' m'],
+      ['Acero total', f2(c.kgTot / 1000) + ' t'],
+    ]);
+  } else {
+    const t = R.gob.tab;
+    s += lista([
+      ['Tablestaca', t.perfil ? t.perfil.nom : '—'],
+      ['Profundidad de hinca D', f2(D) + ' m'],
+      ['Longitud total', f2(R.inp.H + D) + ' m'],
+      ['Momento de cálculo', f1(t.E.Mmax) + ' kN·m/m'],
+      ['Momento admisible', f1(t.cap.M) + ' kN·m/m'],
+      ['Aprovechamiento', f0(100 * t.E.Mmax / Math.max(t.cap.M, 1e-9)) + ' %'],
+      ['Acero total', t.perfil
+        ? f2(t.perfil.peso * (R.inp.H + D) * R.inp.Lm / 1000) + ' t' : '—'],
+    ]);
+  }
+
+  s += `<h3>Distribución de presiones sobre la estructura</h3>`;
+  s += tabla(['Profundidad [m]', 'Activo σa [kPa]', 'Agua u [kPa]',
+              'Pasivo σp [kPa]', 'Neto [kPa]'],
+    muestreoPresiones(R), 'numerica');
+
+  if ((R.apoyosProyecto || []).length) {
+    s += `<h3>Fuerzas en los apoyos</h3>`;
+    s += tabla(['Nivel', 'Tipo', 'Cota z [m]', 'Winkler [kN/m]',
+                'Áreas tributarias [kN/m]', 'De cálculo [kN/m]'],
+      R.apoyosProyecto.map((a, i) => [
+        String(i + 1), a.tipo === 'anclaje' ? 'Tirante' : 'Codal',
+        f2(a.z), f1(a.Rw), f1(a.Rt), f1(a.R)]));
+    s += `<p class="nota">Se adopta la mayor de las dos estimaciones.</p>`;
+  }
+
+  const desp = R.despElem || R.desp;
+  if (desp) {
+    s += `<h3>Movimientos en servicio</h3>`;
+    s += lista([
+      ['Movimiento en cabeza', f1(desp.vHead) + ' mm'],
+      ['Movimiento máximo', f1(desp.vMax) + ' mm a ' + f2(desp.zMax) + ' m'],
+      ['Empotramiento plastificado', f0(100 * (desp.plast || 0)) + ' %'],
+      ['Representatividad del modelo', desp.fiable ? 'aceptable' : 'baja, resultado orientativo'],
+    ]);
+  }
+  return s;
+}
+
+/** Toma de la ley de presiones una muestra legible, con los puntos singulares. */
+function muestreoPresiones(R) {
+  const P = R.gob.P, n = P.n;
+  const zMax = (n - 1) * DZ;
+  const marcas = new Set([0, R.inp.H, zMax]);
+  let ac = 0;
+  R.estratos.forEach(s => { ac += +s.e || 0; if (ac < zMax) marcas.add(+ac.toFixed(2)); });
+  if (R.inp.nfT < zMax) marcas.add(+(+R.inp.nfT).toFixed(2));
+  const paso = Math.max(0.5, Math.round(zMax / 14 * 2) / 2);
+  for (let z = 0; z <= zMax; z += paso) marcas.add(+z.toFixed(2));
+
+  return [...marcas].filter(z => z >= 0 && z <= zMax).sort((a, b) => a - b).map(z => {
+    const i = Math.min(Math.round(z / DZ), n - 1);
+    const pa = P.pa[i], u = P.uw[i], pp = i >= P.iH ? P.pp[i] : 0;
+    return [f2(z), f1(pa), f1(u), f1(pp), f1(pa + u - pp / R.inp.FS)];
+  });
+}
+
+/* ============================================================
+   4 · Gráficos
+   ============================================================ */
+function graficos(R, m) {
+  let s = `<h3>Sección transversal</h3>`;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 900 560');
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  try { dibujarSeccion(svg, m, R); } catch { /* el informe sigue sin la figura */ }
+  s += `<figure class="fig">${svg.outerHTML}<figcaption>Fig. 1 · Sección transversal`
+     + ` con estratos, niveles freáticos, sobrecarga y apoyos.</figcaption></figure>`;
+
+  s += `<h3>Leyes de esfuerzos y deformada</h3>`;
+  s += `<figure class="fig">${vistaEsfuerzos(R).replace(/^<div class="esfuerzos">|<\/div>$/g, '')}`
+     + `<figcaption>Fig. 2 · Momento y cortante de cálculo, y deformada en servicio.`
+     + `</figcaption></figure>`;
+  return s;
+}
+
+/* ============================================================
+   5 · Verificaciones
+   ============================================================ */
+function verificaciones(R) {
+  const dic = R.dic;
+  let s = `<h2>Verificaciones</h2>`;
+
+  const filas = g => dic.R.filter(x => x.g === g).map(x => [
+    x.c, x.v, x.e, x.ok ? 'CUMPLE' : 'NO CUMPLE', x.n || '']);
+
+  s += `<h3>El elemento hincado</h3>`;
+  s += tabla(['Comprobación', 'Obtenido', 'Exigido', 'Resultado', 'Referencia'],
+             filas('elemento'), 'verif');
+  s += `<p class="veredicto-informe ${dic.okElemento ? 'ok' : 'mal'}">`
+     + `${dic.okElemento ? 'El elemento CUMPLE' : 'El elemento NO CUMPLE'}</p>`;
+
+  s += `<h3>El sistema con el terreno</h3>`;
+  s += tabla(['Comprobación', 'Obtenido', 'Exigido', 'Resultado', 'Referencia'],
+             filas('sistema'), 'verif');
+  s += `<p class="veredicto-informe ${dic.okSistema ? 'ok' : 'mal'}">`
+     + `${dic.okSistema ? 'El sistema CUMPLE' : 'El sistema NO CUMPLE'}</p>`;
+
+  if ((R.avisos || []).length) {
+    s += `<h3>Avisos del cálculo</h3><ul class="avisos-informe">`
+       + R.avisos.map(a => `<li>${esc(a)}</li>`).join('') + `</ul>`;
+  }
+
+  s += `<h3>Alcance</h3>`;
+  s += `<p class="nota">Herramienta de predimensionamiento. No sustituye al proyecto ni al `
+     + `estudio geotécnico. No se comprueban el dimensionamiento estructural de codales, `
+     + `vigas riostras y anclajes, su pandeo, los movimientos inducidos en estructuras `
+     + `vecinas, la clase de sección del perfil conformado en frío ni el estado límite de `
+     + `cortante. Los datos de catálogo deben contrastarse con la ficha del suministrador.</p>`;
+  return s;
+}
+
+/* ============================================================
+   Utilidades de maquetación
+   ============================================================ */
+function lista(pares) {
+  return `<dl class="datos-informe">`
+       + pares.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v || '—')}</dd>`).join('')
+       + `</dl>`;
+}
+
+function tabla(cab, filas, clase = '') {
+  if (!filas.length) return '';
+  return `<table class="tabla-informe ${clase}">`
+       + `<thead><tr>${cab.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>`
+       + `<tbody>${filas.map(f => `<tr>${f.map((c, i) => {
+           const cl = i === 3 && clase === 'verif'
+             ? (String(c) === 'CUMPLE' ? ' class="ok"' : ' class="mal"') : '';
+           return `<td${cl}>${esc(c)}</td>`;
+         }).join('')}</tr>`).join('')}</tbody></table>`;
+}
