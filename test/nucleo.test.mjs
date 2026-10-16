@@ -389,5 +389,66 @@ const Rx = conMarco({ marco: 'loquesea' });
 ok(Rx.EX.marco === 'cte', 'un marco desconocido debería resolverse como CTE');
 console.log('34 marco desconocido → se resuelve como', Rx.EX.marco);
 
+
+/* ============================================================
+   Los esfuerzos tienen que ser valores DE CÁLCULO
+   ------------------------------------------------------------
+   El equilibrio divide el pasivo por gG·gR, que equivale a
+   mayorar la acción por gG y minorar la resistencia por gR. Pero
+   el momento que sale de esa integración es el de cálculo
+   dividido por gG: si no se le devuelve ese factor, se compara
+   una acción sin mayorar contra una resistencia minorada y el
+   perfil sale corto.
+   ============================================================ */
+
+/* 35 · el momento de EN 1997 debe ser gG veces el del mismo equilibrio sin mayorar */
+const gG = 1.35, gR = 1.40;
+const mSin = modeloPorDefecto();
+mSin.normativa = { ...mSin.normativa, marco: 'asd', pas: gG * gR, glo: 1, sif: 1, fon: 1 };
+/* La sobrecarga entra con gQ/gG, así que para aislar el factor de acciones
+   el caso de comparación debe llevar ya ese efecto. */
+mSin.cargas.q = mSin.cargas.q * 1.50 / gG;
+const RSin = calcular(mSin);
+const mDA2 = modeloPorDefecto();
+mDA2.normativa = { ...mDA2.normativa, marco: 'ec7', da: '2' };
+const RDA2 = calcular(mDA2);
+ok(Math.abs(RSin.inp.FS - RDA2.inp.FS) < 1e-6, 'ambos casos deben usar el mismo divisor del pasivo');
+ok(Math.abs(RDA2.gob.tab.E.Mmax - gG * RSin.gob.tab.E.Mmax) < 0.05,
+   `el momento de cálculo debería ser ${f2(gG * RSin.gob.tab.E.Mmax)} y es ${f2(RDA2.gob.tab.E.Mmax)}`);
+console.log('35 DA2 → M sin mayorar', f2(RSin.gob.tab.E.Mmax), '× γG', gG,
+  '=', f2(RDA2.gob.tab.E.Mmax), 'kN·m/m');
+
+/* 36 · con factor de seguridad global no puede cambiar nada */
+const RCte2 = calcular(modeloPorDefecto());
+ok(Math.abs(RCte2.gob.tab.E.Mmax - 114.19) < 0.05,
+   'el resultado auditado del CTE se ha movido: ' + f2(RCte2.gob.tab.E.Mmax));
+ok(RCte2.inp.gAccion === 1, 'en ASD el coeficiente de acciones debe ser la unidad');
+console.log('36 CTE → M', f2(RCte2.gob.tab.E.Mmax), 'kN·m/m, sin cambios');
+
+/* 37 · las reacciones de apoyo también son acciones */
+const conApoyo = nor => {
+  const m = modeloPorDefecto();
+  m.normativa = { ...m.normativa, ...nor };
+  m.geom.apoyos = [{ z: 1.0, tipo: 'codal', k: 1e6 }];
+  return calcular(m);
+};
+const Rcte37 = conApoyo({ marco: 'cte' }), Rda37 = conApoyo({ marco: 'ec7', da: '2' });
+ok(Rda37.apoyosProyecto[0].R > Rcte37.apoyosProyecto[0].R * 1.2,
+   'la reacción del codal con DA2 debería ser claramente mayor que con el CTE');
+console.log('37 reacción del codal → CTE', f2(Rcte37.apoyosProyecto[0].R),
+  '· DA2', f2(Rda37.apoyosProyecto[0].R), 'kN/m');
+
+/* 38 · en voladizo la ley de momentos tiene que cerrar en la punta */
+const Rvol38 = calcular(modeloPorDefecto());
+const Evol38 = Rvol38.gob.tab.E;
+const ultimo = Evol38.Ms[Evol38.Ms.length - 1], zUlt = Evol38.zs[Evol38.zs.length - 1];
+ok(Math.abs(zUlt - (Rvol38.inp.H + Rvol38.gob.tab.D0)) < 0.03,
+   'la ley debería llegar hasta la punta del equilibrio');
+ok(Math.abs(ultimo) < 0.05 * Evol38.Mmax,
+   `la ley no cierra: M = ${f2(ultimo)} en la punta, frente a Mmax ${f2(Evol38.Mmax)}`);
+ok(Math.abs(Evol38.zMmax - 5.32) < 0.1, 'el máximo debe seguir en el punto de cortante nulo');
+console.log('38 voladizo → M cierra en', f2(ultimo), 'kN·m/m en la punta · Mmax en z',
+  f2(Evol38.zMmax), 'm');
+
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

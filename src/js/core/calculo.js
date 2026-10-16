@@ -121,6 +121,27 @@ export function resolverD(P, inp, f) {
 }
 export const factorSobreempotramiento = inp => inp.apoyos.length ? 1.10 : 1.20;
 
+/**
+ * Lleva los esfuerzos al valor DE CÁLCULO.
+ *
+ * El equilibrio se resuelve dividiendo el empuje pasivo por gG·gR, que es
+ * equivalente a mayorar la acción por gG y minorar la resistencia por gR.
+ * Pero los esfuerzos que salen de esa integración son los de cálculo
+ * divididos por gG, porque la acción no se mayoró explícitamente. Para
+ * compararlos con una resistencia de cálculo (W·fy/gM) hay que devolverles
+ * ese factor. Con factor de seguridad global gG = 1 y no cambia nada.
+ *
+ * Los movimientos no se tocan: son de servicio.
+ */
+export function aValorDeCalculo(E, g) {
+  if (!E || !(g > 0) || Math.abs(g - 1) < 1e-9) return E;
+  E.Mmax *= g;
+  if (Array.isArray(E.Ms)) E.Ms = E.Ms.map(x => x * g);
+  if (Array.isArray(E.ps)) E.ps = E.ps.map(x => x * g);
+  if (Array.isArray(E.reacciones)) E.reacciones = E.reacciones.map(r => ({ ...r, R: r.R * g }));
+  return E;
+}
+
 /* ---------- leyes de esfuerzos en voladizo (integración directa) ---------- */
 export function esfuerzosVoladizo(P, inp, D0, f) {
   const iT = Math.min(Math.round((inp.H + D0) / DZ), P.n - 1);
@@ -131,7 +152,7 @@ export function esfuerzosVoladizo(P, inp, D0, f) {
   for (let i = 0; i <= iT; i++) {
     M += V * DZ; V += net[i] * DZ;
     if (Math.abs(M) > Math.abs(Mmax)) { Mmax = M; zMmax = i * DZ; }
-    if (i % 5 === 0) { zs.push(i * DZ); Ms.push(M); ps.push(net[i]); }
+    if (i % 5 === 0 || i === iT) { zs.push(i * DZ); Ms.push(M); ps.push(net[i]); }
   }
   return { Mmax: Math.abs(Mmax), zMmax, zs, Ms, ps, reacciones: [] };
 }
@@ -436,6 +457,7 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
     const EIprov = 2.1 * 20000;                                  // rigidez de tanteo
     E = winkler(inp, estratos, P, D, EIprov, inp.FS);
   }
+  aValorDeCalculo(E, inp.gAccion);
 
   const tab = {
     D0, D, L, E, Deq, Dmin, rigeMin: D > Deq + 1e-6,
@@ -452,10 +474,10 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
     for (let it = 0; it < 15; it++) {
       const f = Math.min(3 * b, s) / s;
       const d0 = resolverD(P, inp, f); if (!d0) { out = null; break; }
-      const Ec = inp.apoyos.length === 0
+      const Ec = aValorDeCalculo(inp.apoyos.length === 0
         ? esfuerzosVoladizo(P, inp, d0, f)
         : winkler(inp, estratos, P, Math.max(k * d0, Math.max(0.2 * inp.H, 1)),
-                  2.1 * c.Ix / Math.max(s, 0.3), inp.FS, f);
+                  2.1 * c.Ix / Math.max(s, 0.3), inp.FS, f), inp.gAccion);
       const sN = Math.max(0.30, Math.min(inp.sMaxAdm, c.W * sadmC / (1000 * Ec.Mmax)));
       out = { s: sN, D: k * d0, L: inp.H + k * d0, M: Ec.Mmax * sN, Mm: Ec.Mmax, f, E: Ec };
       if (Math.abs(sN - s) < 0.005) { s = sN; break; }
@@ -787,6 +809,7 @@ export function calcular(modelo, opciones = {}) {
      gQ/gG para que su mayoración resulte la suya y no la permanente. */
   inp.FS = EX.manual ? +m.normativa.pas : Math.round(EX.pas * 100) / 100;
   inp.q = inp.q * (EX.gQ || 1) / (EX.gG || 1);
+  inp.gAccion = EX.gG || 1;
   inp.Dmax = Math.max(25, 5 * inp.H);
   inp.grado = GRADO_POR_FY[inp.fyT] || '45';
 
@@ -826,7 +849,7 @@ export function calcular(modelo, opciones = {}) {
   R.EIt = t0 ? EIde(t0) : 2.1 * gob.tab.Wreq * 400 / 20;
   if (inp.apoyos.length > 0) {
     for (let it = 0; it < 3; it++) {
-      gob.tab.E = winkler(inp, estratos, gob.P, gob.tab.D, R.EIt, inp.FS);
+      gob.tab.E = aValorDeCalculo(winkler(inp, estratos, gob.P, gob.tab.D, R.EIt, inp.FS), inp.gAccion);
       gob.tab.Wreq = 1000 * gob.tab.E.Mmax / sadmT;
       gob.tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT).M >= gob.tab.E.Mmax)
                              .sort((a, b) => a.peso - b.peso);
@@ -882,7 +905,8 @@ export function calcular(modelo, opciones = {}) {
   R.mejorCarril = mj || null;
   if (mj) R.despC = winkler(inp, estratos, gob.P, mj.D, 2.1 * mj.c.Ix / mj.s, 1);
 
-  R.tributario = repartoTributario(gob.P, inp);
+  R.tributario = repartoTributario(gob.P, inp)
+    .map(t => ({ ...t, R: t.R * (inp.gAccion || 1) }));
   R.apoyosProyecto = inp.apoyos.map((a, i) => {
     const w = (gob.tab.E.reacciones || []).find(r => Math.abs(r.z - a.z) < 0.3);
     const t = R.tributario[i];

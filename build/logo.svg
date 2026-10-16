@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"
+     viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f74ac"/><stop offset="1" stop-color="#23486f"/>
+    </linearGradient>
+    <linearGradient id="acero" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfdce8"/>
+    </linearGradient>
+    <clipPath id="caja">
+      <rect x="0" y="0" width="1024" height="1024" rx="209.92" ry="209.92"/>
+    </clipPath>
+  </defs>
+
+  <rect x="0" y="0" width="1024" height="1024" rx="209.92" ry="209.92" fill="url(#cielo)"/>
+
+  <g clip-path="url(#caja)">
+    <!-- el terreno retenido -->
+    <rect x="0" y="558.8992000000001" width="1024" height="465.10079999999994" fill="#e0b876"/>
+    <rect x="0" y="558.8992000000001" width="1024" height="22.528" fill="#bf9550"/>
+    <!-- la tablestaca, cortada en planta -->
+    <polyline points="174.08,383.18 207.87,383.18 248.42,558.90 437.66,558.90 478.21,383.18 512.00,383.18 545.79,383.18 586.34,558.90 775.58,558.90 816.13,383.18 849.92,383.18" fill="none" stroke="#17324f"
+      stroke-width="79.87" stroke-linejoin="round" stroke-linecap="round"
+      opacity=".35" transform="translate(0,16.38)"/>
+    <polyline points="174.08,383.18 207.87,383.18 248.42,558.90 437.66,558.90 478.21,383.18 512.00,383.18 545.79,383.18 586.34,558.90 775.58,558.90 816.13,383.18 849.92,383.18" fill="none" stroke="url(#acero)"
+      stroke-width="53.25" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+</svg>
