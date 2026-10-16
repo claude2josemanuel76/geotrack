@@ -215,3 +215,28 @@ export function tono(hex, f) {
   const r = m(((n >> 16) & 255) * f), g = m(((n >> 8) & 255) * f), b = m((n & 255) * f);
   return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
 }
+
+/* ============================================================
+   Colores y tramas de estrato
+   ------------------------------------------------------------
+   Un color por capa y la trama según el comportamiento, al modo
+   de los cuadros geotécnicos: punteado en granulares y rayado
+   corto en cohesivos. Lo comparten la perspectiva y los gráficos
+   de esfuerzos para que una capa sea siempre del mismo color.
+   ============================================================ */
+export const CAPAS = ['#F3CBCB', '#CDE6C4', '#C8D7F0', '#F4E9B4',
+                      '#E9CCEA', '#F8DCC2', '#CCE8E6'];
+export const ARISTA = '#5A6672';
+
+/** @returns {{id: string, col: string, def: string}} patrón SVG de la capa i */
+export function tramaSuelo(i, dr, prefijo = 'suelo') {
+  const col = CAPAS[i % CAPAS.length];
+  const tinta = tono(col, 0.55);
+  const id = prefijo + i;
+  const marca = dr === 'coh'
+    ? '<line x1="1" y1="4" x2="7" y2="4" stroke="' + tinta + '" stroke-width="1"/>'
+    : '<circle cx="4" cy="4" r="1.1" fill="' + tinta + '"/>';
+  return { id, col,
+    def: '<pattern id="' + id + '" width="9" height="9" patternUnits="userSpaceOnUse">'
+       + '<rect width="9" height="9" fill="' + col + '"/>' + marca + '</pattern>' };
+}

@@ -7,6 +7,7 @@ import { calcular, exigencias } from './core/calculo.js';
 import { dibujarSeccion } from './ui/dibujo.js';
 import { vista3D } from './ui/vista3d.js';
 import { vistaPerfil } from './ui/vistaperfil.js';
+import { vistaEsfuerzos } from './ui/esfuerzos.js';
 
 const $ = s => document.querySelector(s);
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -259,12 +260,22 @@ function pasoApoyos(c) {
     return;
   }
 
+  /* Las anchuras se fijan por CSSOM: un style= dentro de innerHTML lo bloquea
+     la política de seguridad y las columnas se quedaban sin ancho. */
   const tab = document.createElement('table');
   tab.className = 'datos';
-  tab.innerHTML = '<thead><tr><th style="width:70px">Nivel</th>'
-    + '<th style="width:120px">Cota z (m)</th><th style="width:170px">Tipo</th>'
-    + '<th style="width:160px">Rigidez k (kN/m/m)</th>'
-    + '<th>Reacción de cálculo</th><th style="width:34px"></th></tr></thead>';
+  const thead = document.createElement('thead');
+  const trh = document.createElement('tr');
+  [['Nivel', 70], ['Cota z (m)', 120], ['Tipo', 170],
+   ['Rigidez k (kN/m/m)', 160], ['Reacción de cálculo', null], ['', 34]]
+  .forEach(([t, w]) => {
+    const th = document.createElement('th');
+    th.textContent = t;
+    if (w) th.style.width = w + 'px';
+    trh.appendChild(th);
+  });
+  thead.appendChild(trh);
+  tab.appendChild(thead);
   const tb = document.createElement('tbody');
 
   S.m.geom.apoyos.forEach((a, i) => {
@@ -735,9 +746,10 @@ function pintarBotonCalcular() {
    Pasos e interfaz
    ============================================================ */
 const VISTAS = [
-  { id: 'seccion', t: 'Sección transversal' },
-  { id: '3d',      t: 'Perspectiva 3D' },
-  { id: 'perfil',  t: 'Sección del perfil' },
+  { id: 'seccion',   t: 'Sección transversal' },
+  { id: '3d',        t: 'Perspectiva 3D' },
+  { id: 'esfuerzos', t: 'Esfuerzos y deformada' },
+  { id: 'perfil',    t: 'Sección del perfil' },
 ];
 
 function pintarPestanas() {
@@ -761,6 +773,8 @@ function pintarVista() {
   if (!c) return;
   if (S.vista === '3d') {
     c.innerHTML = vista3D(S.R);
+  } else if (S.vista === 'esfuerzos') {
+    c.innerHTML = vistaEsfuerzos(S.R);
   } else if (S.vista === 'perfil') {
     c.innerHTML = vistaPerfil(S.R);
   } else {

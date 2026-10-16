@@ -457,7 +457,7 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
         : winkler(inp, estratos, P, Math.max(k * d0, Math.max(0.2 * inp.H, 1)),
                   2.1 * c.Ix / Math.max(s, 0.3), inp.FS, f);
       const sN = Math.max(0.30, Math.min(inp.sMaxAdm, c.W * sadmC / (1000 * Ec.Mmax)));
-      out = { s: sN, D: k * d0, L: inp.H + k * d0, M: Ec.Mmax * sN, Mm: Ec.Mmax, f };
+      out = { s: sN, D: k * d0, L: inp.H + k * d0, M: Ec.Mmax * sN, Mm: Ec.Mmax, f, E: Ec };
       if (Math.abs(sN - s) < 0.005) { s = sN; break; }
       s = 0.5 * s + 0.5 * sN;
     }

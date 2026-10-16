@@ -1,9 +1,9 @@
 {
   "name": "hinca-suite",
   "productName": "HINCA Suite",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Cálculo de hinca de tablestacas y carriles ferroviarios",
-  "author": "Excavaciones y Obras Alpesa S.L.",
+  "author": "José Manuel Arnaiz Clemente",
   "license": "UNLICENSED",
   "main": "electron/main.js",
   "scripts": {
@@ -23,7 +23,7 @@
   "build": {
     "appId": "es.alpesa.hinca",
     "productName": "HINCA Suite",
-    "copyright": "Excavaciones y Obras Alpesa S.L.",
+    "copyright": "© 2026 José Manuel Arnaiz Clemente",
     "directories": {
       "output": "dist",
       "buildResources": "build"

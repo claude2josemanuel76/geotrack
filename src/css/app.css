@@ -320,3 +320,9 @@ table.ficha tr:nth-child(even) th, table.ficha tr:nth-child(even) td { backgroun
 .resumen-marco dt { color: var(--texto-tenue); }
 .resumen-marco dd { margin: 0; font-variant-numeric: tabular-nums; }
 .resumen-marco p { margin: 8px 0 0; color: var(--texto-tenue); }
+
+/* ---------- leyes de esfuerzos ---------- */
+.esfuerzos { height: 100%; overflow: auto; padding: 8px 10px; background: #fff; }
+.esfuerzos > svg { width: 100%; height: auto; max-height: 100%; display: block; }
+
+#estado #copyright { color: var(--texto-tenue); }

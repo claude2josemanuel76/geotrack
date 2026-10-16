@@ -14,33 +14,18 @@
    Ejes del modelo: x recorre el muro, y entra hacia el terreno
    retenido, z hacia arriba (coronación en z = 0).
    ============================================================ */
-import { plantaTablestaca, seccionCarril, engrosar, tono } from './formas.js';
+import { plantaTablestaca, seccionCarril, engrosar, tono,
+         CAPAS, ARISTA, tramaSuelo } from './formas.js';
 
 const f1 = x => x.toFixed(1).replace('.', ',');
 const f2 = x => x.toFixed(2).replace('.', ',');
 const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
-/* Paleta pastel por estrato, al estilo de GEO5: cada capa su color y su
-   trama, y el conjunto translúcido para que se vea lo enterrado. */
-const CAPAS = ['#F3CBCB', '#CDE6C4', '#C8D7F0', '#F4E9B4', '#E9CCEA', '#F8DCC2', '#CCE8E6'];
-const ARISTA = '#5A6672';
 const ACERO = '#53687A';
 const OPACO = 0.9;
 
-/** Trama geotécnica: punteado en granulares, rayado corto en cohesivos. */
-function tramas(estratos) {
-  return estratos.map((L, i) => {
-    const col = CAPAS[i % CAPAS.length];
-    const tinta = tono(col, 0.55);
-    const id = 'suelo' + i;
-    const marca = L.dr === 'coh'
-      ? '<line x1="1" y1="4" x2="7" y2="4" stroke="' + tinta + '" stroke-width="1"/>'
-      : '<circle cx="4" cy="4" r="1.1" fill="' + tinta + '"/>';
-    return { id, col,
-      def: '<pattern id="' + id + '" width="9" height="9" patternUnits="userSpaceOnUse">'
-         + '<rect width="9" height="9" fill="' + col + '"/>' + marca + '</pattern>' };
-  });
-}
+/** Tramas de los estratos presentes. */
+const tramas = estratos => estratos.map((L, i) => tramaSuelo(i, L.dr));
 
 /* ============================================================
    Cámara
