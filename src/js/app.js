@@ -5,6 +5,8 @@ import { cargarCatalogos, PERFILES, CARRILES, SUELOS, ACEROS, ORIGENES } from '.
 import { modeloPorDefecto, migrar, validar, ESQUEMA } from './core/proyecto.js';
 import { calcular } from './core/calculo.js';
 import { dibujarSeccion } from './ui/dibujo.js';
+import { vista3D } from './ui/vista3d.js';
+import { vistaPerfil } from './ui/vistaperfil.js';
 
 const $ = s => document.querySelector(s);
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -16,6 +18,7 @@ const S = {
   errores: [],
   avisos: [],
   paso: 'proyecto',
+  vista: 'seccion',
   sucio: false,
   caducado: true,   // hay cambios sin calcular
   ruta: null,
@@ -600,7 +603,7 @@ function alCambiar() {
   S.caducado = true;
   clearTimeout(pendiente);
   pendiente = setTimeout(() => {
-    dibujarSeccion($('#seccion'), S.m, S.R);
+    pintarVista();
     $('#nombreObra').textContent = S.m.obra.obra || 'Proyecto sin título';
     pintarResultados();
     pintarBotonCalcular();
@@ -617,7 +620,7 @@ function hacerCalculo() {
     S.R = null;
   }
   S.caducado = false;
-  dibujarSeccion($('#seccion'), S.m, S.R);
+  pintarVista();
   pintarResultados();
   pintarBotonCalcular();
   if (S.paso === 'apoyos') pintarPaso();        // la tabla enseña las reacciones
@@ -635,6 +638,41 @@ function pintarBotonCalcular() {
 /* ============================================================
    Pasos e interfaz
    ============================================================ */
+const VISTAS = [
+  { id: 'seccion', t: 'Sección transversal' },
+  { id: '3d',      t: 'Perspectiva 3D' },
+  { id: 'perfil',  t: 'Sección del perfil' },
+];
+
+function pintarPestanas() {
+  const nav = $('#vistas');
+  nav.textContent = '';
+  VISTAS.forEach(v => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pestana' + (v.id === S.vista ? ' activa' : '');
+    b.textContent = v.t;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', v.id === S.vista ? 'true' : 'false');
+    b.onclick = () => { S.vista = v.id; pintarPestanas(); pintarVista(); };
+    nav.appendChild(b);
+  });
+}
+
+/* Cada vista se dibuja entera al mostrarse: no hay estado que mantener. */
+function pintarVista() {
+  const c = $('#lienzoContenido');
+  if (!c) return;
+  if (S.vista === '3d') {
+    c.innerHTML = vista3D(S.R);
+  } else if (S.vista === 'perfil') {
+    c.innerHTML = vistaPerfil(S.R);
+  } else {
+    c.innerHTML = '<svg id="seccion" viewBox="0 0 900 560" preserveAspectRatio="xMidYMid meet"></svg>';
+    dibujarSeccion($('#seccion'), S.m, S.R);
+  }
+}
+
 function pintarRail() {
   const nav = $('#pasos');
   nav.textContent = '';
@@ -713,6 +751,7 @@ async function arrancar() {
   await cargarLosCatalogos();
 
   S.m = modeloPorDefecto();
+  pintarPestanas();
   pintarRail();
   pintarPaso();
 

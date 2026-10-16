@@ -250,3 +250,50 @@ button.quitar {
   margin: 0; padding: 8px 14px; font-weight: 600;
   background: #fdf3e0; color: var(--ambar); border-bottom: 1px solid #e8d4a8;
 }
+
+/* ---------- pestañas de vista ---------- */
+#lienzo { display: flex; flex-direction: column; }
+#vistas {
+  display: flex; gap: 2px; flex: none;
+  padding: 6px 10px 0; background: #e7ebf1;
+  border-bottom: 1px solid var(--borde);
+}
+#vistas .pestana {
+  padding: 6px 15px; border: 1px solid var(--borde); border-bottom: 0;
+  border-radius: 4px 4px 0 0; cursor: pointer; font: inherit;
+  background: #d9e0e9; color: var(--texto-tenue); position: relative; top: 1px;
+}
+#vistas .pestana:hover { background: #e9eef4; }
+#vistas .pestana.activa {
+  background: var(--panel); color: var(--azul-oscuro); font-weight: 600;
+  border-bottom: 1px solid var(--panel);
+}
+#lienzoContenido { flex: 1; min-height: 0; background: var(--panel); position: relative; }
+#lienzoContenido > svg { width: 100%; height: 100%; display: block; }
+
+/* ---------- vista de la sección del perfil ---------- */
+.perfil-vista {
+  display: grid; grid-template-columns: minmax(300px, 460px) 1fr;
+  gap: 18px; height: 100%; overflow: auto; padding: 14px 18px;
+}
+.perfil-vista h3 {
+  margin: 0 0 8px; font-size: 11.5px; letter-spacing: .6px;
+  text-transform: uppercase; color: var(--texto-tenue);
+}
+.perfil-dibujo > svg {
+  width: 100%; height: auto; max-height: 330px;
+  border: 1px solid var(--borde-suave); border-radius: 3px; background: #fbfcfd;
+}
+.perfil-datos { min-width: 0; }
+table.ficha { width: 100%; border-collapse: collapse; }
+table.ficha th {
+  text-align: left; font-weight: 400; color: var(--texto-tenue);
+  padding: 4px 10px 4px 0; width: 46%;
+  border-bottom: 1px solid var(--borde-suave); vertical-align: top;
+}
+table.ficha td {
+  padding: 4px 0; font-weight: 600; font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--borde-suave);
+}
+table.ficha tr:nth-child(even) th, table.ficha tr:nth-child(even) td { background: #f7f9fb; }
+.perfil-aviso { padding: 24px; }
