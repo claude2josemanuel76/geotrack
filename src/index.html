@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
+  <title>HINCA Suite</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="barra">
+    <div class="marca">HINCA Suite<span id="version"></span></div>
+    <div class="nombre-obra" id="nombreObra">Proyecto sin título</div>
+  </header>
+
+  <div id="armazon">
+    <nav id="pasos" aria-label="Pasos del cálculo"></nav>
+
+    <section id="centro">
+      <div id="lienzo">
+        <span class="etiqueta-vista">Sección transversal</span>
+        <svg id="seccion" viewBox="0 0 900 560" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div id="entrada"></div>
+    </section>
+
+    <aside id="resultados">
+      <h2>Resultado</h2>
+      <div id="panelResultados"></div>
+    </aside>
+  </div>
+
+  <footer id="estado">
+    <span id="estadoCatalogos"></span>
+    <span class="sep"></span>
+    <span id="estadoArchivo">Sin guardar</span>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

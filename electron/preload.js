@@ -1,0 +1,13 @@
+/* Puente entre el proceso principal y la interfaz (contextIsolation activado). */
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('hinca', {
+  catalogos:       () => ipcRenderer.invoke('catalogos'),
+  proyectoInicial: () => ipcRenderer.invoke('proyectoInicial'),
+  abrir:           () => ipcRenderer.invoke('abrir'),
+  guardar:         (datos, comoNuevo) => ipcRenderer.invoke('guardar', datos, !!comoNuevo),
+  version:         () => ipcRenderer.invoke('version'),
+  pdf:             nombre => ipcRenderer.invoke('pdf', nombre),
+  onMenu:          cb => ipcRenderer.on('menu', (_e, acc) => cb(acc)),
+  onAbrirProyecto: cb => ipcRenderer.on('abrirProyecto', (_e, p) => cb(p)),
+});
