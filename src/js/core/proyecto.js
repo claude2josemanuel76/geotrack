@@ -9,7 +9,7 @@
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
 
-export const ESQUEMA = 4;
+export const ESQUEMA = 5;
 
 /* Suelos de arranque, referenciados por nombre y no por posición. */
 const SUELOS_INICIALES = [
@@ -34,8 +34,10 @@ export function modeloPorDefecto() {
     estratos: SUELOS_INICIALES.map(([n, e], i) => sueloInicial(n, e, i === 0 ? 0 : i === 1 ? 3 : 7)),
     agua: { nfT:2.0, nfI:0.5 },
     cargas: { q:10 },
-    /* perfil y carril se guardan por NOMBRE; null = elección automática */
-    acero: { fyT:270, fyC:300, gM:1.5, sigEnt:10, sMax:2.5,
+    /* elemento: con qué se resuelve la contención, tablestaca o carriles.
+       perfil y carril se guardan por NOMBRE; null = elección automática. */
+    acero: { elemento:'tablestaca',
+             fyT:270, fyC:300, gM:1.5, sigEnt:10, sMax:2.5,
              perfil:null, carril:null, soloSBH:true },
     hip: { alfa:0.5, optMin:true, optGrieta:false },
     normativa: { marco:'cte', situa:'pt', sensibles:true,
@@ -61,6 +63,13 @@ const MIGRACIONES = {
     p.acero.perfil = (iP === null || iP === undefined) ? null : (PERFILES_1X[iP] || null);
     p.acero.carril = (iC === null || iC === undefined) ? null : (CARRILES_1X[iC] || null);
     delete p.acero.perfilSel; delete p.acero.carrilSel;
+    return p;
+  },
+  4: p => {                       // 4 → 5: se elige explícitamente el elemento
+    p.acero = p.acero || {};
+    /* Hasta ahora se calculaban las dos cosas a la vez y se enseñaban juntas.
+       Si el proyecto tenía carril fijado y no tablestaca, lo suyo es carriles. */
+    p.acero.elemento = (p.acero.carril && !p.acero.perfil) ? 'carril' : 'tablestaca';
     return p;
   },
 };

@@ -514,11 +514,14 @@ export function exigencias(nor) {
 }
 
 export function chequeos(R) {
-  const { inp, gob, estratos } = R, tab = gob.tab;
-  const Lw = inp.H + tab.D;
+  const { inp, gob, estratos } = R;
+  /* La profundidad que gobierna es la del elemento realmente adoptado: con
+     carriles hincados no coincide con la de una pantalla continua. */
+  const D = R.D != null ? R.D : gob.tab.D;
+  const Lw = inp.H + D;
   const dh = Math.max(0, Math.min(inp.H + inp.nfI, Lw) - Math.min(inp.nfT, Lw));
-  const Lf = estratoEn(estratos, inp.H + tab.D / 2);
-  const FSsif = dh > 0.01 ? (2 * tab.D * (Lf.gs - GW)) / (GW * dh) : null;
+  const Lf = estratoEn(estratos, inp.H + D / 2);
+  const FSsif = dh > 0.01 ? (2 * D * (Lf.gs - GW)) / (GW * dh) : null;
   let gmed = 0, ac = 0;
   estratos.forEach(L => { const t = Math.min(L.e, Math.max(0, inp.H - ac)); gmed += L.g * t; ac += L.e; });
   gmed = inp.H > 0 ? gmed / inp.H : 18;
@@ -527,7 +530,7 @@ export function chequeos(R) {
   /* El levantamiento del fondo lo puede gobernar una capa blanda situada por debajo de la
      punta, así que se explora hasta H + máx(D; 0,7·H; 2 m). */
   let FSlev = null, Lfondo = estratoEn(estratos, inp.H + 0.5), zlev = null;
-  const zTope = inp.H + Math.max(tab.D, 0.7 * inp.H, 2);
+  const zTope = inp.H + Math.max(D, 0.7 * inp.H, 2);
   for (let z = inp.H + 0.05; z <= zTope; z += 0.25) {
     const L = estratoEn(estratos, z);
     if (L.dr !== 'coh' || !(L.cu > 0)) continue;
@@ -538,46 +541,72 @@ export function chequeos(R) {
 }
 
 export function dictamen(R) {
-  const { inp, gob, EX, desp, glob } = R, tab = gob.tab, C = chequeos(R);
+  const { inp, gob, EX, glob } = R, tab = gob.tab, C = chequeos(R);
+  const carril = R.elemento === 'carril' ? R.mejorCarril : null;
+  const desp = R.despElem || R.desp;
   const f1 = x => x.toFixed(1).replace('.', ','), f2 = x => x.toFixed(2).replace('.', ',');
   const f0e = x => Math.round(x).toLocaleString('es-ES');
   const L = [];
-  L.push({ c: 'Equilibrio de la pantalla (rotación o traslación)',
+
+  /* ---------- lo que afecta al elemento hincado ---------- */
+  if (carril) {
+    const Madm = carril.c.W * R.sadmC / 1000;          // kN·m por carril
+    L.push({ g: 'elemento', c: 'Capacidad estructural del carril',
+      v: 'M = ' + f1(carril.M) + ' kN·m frente a ' + f1(Madm) + ' kN·m admisibles',
+      e: 'M ≤ M admisible', ok: carril.M <= Madm * 1.001,
+      n: 'Sección del carril con la tensión admisible fy/γM' });
+    L.push({ g: 'elemento', c: 'Separación entre carriles',
+      v: f2(carril.s) + ' m', e: '≤ ' + f2(inp.sMaxAdm) + ' m',
+      ok: carril.s <= inp.sMaxAdm + 0.005,
+      n: carril.s <= 0.305
+        ? 'Está en el mínimo constructivo de 0,30 m: el carril va al límite'
+        : 'Separación deducida del momento admisible del carril' });
+  } else {
+    L.push({ g: 'elemento', c: 'Capacidad estructural de la tablestaca',
+      v: 'M = ' + f1(tab.E.Mmax) + ' kN·m/m frente a ' + f1(tab.cap.M) + ' kN·m/m admisibles',
+      e: 'M ≤ M admisible', ok: tab.cumple,
+      n: tab.cap.catalogo ? 'Momento admisible de catálogo · UNE-EN 1993-5'
+                          : 'Código Estructural (RD 470/2021) · UNE-EN 1993-5' });
+  }
+
+  /* ---------- lo que afecta al conjunto tablestaca/carril + terreno ---------- */
+  L.push({ g: 'sistema', c: 'Equilibrio de la pantalla (rotación o traslación)',
     v: 'FS = ' + f2(inp.FS) + ' sobre el empuje pasivo', e: '≥ ' + f2(EX.pas),
     ok: inp.FS >= EX.pas - 0.005, n: EX.manual ? 'Criterio del redactor' : 'CTE DB SE-C, tabla 2.1' });
-  L.push({ c: 'Capacidad estructural de la tablestaca',
-    v: 'M = ' + f1(tab.E.Mmax) + ' kN·m/m frente a ' + f1(tab.cap.M) + ' kN·m/m admisibles',
-    e: 'M ≤ M admisible', ok: tab.cumple,
-    n: tab.cap.catalogo ? 'Momento admisible de catálogo · UNE-EN 1993-5'
-                        : 'Código Estructural (RD 470/2021) · UNE-EN 1993-5' });
-  if (glob) L.push({ c: 'Estabilidad global del conjunto', v: 'FS = ' + f2(glob.crit.FS),
-    e: '≥ ' + f2(EX.glo), ok: glob.crit.FS >= EX.glo,
+  if (glob) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
+    v: 'FS = ' + f2(glob.crit.FS), e: '≥ ' + f2(EX.glo), ok: glob.crit.FS >= EX.glo,
     n: EX.manual ? 'Criterio del redactor' : 'CTE DB SE-C, tabla 2.1' });
-  if (C.FSsif !== null) L.push({ c: 'Sifonamiento en el fondo', v: 'FS = ' + f2(C.FSsif),
-    e: '≥ ' + f2(EX.sif), ok: C.FSsif >= EX.sif,
+  if (C.FSsif !== null) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
+    v: 'FS = ' + f2(C.FSsif), e: '≥ ' + f2(EX.sif), ok: C.FSsif >= EX.sif,
     n: EX.manual ? 'Criterio del redactor' : 'CTE DB SE-C, tabla 2.1' });
-  else L.push({ c: 'Sifonamiento en el fondo', v: 'No procede (sin desnivel de agua)', e: '—', ok: true,
-    n: 'CTE DB SE-C, 6.3.2.2' });
-  if (C.FSlev !== null) L.push({ c: 'Estabilidad del fondo de excavación', v: 'FS = ' + f2(C.FSlev),
-    e: '≥ ' + f2(EX.fon), ok: C.FSlev >= EX.fon,
+  else L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
+    v: 'No procede (sin desnivel de agua)', e: '—', ok: true, n: 'CTE DB SE-C, 6.3.2.2' });
+  if (C.FSlev !== null) L.push({ g: 'sistema', c: 'Estabilidad del fondo de excavación',
+    v: 'FS = ' + f2(C.FSlev), e: '≥ ' + f2(EX.fon), ok: C.FSlev >= EX.fon,
     n: EX.manual ? 'Criterio del redactor' : 'CTE DB SE-C, tabla 2.1' });
   /* Equilibrio vertical: la componente descendente del rozamiento del trasdós más el peso
      propio deben ser absorbidos por el fuste y la punta (CTE DB SE-C 6.3). */
-  if (R.vert) L.push({ c: 'Equilibrio vertical de la pantalla',
+  if (R.vert) L.push({ g: 'sistema', c: 'Equilibrio vertical de la pantalla',
     v: 'V = ' + f1(R.vert.V) + ' kN/m frente a ' + f0e(R.vert.Rd) + ' kN/m disponibles',
     e: 'FS ≥ 2,0', ok: R.vert.FS >= 2.0, info: true,
     n: 'Resistencia estimada a partir del N SPT; comprobar con el estudio geotécnico' });
   if (desp) {
     const rel = 100 * Math.abs(desp.vHead) / 1000 / inp.H;
-    L.push({ c: 'Desplazamiento en cabeza', v: f1(desp.vHead) + ' mm (' + f2(rel) + ' % de H)',
+    L.push({ g: 'sistema', c: 'Desplazamiento en cabeza',
+      v: f1(desp.vHead) + ' mm (' + f2(rel) + ' % de H)',
       e: '≤ ' + f2(EX.des) + ' % de H', ok: rel <= EX.des, els: true,
       n: 'Aptitud al servicio. El DB SE-C (2.4.3.1) no fija un límite general: debe establecerse en proyecto' });
   }
+
+  const ult = L.filter(x => !x.els && !x.info);
+  const deGrupo = g => ult.filter(x => x.g === g);
   return {
     R: L, C,
-    todo: L.filter(x => !x.els && !x.info).every(x => x.ok),
+    todo: ult.every(x => x.ok),
     serv: L.filter(x => x.els).every(x => x.ok),
     info: L.filter(x => x.info).every(x => x.ok),
+    okElemento: deGrupo('elemento').every(x => x.ok),
+    okSistema:  deGrupo('sistema').every(x => x.ok),
     EX,
   };
 }
@@ -672,9 +701,23 @@ export function calcular(modelo, opciones = {}) {
   const carrilSel = m.acero.carril ? carrilPorNombre(m.acero.carril) : null;
   if (m.acero.carril && !carrilSel) R.avisos.push('El carril «' + m.acero.carril + '» guardado en el '
     + 'proyecto no figura en los catálogos cargados; se ha vuelto a elegir el más ligero.');
-  const mj = carrilSel
-    ? gob.carriles.find(x => x.c.nom === carrilSel.nom && x.viable)
-    : gob.carriles.filter(x => x.viable).sort((a, b) => a.kgTot - b.kgTot)[0];
+  /* «Viable» solo quiere decir que se encontró equilibrio. Para elegir hay que
+     exigir además que la sección del carril aguante el momento con la separación
+     adoptada; si ninguno lo consigue se propone el más ligero y se avisa. */
+  const aguanta = x => x.viable && x.M <= x.c.W * sadmC / 1000 * 1.001;
+  const porPeso = (a, b) => a.kgTot - b.kgTot;
+  const viables = gob.carriles.filter(x => x.viable).sort(porPeso);
+  const aptos = gob.carriles.filter(aguanta).sort(porPeso);
+  let mj;
+  if (carrilSel) {
+    mj = gob.carriles.find(x => x.c.nom === carrilSel.nom && x.viable);
+  } else {
+    mj = aptos[0] || viables[0];
+    if (!aptos.length && viables.length && m.acero.elemento === 'carril')
+      R.avisos.push('Ningún carril del catálogo aguanta esta excavación ni siquiera a la '
+        + 'separación mínima de 0,30 m. Se muestra el más ligero, que no cumple: hace falta '
+        + 'apuntalar, reducir la altura o pasar a tablestaca.');
+  }
   R.mejorCarril = mj || null;
   if (mj) R.despC = winkler(inp, estratos, gob.P, mj.D, 2.1 * mj.c.Ix / mj.s, 1);
 
@@ -685,7 +728,18 @@ export function calcular(modelo, opciones = {}) {
     return { z: a.z, tipo: a.tipo, Rw: w ? w.R : 0, Rt: t ? t.R : 0,
              R: Math.max(w ? w.R : 0, t ? t.R : 0) };
   });
-  R.glob = estabilidadGlobal(inp, estratos, gob.P, gob.tab.D);
+  /* Elemento adoptado. De él dependen la profundidad de hinca y, con ella, todas
+     las comprobaciones del conjunto: estabilidad global, sifonamiento y fondo. */
+  R.elemento = m.acero.elemento === 'carril' ? 'carril' : 'tablestaca';
+  if (R.elemento === 'carril' && !mj) {
+    R.avisos.push('Ningún carril del catálogo resuelve esta excavación con la separación '
+      + 'máxima admitida; se muestran los resultados de la tablestaca.');
+    R.elemento = 'tablestaca';
+  }
+  R.D = R.elemento === 'carril' ? mj.D : gob.tab.D;
+  R.despElem = R.elemento === 'carril' ? R.despC : R.desp;
+
+  R.glob = estabilidadGlobal(inp, estratos, gob.P, R.D);
   R.dic = dictamen(R);
   return R;
 }

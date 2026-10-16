@@ -39,7 +39,10 @@ export function dibujarSeccion(svg, m, R) {
   const anchoIzq = xMuro - izq, anchoDer = W - der - xMuro;
 
   const H = Math.max(+m.geom.H || 0, 0.1);
-  const D = R && R.gob ? R.gob.tab.D : Math.max(0.5 * H, 1);
+  /* La hinca es la del elemento adoptado: con carriles no es la de la pantalla. */
+  const esCarril = !!(R && R.elemento === 'carril' && R.mejorCarril);
+  const D = R && R.D != null ? R.D
+          : (R && R.gob ? R.gob.tab.D : Math.max(0.5 * H, 1));
   const espesores = (m.estratos || []).reduce((s, e) => s + (+e.e || 0), 0);
   const zMax = Math.max(H + D + Math.max(0.6, 0.12 * H), espesores, H + 1.2);
 
@@ -115,7 +118,6 @@ export function dibujarSeccion(svg, m, R) {
   }
 
   /* ---------- pantalla ---------- */
-  const esCarril = !!(R && R.mejorCarril && m.acero.carril);
   el('rect', { x: xMuro - 5, y: y0, width: 10, height: yPunta - y0,
                fill: esCarril ? '#8a6a3c' : '#4a5a6a', stroke: '#2b3642', 'stroke-width': 1 }, svg);
   /* la parte hincada, más clara */
@@ -170,12 +172,15 @@ export function dibujarSeccion(svg, m, R) {
           { tam: 11, color: '#9aa6b4', anc: 'middle', extra: { 'letter-spacing': '1.5' } });
 
   if (R && R.gob) {
-    const perfil = esCarril ? R.mejorCarril.c.nom : (R.gob.tab.perfil && R.gob.tab.perfil.nom);
-    const sep = esCarril ? ` · separación ${R.mejorCarril.s.toFixed(2).replace('.', ',')} m` : '';
-    texto(svg, xMuro - 12, yPunta + 20, (perfil || '—') + sep,
+    const nombre = esCarril ? R.mejorCarril.c.nom
+                            : (R.gob.tab.perfil && R.gob.tab.perfil.nom);
+    const sep = esCarril
+      ? ' · cada ' + R.mejorCarril.s.toFixed(2).replace('.', ',') + ' m' : '';
+    texto(svg, xMuro - 12, yPunta + 20, (nombre || '—') + sep,
           { tam: 11.5, peso: 700, color: '#2b3642', anc: 'end' });
     texto(svg, xMuro - 12, yPunta + 35,
-          `Longitud total ${(H + D).toFixed(2).replace('.', ',')} m`,
+          (esCarril ? 'Longitud por carril ' : 'Longitud total ')
+          + (H + D).toFixed(2).replace('.', ',') + ' m',
           { tam: 10.5, color: '#5d6a7a', anc: 'end' });
   }
 }

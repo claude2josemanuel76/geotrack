@@ -17,6 +17,7 @@ const S = {
   avisos: [],
   paso: 'proyecto',
   sucio: false,
+  caducado: true,   // hay cambios sin calcular
   ruta: null,
 };
 
@@ -65,7 +66,7 @@ function campo(cont, etiqueta, obj, clave, o = {}) {
     else if (o.numerico) v = v === '' ? null : +v;
     obj[clave] = o.texto === false ? v : (o.tipo === 'number' || o.numerico ? v : ctrl.value);
     marcarSucio();
-    recalcular();
+    alCambiar();
   });
   lab.appendChild(ctrl);
   cont.appendChild(lab);
@@ -77,7 +78,7 @@ function casilla(cont, etiqueta, obj, clave) {
   lab.className = 'casilla';
   const i = document.createElement('input');
   i.type = 'checkbox'; i.checked = !!obj[clave];
-  i.addEventListener('change', () => { obj[clave] = i.checked; marcarSucio(); recalcular(); });
+  i.addEventListener('change', () => { obj[clave] = i.checked; marcarSucio(); alCambiar(); });
   lab.appendChild(i);
   lab.appendChild(document.createTextNode(etiqueta));
   cont.appendChild(lab);
@@ -147,7 +148,7 @@ function pasoTerreno(c) {
   bt.className = 'accion'; bt.textContent = 'Añadir estrato';
   bt.onclick = () => {
     S.m.estratos.push({ ...SUELOS[+sel.value], e: 2.0 });
-    marcarSucio(); pintarPaso(); recalcular();
+    marcarSucio(); pintarPaso(); alCambiar();
   };
   añadir.append(sel, bt);
   c.appendChild(añadir);
@@ -198,7 +199,7 @@ function pasoTerreno(c) {
       }
       ctrl.addEventListener('input', () => {
         s[k] = tipo === 'num' ? (ctrl.value === '' ? null : +ctrl.value) : ctrl.value;
-        marcarSucio(); recalcular();
+        marcarSucio(); alCambiar();
       });
       td.appendChild(ctrl);
       tr.appendChild(td);
@@ -206,7 +207,7 @@ function pasoTerreno(c) {
     const tdx = document.createElement('td');
     const x = document.createElement('button');
     x.className = 'quitar'; x.textContent = '×'; x.title = 'Quitar estrato';
-    x.onclick = () => { S.m.estratos.splice(i, 1); marcarSucio(); pintarPaso(); recalcular(); };
+    x.onclick = () => { S.m.estratos.splice(i, 1); marcarSucio(); pintarPaso(); alCambiar(); };
     tdx.appendChild(x); tr.appendChild(tdx);
     tb.appendChild(tr);
   });
@@ -243,7 +244,7 @@ function pasoApoyos(c) {
   bt.onclick = () => {
     const H = +S.m.geom.H || 3;
     S.m.geom.apoyos.push({ z: Math.min(1, H / 3), tipo: 'codal', k: 1e6 });
-    marcarSucio(); pintarPaso(); recalcular();
+    marcarSucio(); pintarPaso(); alCambiar();
   };
   c.appendChild(bt);
 
@@ -274,7 +275,7 @@ function pasoApoyos(c) {
     const tdZ = document.createElement('td');
     const iz = document.createElement('input');
     iz.type = 'number'; iz.step = '0.1'; iz.value = a.z;
-    iz.addEventListener('input', () => { a.z = iz.value === '' ? null : +iz.value; marcarSucio(); recalcular(); });
+    iz.addEventListener('input', () => { a.z = iz.value === '' ? null : +iz.value; marcarSucio(); alCambiar(); });
     tdZ.appendChild(iz); tr.appendChild(tdZ);
 
     const tdT = document.createElement('td');
@@ -285,13 +286,13 @@ function pasoApoyos(c) {
       if (a.tipo === v) op.selected = true;
       st.appendChild(op);
     });
-    st.addEventListener('input', () => { a.tipo = st.value; marcarSucio(); recalcular(); });
+    st.addEventListener('input', () => { a.tipo = st.value; marcarSucio(); alCambiar(); });
     tdT.appendChild(st); tr.appendChild(tdT);
 
     const tdK = document.createElement('td');
     const ik = document.createElement('input');
     ik.type = 'number'; ik.step = '10000'; ik.value = a.k;
-    ik.addEventListener('input', () => { a.k = ik.value === '' ? null : +ik.value; marcarSucio(); recalcular(); });
+    ik.addEventListener('input', () => { a.k = ik.value === '' ? null : +ik.value; marcarSucio(); alCambiar(); });
     tdK.appendChild(ik); tr.appendChild(tdK);
 
     const tdR = document.createElement('td');
@@ -303,7 +304,7 @@ function pasoApoyos(c) {
     const tdX = document.createElement('td');
     const x = document.createElement('button');
     x.className = 'quitar'; x.textContent = '×'; x.title = 'Quitar apoyo';
-    x.onclick = () => { S.m.geom.apoyos.splice(i, 1); marcarSucio(); pintarPaso(); recalcular(); };
+    x.onclick = () => { S.m.geom.apoyos.splice(i, 1); marcarSucio(); pintarPaso(); alCambiar(); };
     tdX.appendChild(x); tr.appendChild(tdX);
 
     tb.appendChild(tr);
@@ -313,75 +314,94 @@ function pasoApoyos(c) {
 }
 
 function pasoMaterial(c) {
-  titulo(c, 'Material a hincar');
+  titulo(c, 'Con qué se resuelve la contención');
+
+  /* --- elección del elemento: manda sobre todo lo demás --- */
+  const sel = document.createElement('div');
+  sel.className = 'elector';
+  [['tablestaca', 'Tablestacas', 'Pantalla continua de perfiles'],
+   ['carril', 'Carriles hincados', 'Carriles discretos con entibación entre ellos']]
+  .forEach(([v, t, d]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'opcion' + (S.m.acero.elemento === v ? ' activa' : '');
+    b.innerHTML = `<b>${t}</b><small>${d}</small>`;
+    b.onclick = () => {
+      if (S.m.acero.elemento === v) return;
+      S.m.acero.elemento = v;
+      marcarSucio(); pintarPaso();
+    };
+    sel.appendChild(b);
+  });
+  c.appendChild(sel);
+
+  const esCarril = S.m.acero.elemento === 'carril';
   const r = rejilla(c);
   const a = S.m.acero;
 
-  campo(r, 'Grado de acero', a, 'fyT', { numerico: true,
-    opciones: ACEROS.map(x => [x.fy, x.nom]) });
-  campo(r, 'Coef. del material γM', a, 'gM', { tipo: 'number', paso: '0.05' });
-
-  const propios = PERFILES.filter(t => t.propio), otros = PERFILES.filter(t => !t.propio);
-  const selPerfil = document.createElement('select');
-  const grupo = (etiqueta, lista) => {
-    if (!lista.length) return;
-    const g = document.createElement('optgroup');
-    g.label = etiqueta;
-    lista.forEach(t => {
+  /* --- modelo concreto, solo el del elemento elegido --- */
+  if (esCarril) {
+    const s = document.createElement('select');
+    const auto = document.createElement('option');
+    auto.value = ''; auto.textContent = 'Automático · el más ligero que cumple';
+    if (!a.carril) auto.selected = true;
+    s.appendChild(auto);
+    CARRILES.forEach(x => {
       const op = document.createElement('option');
-      op.value = t.nom;
-      op.textContent = `${t.nom} · W ${t.W} cm³/m`;
-      if (a.perfil === t.nom) op.selected = true;
-      g.appendChild(op);
+      op.value = x.nom;
+      op.textContent = `${x.nom} · W ${x.W} cm³ · ${x.kg} kg/m`;
+      if (a.carril === x.nom) op.selected = true;
+      s.appendChild(op);
     });
-    selPerfil.appendChild(g);
-  };
-  const opAuto = document.createElement('option');
-  opAuto.value = ''; opAuto.textContent = 'Automático · la más ligera que cumple';
-  if (!a.perfil) opAuto.selected = true;
-  selPerfil.appendChild(opAuto);
-  grupo('Catálogo propio', propios);
-  grupo('Catálogo general', otros);
-  selPerfil.addEventListener('input', () => {
-    a.perfil = selPerfil.value || null; marcarSucio(); recalcular();
-  });
-  const lp = document.createElement('label');
-  lp.className = 'campo ancho';
-  const spp = document.createElement('span');
-  spp.textContent = 'Tablestaca';
-  lp.append(spp, selPerfil);
-  r.appendChild(lp);
+    s.addEventListener('input', () => { a.carril = s.value || null; marcarSucio(); });
+    envolver(r, 'Carril', s);
+    campo(r, 'Separación máxima entre carriles (m)', a, 'sMax', { tipo: 'number', paso: '0.1' });
+    campo(r, 'Entibación entre carriles', a, 'sigEnt', { numerico: true, ancho: true, opciones: [
+      [10, 'Madera C24 (σ 10 MPa)'], [160, 'Chapa de acero (σ 160 MPa)'],
+    ]});
+    campo(r, 'Límite elástico del carril (MPa)', a, 'fyC', { tipo: 'number', paso: '10' });
+  } else {
+    const s = document.createElement('select');
+    const auto = document.createElement('option');
+    auto.value = ''; auto.textContent = 'Automático · la más ligera que cumple';
+    if (!a.perfil) auto.selected = true;
+    s.appendChild(auto);
+    const grupo = (etiqueta, lista) => {
+      if (!lista.length) return;
+      const g = document.createElement('optgroup');
+      g.label = etiqueta;
+      lista.forEach(t => {
+        const op = document.createElement('option');
+        op.value = t.nom;
+        op.textContent = `${t.nom} · W ${t.W} cm³/m · ${t.peso} kg/m²`;
+        if (a.perfil === t.nom) op.selected = true;
+        g.appendChild(op);
+      });
+      s.appendChild(g);
+    };
+    grupo('Catálogo propio', PERFILES.filter(t => t.propio));
+    grupo('Catálogo general', PERFILES.filter(t => !t.propio));
+    s.addEventListener('input', () => { a.perfil = s.value || null; marcarSucio(); });
+    envolver(r, 'Tablestaca', s);
+    campo(r, 'Grado de acero', a, 'fyT', { numerico: true, opciones: ACEROS.map(x => [x.fy, x.nom]) });
+    const d = document.createElement('div');
+    d.style.cssText = 'grid-column:1/-1;margin-top:2px';
+    casilla(d, 'Limitar la elección automática al catálogo propio', a, 'soloSBH');
+    r.appendChild(d);
+  }
 
-  const selCarril = document.createElement('select');
-  const opAutoC = document.createElement('option');
-  opAutoC.value = ''; opAutoC.textContent = 'Comparar todos · el más ligero';
-  if (!a.carril) opAutoC.selected = true;
-  selCarril.appendChild(opAutoC);
-  CARRILES.forEach(x => {
-    const op = document.createElement('option');
-    op.value = x.nom; op.textContent = x.nom;
-    if (a.carril === x.nom) op.selected = true;
-    selCarril.appendChild(op);
-  });
-  selCarril.addEventListener('input', () => {
-    a.carril = selCarril.value || null; marcarSucio(); recalcular();
-  });
-  const lc = document.createElement('label');
-  lc.className = 'campo ancho';
-  const spc = document.createElement('span');
-  spc.textContent = 'Carril';
-  lc.append(spc, selCarril);
-  r.appendChild(lc);
+  campo(r, 'Coeficiente del material γM', a, 'gM', { tipo: 'number', paso: '0.05' });
+}
 
-  campo(r, 'Separación máxima entre carriles (m)', a, 'sMax', { tipo: 'number', paso: '0.1' });
-  campo(r, 'Entibación entre carriles', a, 'sigEnt', { numerico: true, opciones: [
-    [10, 'Madera C24 (σ 10 MPa)'], [160, 'Chapa de acero (σ 160 MPa)'],
-  ]});
-
-  const d = document.createElement('div');
-  d.style.cssText = 'display:flex;gap:18px;flex-wrap:wrap;margin-top:10px';
-  casilla(d, 'Limitar la elección automática al catálogo propio', S.m.acero, 'soloSBH');
-  c.appendChild(d);
+/* Mete un control ya construido en una etiqueta ancha de la rejilla. */
+function envolver(r, etiqueta, ctrl) {
+  const l = document.createElement('label');
+  l.className = 'campo ancho';
+  const s = document.createElement('span');
+  s.textContent = etiqueta;
+  l.append(s, ctrl);
+  r.appendChild(l);
+  return l;
 }
 
 function pasoNormativa(c) {
@@ -407,15 +427,28 @@ function pasoNormativa(c) {
 
 /* ============================================================
    Panel de resultados
+   ------------------------------------------------------------
+   Dos bloques separados, porque son decisiones distintas:
+     · el elemento  → qué tablestaca o qué carril, y si aguanta
+     · el sistema   → si el conjunto elemento + terreno se sostiene
    ============================================================ */
 function pintarResultados() {
   const p = $('#panelResultados');
   p.textContent = '';
 
+  if (S.caducado) {
+    const d = document.createElement('div');
+    d.className = 'caducado';
+    d.textContent = 'Has cambiado datos. Pulsa Calcular para actualizar el resultado.';
+    p.appendChild(d);
+  }
+
   if (S.errores.length) {
     const d = document.createElement('div');
     d.className = 'error-lista';
-    d.innerHTML = '<b>Faltan datos o hay incoherencias:</b>';
+    const b = document.createElement('b');
+    b.textContent = 'Faltan datos o hay incoherencias:';
+    d.appendChild(b);
     const ul = document.createElement('ul');
     S.errores.forEach(e => {
       const li = document.createElement('li');
@@ -428,78 +461,69 @@ function pintarResultados() {
   }
 
   const R = S.R;
-  if (!R || !R.gob) {
+  if (!R) {
+    const d = document.createElement('div');
+    d.className = 'aviso';
+    d.textContent = 'Todavía no hay resultado. Pulsa Calcular.';
+    p.appendChild(d);
+    return;
+  }
+  if (!R.gob) {
     const d = document.createElement('div');
     d.className = 'aviso';
     d.textContent = 'No se ha encontrado una solución de equilibrio con estos datos. '
-      + 'Prueba a añadir un apoyo, reducir la altura o mejorar el terreno de empotramiento.';
+      + 'Prueba a añadir un apoyo, reducir la altura de excavación o revisar el terreno '
+      + 'de empotramiento.';
     p.appendChild(d);
     return;
   }
 
   const dic = R.dic;
-  /* La resistencia (ELU) manda en el veredicto; el servicio se señala aparte para
-     que un desplazamiento alto no se confunda con un fallo resistente, ni se pierda. */
-  const estado = !dic.todo ? 'mal' : (dic.serv ? 'ok' : 'aviso');
-  const vered = document.createElement('div');
-  vered.className = 'veredicto ' + estado;
-  const icono = { ok: '✔', aviso: '!', mal: '✖' }[estado];
-  const leyenda = { ok: 'Cumple las comprobaciones',
-                    aviso: 'Cumple en resistencia · revisar servicio',
-                    mal: 'No cumple' }[estado];
-  vered.innerHTML = `<span class="icono">${icono}</span><span>${leyenda}</span>`;
-  p.appendChild(vered);
+  const esCarril = R.elemento === 'carril';
+  const car = R.mejorCarril;
+  const H = +S.m.geom.H, Lm = +S.m.geom.Lm;
 
-  /* --- lo esencial --- */
-  const b1 = bloque(p, 'Solución');
-  dato(b1, 'Profundidad de hinca D', `${f2(R.gob.tab.D)} m`, true);
-  dato(b1, 'Longitud total', `${f2(+S.m.geom.H + R.gob.tab.D)} m`);
-  if (R.gob.tab.perfil) {
-    dato(b1, 'Tablestaca', R.gob.tab.perfil.nom);
-    dato(b1, 'Peso', `${f1(R.gob.tab.perfil.peso)} kg/m²`);
+  /* ---------- bloque 1 · el elemento hincado ---------- */
+  seccion(p, esCarril ? 'El carril' : 'La tablestaca', dic.okElemento);
+  const b1 = cuerpo(p);
+  if (esCarril && car) {
+    dato(b1, 'Carril', car.c.nom);
+    dato(b1, 'Profundidad de hinca D', f2(car.D) + ' m', true);
+    dato(b1, 'Longitud por carril', f2(car.L) + ' m');
+    dato(b1, 'Separación entre carriles', f2(car.s) + ' m');
+    dato(b1, 'Momento por carril', f1(car.M) + ' kN·m');
+    dato(b1, 'Admisible del carril', f1(car.c.W * R.sadmC / 1000) + ' kN·m');
+    dato(b1, 'Número de carriles', car.nCarr + ' en ' + f1(Lm) + ' m');
+    dato(b1, 'Acero total', (car.kgTot / 1000).toFixed(2).replace('.', ',') + ' t');
+  } else if (R.gob.tab.perfil) {
+    const t = R.gob.tab.perfil;
+    const kg = t.peso * (H + R.gob.tab.D) * Lm / 1000;
+    dato(b1, 'Tablestaca', t.nom);
+    dato(b1, 'Profundidad de hinca D', f2(R.gob.tab.D) + ' m', true);
+    dato(b1, 'Longitud total', f2(H + R.gob.tab.D) + ' m');
+    dato(b1, 'Momento de cálculo', f1(R.gob.tab.E.Mmax) + ' kN·m/m');
+    dato(b1, 'Momento admisible', f1(R.gob.tab.cap.M) + ' kN·m/m'
+      + (R.gob.tab.cap.catalogo ? ' (catálogo)' : ' (W·fy/γM)'));
+    dato(b1, 'Módulo resistente W', t.W + ' cm³/m');
+    dato(b1, 'Peso', f1(t.peso) + ' kg/m²');
+    dato(b1, 'Acero total', kg.toFixed(2).replace('.', ',') + ' t');
   }
-  if (R.mejorCarril) {
-    dato(b1, 'Carril', R.mejorCarril.c.nom);
-    dato(b1, 'Separación entre carriles', `${f2(R.mejorCarril.s)} m`);
-    dato(b1, 'Longitud por carril', `${f2(R.mejorCarril.L)} m`);
-  }
+  comprobaciones(b1, dic.R.filter(x => x.g === 'elemento'));
 
-  /* --- esfuerzos --- */
-  const b2 = bloque(p, 'Esfuerzos y movimientos');
-  dato(b2, 'Momento máximo', `${f1(R.gob.tab.E.Mmax)} kN·m/m`);
-  dato(b2, 'Momento admisible', `${f1(R.gob.tab.cap.M)} kN·m/m`
-    + (R.gob.tab.cap.catalogo ? ' (catálogo)' : ' (W·fy/γM)'));
-  if (R.desp) dato(b2, 'Movimiento en cabeza', `${f1(R.desp.vHead)} mm`);
-  if (R.glob) dato(b2, 'Estabilidad global', `FS = ${f2(R.glob.crit.FS)}`);
+  /* ---------- bloque 2 · el conjunto con el terreno ---------- */
+  seccion(p, 'El sistema con el terreno', dic.okSistema);
+  const b2 = cuerpo(p);
+  if (R.glob) dato(b2, 'Estabilidad global', 'FS = ' + f2(R.glob.crit.FS));
+  if (dic.C.FSsif !== null) dato(b2, 'Sifonamiento', 'FS = ' + f2(dic.C.FSsif));
+  if (dic.C.FSlev !== null) dato(b2, 'Fondo de excavación', 'FS = ' + f2(dic.C.FSlev));
+  const desp = R.despElem || R.desp;
+  if (desp) dato(b2, 'Movimiento en cabeza', f1(desp.vHead) + ' mm');
+  (R.apoyosProyecto || []).forEach((a, i) => dato(b2,
+    (a.tipo === 'anclaje' ? 'Tirante ' : 'Codal ') + (i + 1) + ' · z ' + f2(a.z) + ' m',
+    f1(a.R) + ' kN/m'));
+  comprobaciones(b2, dic.R.filter(x => x.g === 'sistema'));
 
-  /* --- apoyos --- */
-  if (R.apoyosProyecto && R.apoyosProyecto.length) {
-    const b3 = bloque(p, 'Reacciones de apoyo');
-    R.apoyosProyecto.forEach((a, i) => dato(b3,
-      `${a.tipo === 'anclaje' ? 'Tirante' : 'Codal'} ${i + 1} · z ${f2(a.z)} m`,
-      `${f1(a.R)} kN/m`));
-  }
-
-  /* --- comprobaciones --- */
-  const b4 = bloque(p, 'Comprobaciones');
-  dic.R.forEach(x => {
-    const d = document.createElement('div');
-    d.className = 'comprob ' + (x.ok ? 'ok' : 'mal');
-    const cab = document.createElement('div');
-    cab.className = 'cab';
-    const mk = document.createElement('span');
-    mk.className = 'marca'; mk.textContent = x.ok ? '✔' : '✖';
-    const cc = document.createElement('span');
-    cc.className = 'c'; cc.textContent = x.c;
-    cab.append(mk, cc);
-    const vv = document.createElement('div');
-    vv.className = 'v';
-    vv.textContent = `${x.v}${x.e && x.e !== '—' ? ' · exigido ' + x.e : ''}`;
-    d.append(cab, vv);
-    b4.appendChild(d);
-  });
-
-  /* --- avisos del cálculo --- */
+  /* ---------- avisos del cálculo ---------- */
   (R.avisos || []).forEach(a => {
     const d = document.createElement('div');
     d.className = 'aviso';
@@ -508,14 +532,48 @@ function pintarResultados() {
   });
 }
 
-function bloque(p, t) {
+/* Cabecera de bloque con su propio veredicto. */
+function seccion(p, t, ok) {
+  const h = document.createElement('div');
+  h.className = 'seccion ' + (ok ? 'ok' : 'mal');
+  const n = document.createElement('span');
+  n.className = 'nombre'; n.textContent = t;
+  const v = document.createElement('span');
+  v.className = 'sello'; v.textContent = ok ? '✔ Cumple' : '✖ No cumple';
+  h.append(n, v);
+  p.appendChild(h);
+  return h;
+}
+
+function cuerpo(p) {
   const d = document.createElement('div');
   d.className = 'bloque';
-  const h = document.createElement('h3');
-  h.textContent = t;
-  d.appendChild(h);
   p.appendChild(d);
   return d;
+}
+
+function comprobaciones(cont, lista) {
+  if (!lista.length) return;
+  const h = document.createElement('h3');
+  h.textContent = 'Comprobaciones';
+  h.style.marginTop = '10px';
+  cont.appendChild(h);
+  lista.forEach(x => {
+    const d = document.createElement('div');
+    d.className = 'comprob ' + (x.ok ? 'ok' : 'mal');
+    const cab = document.createElement('div');
+    cab.className = 'cab';
+    const mk = document.createElement('span');
+    mk.className = 'marca'; mk.textContent = x.ok ? '✔' : '✖';
+    const cc = document.createElement('span');
+    cc.className = 'c'; cc.textContent = x.c + (x.els ? ' (servicio)' : '');
+    cab.append(mk, cc);
+    const vv = document.createElement('div');
+    vv.className = 'v';
+    vv.textContent = x.v + (x.e && x.e !== '—' ? ' · exigido ' + x.e : '');
+    d.append(cab, vv);
+    cont.appendChild(d);
+  });
 }
 
 function dato(cont, etiqueta, valor, grande) {
@@ -532,14 +590,25 @@ function dato(cont, etiqueta, valor, grande) {
 
 /* ============================================================
    Ciclo de cálculo
+   ------------------------------------------------------------
+   Al teclear solo se redibuja la sección y el resultado queda
+   marcado como caducado: el cálculo lo lanza el usuario.
    ============================================================ */
 let pendiente = null;
-function recalcular() {
+
+function alCambiar() {
+  S.caducado = true;
   clearTimeout(pendiente);
-  pendiente = setTimeout(hacerCalculo, 120);
+  pendiente = setTimeout(() => {
+    dibujarSeccion($('#seccion'), S.m, S.R);
+    $('#nombreObra').textContent = S.m.obra.obra || 'Proyecto sin título';
+    pintarResultados();
+    pintarBotonCalcular();
+  }, 120);
 }
 
 function hacerCalculo() {
+  clearTimeout(pendiente);
   S.errores = validar(S.m);
   if (!S.errores.length) {
     try { S.R = calcular(S.m); }
@@ -547,9 +616,20 @@ function hacerCalculo() {
   } else {
     S.R = null;
   }
+  S.caducado = false;
   dibujarSeccion($('#seccion'), S.m, S.R);
   pintarResultados();
+  pintarBotonCalcular();
+  if (S.paso === 'apoyos') pintarPaso();        // la tabla enseña las reacciones
   $('#nombreObra').textContent = S.m.obra.obra || 'Proyecto sin título';
+}
+
+function pintarBotonCalcular() {
+  const b = $('#btCalcular');
+  if (!b) return;
+  b.classList.toggle('pendiente', S.caducado);
+  b.textContent = S.caducado ? 'Calcular · F9' : 'Calculado';
+  b.disabled = !S.caducado;
 }
 
 /* ============================================================
@@ -578,6 +658,7 @@ function pintarPaso() {
 function marcarSucio() {
   S.sucio = true;
   $('#estadoArchivo').textContent = (S.ruta ? S.ruta : 'Sin guardar') + ' •';
+  alCambiar();                       // el resultado deja de valer hasta recalcular
 }
 
 /* ============================================================
@@ -635,6 +716,11 @@ async function arrancar() {
   pintarRail();
   pintarPaso();
 
+  $('#btCalcular').addEventListener('click', hacerCalculo);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'F9') { e.preventDefault(); hacerCalculo(); }
+  });
+
   const ini = await window.hinca.proyectoInicial();
   if (ini) cargarTexto(ini.datos, ini.ruta);
   else hacerCalculo();
@@ -647,6 +733,7 @@ async function arrancar() {
         $('#estadoArchivo').textContent = 'Sin guardar';
         pintarPaso(); hacerCalculo();
         break;
+      case 'calcular': hacerCalculo(); break;
       case 'abrir': await abrir(); break;
       case 'guardar': await guardar(false); break;
       case 'guardarComo': await guardar(true); break;

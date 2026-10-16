@@ -69,6 +69,9 @@ function construirMenu() {
       { role: 'togglefullscreen', label: 'Pantalla completa' },
       { role: 'toggleDevTools', label: 'Herramientas de desarrollo' },
     ]},
+    { label: 'Cálculo', submenu: [
+      { label: 'Calcular', accelerator: 'F9', click: () => enviar('calcular') },
+    ]},
     { label: 'Catálogos', submenu: [
       { label: 'Abrir mi carpeta de catálogos',
         click: () => shell.openPath(catalogos.prepararCarpetaUsuario()) },

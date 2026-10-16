@@ -61,8 +61,8 @@ const mv = modeloPorDefecto(); mv.geom.apoyos = [{ z:5, tipo:'codal', k:1e6 }];
 ok(validar(mv).length === 1, 'la validación no detecta el apoyo bajo el fondo');
 const mig = migrar({ esquema:1, geom:{ H:3, Lm:20, modo:'anclada', za:1.2 },
   estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5 }] });
-ok(mig.esquema === 4 && mig.geom.apoyos.length === 1 && mig.estratos[0].kh > 0, 'la migración de esquema falla');
-console.log('6 validación y migración de esquema 1 → 4: correctas');
+ok(mig.esquema === 5 && mig.geom.apoyos.length === 1 && mig.estratos[0].kh > 0, 'la migración de esquema falla');
+console.log('6 validación y migración de esquema 1 → 5: correctas');
 
 /* 7 · auditoría 1.0.1 · el ancho eficaz debe aplicarse a los carriles también con apoyos */
 const mc = modeloPorDefecto(); mc.geom.H = 4; mc.geom.apoyos = [{ z:1.2, tipo:'codal', k:1e6 }];
@@ -166,6 +166,87 @@ try { Rf3 = calcular(mf3); } catch (e) { excepcion = e; }
 ok(!excepcion, 'un carril guardado inexistente no debe romper el cálculo: ' + (excepcion && excepcion.message));
 ok(Rf3 && Rf3.avisos.some(a => a.includes('carril')), 'no avisa de que el carril guardado no existe');
 console.log('17 carril inexistente → sin excepción y con aviso');
+
+
+/* ============================================================
+   Elección explícita del elemento: tablestaca o carriles
+   ============================================================ */
+
+/* 18 · con carriles separados la hinca es otra, y el dictamen habla del carril.
+       Se usa un caso con separación holgada: si los carriles quedan a 0,30 m,
+       3·b supera la separación, trabajan como pantalla continua y la hinca
+       coincide con la de la tablestaca, que es lo correcto. */
+const base = () => {
+  const x = modeloPorDefecto();
+  x.geom.H = 4; x.geom.apoyos = [{ z:1.2, tipo:'codal', k:1e6 }];
+  x.estratos = [{ ...x.estratos[0], e:3 }, { ...x.estratos[1], e:6 }, { ...x.estratos[2], e:12 }];
+  return x;
+};
+const mt = base();
+const mcar = base(); mcar.acero.elemento = 'carril';
+const Rt = calcular(mt), Rcar = calcular(mcar);
+ok(Rt.elemento === 'tablestaca' && Rcar.elemento === 'carril', 'no se respeta el elemento elegido');
+ok(Rcar.mejorCarril.f < 1, 'el caso de prueba debería tener ancho eficaz reducido');
+ok(Math.abs(Rcar.D - Rt.D) > 0.01, 'la hinca del carril no debería coincidir con la de la tablestaca');
+ok(Rcar.dic.R.some(x => x.c.includes('carril')), 'el dictamen no comprueba el carril');
+ok(!Rcar.dic.R.some(x => x.c.includes('de la tablestaca')),
+   'con carriles no debe comprobarse la tablestaca');
+console.log('18 elemento → tablestaca D', f2(Rt.D), '· carril D', f2(Rcar.D),
+  '·', Rcar.mejorCarril.c.nom, 's', f2(Rcar.mejorCarril.s));
+
+/* 19 · las comprobaciones del conjunto se hacen con la hinca del elemento elegido */
+const sifT = Rt.dic.C.FSsif, sifC = Rcar.dic.C.FSsif;
+ok(sifT !== null && sifC !== null, 'deberían calcularse ambos sifonamientos');
+ok(Math.abs(sifT - sifC) > 1e-6, 'el sifonamiento no está usando la hinca del carril');
+ok(Math.abs(Rcar.glob.crit.FS - Rt.glob.crit.FS) > 1e-6,
+   'la estabilidad global no está usando la hinca del carril');
+console.log('19 sistema con la D del elemento → sifonamiento', f2(sifT), 'vs', f2(sifC),
+  '· FS global', f2(Rt.glob.crit.FS), 'vs', f2(Rcar.glob.crit.FS));
+
+/* 19b · invariante: cualquier carril cuyo ancho eficaz no se reduzca (f = 1)
+         trabaja como pantalla continua, así que su hinca tiene que coincidir
+         con la de la tablestaca del mismo caso */
+const Rt2 = calcular(modeloPorDefecto());
+const contiguos = Rt2.gob.carriles.filter(x => x.viable && x.f === 1);
+ok(contiguos.length > 0, 'el caso de prueba debería tener algún carril contiguo');
+ok(contiguos.every(x => Math.abs(x.D - Rt2.gob.tab.D) < 1e-9),
+   'un carril con ancho eficaz completo debería dar la misma hinca que la pantalla');
+console.log('19b', contiguos.length, 'carriles con f = 1 → todos con D =', f2(Rt2.gob.tab.D));
+
+/* 22 · el automático se queda con el más ligero QUE CUMPLE, no con el más ligero */
+const mauto = modeloPorDefecto(); mauto.acero.elemento = 'carril';
+const Rauto = calcular(mauto);
+const car = Rauto.mejorCarril;
+const MadmAuto = car.c.W * Rauto.sadmC / 1000;
+ok(car.M <= MadmAuto * 1.001,
+   `el carril elegido no cumple: M ${f2(car.M)} > ${f2(MadmAuto)} kN·m`);
+ok(Rauto.dic.okElemento, 'el elemento debería cumplir al elegirlo automáticamente');
+const masLigero = Rauto.gob.carriles.filter(x => x.viable)
+  .sort((a, b) => a.kgTot - b.kgTot)[0];
+ok(masLigero.c.nom !== car.c.nom || masLigero.M <= MadmAuto * 1.001,
+   'si el más ligero no cumple, no debería ser el elegido');
+console.log('22 automático →', car.c.nom, '· M', f2(car.M), '≤', f2(MadmAuto),
+  'kN·m (el más ligero era', masLigero.c.nom + ')');
+
+/* 20 · el resultado viene separado en elemento y sistema */
+const gE = Rt.dic.R.filter(x => x.g === 'elemento'), gS = Rt.dic.R.filter(x => x.g === 'sistema');
+ok(gE.length >= 1 && gS.length >= 4, 'el dictamen no está agrupado');
+ok(typeof Rt.dic.okElemento === 'boolean' && typeof Rt.dic.okSistema === 'boolean',
+   'faltan los veredictos por grupo');
+ok(Rt.dic.R.every(x => x.g === 'elemento' || x.g === 'sistema'),
+   'hay comprobaciones sin grupo asignado');
+console.log('20 agrupación →', gE.length, 'del elemento ·', gS.length, 'del sistema');
+
+/* 21 · un proyecto del esquema 4 estrena el campo elemento */
+const m4 = migrar({ esquema:4, geom:{ H:3, Lm:20, apoyos:[] },
+  acero:{ perfil:null, carril:'UIC 54 / 54E1' },
+  estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5, kh:20000 }] });
+ok(m4.esquema === 5 && m4.acero.elemento === 'carril',
+   'la migración 4 → 5 no deduce el elemento');
+const m4b = migrar({ esquema:4, geom:{ H:3, Lm:20, apoyos:[] }, acero:{},
+  estratos:[{ n:'X', dr:'gran', e:10, g:18, gs:20, phi:32, c:0, cu:0, N:20, dd:0.5, kh:20000 }] });
+ok(m4b.acero.elemento === 'tablestaca', 'por defecto debería ser tablestaca');
+console.log('21 migración 4 → 5 → elemento', m4.acero.elemento, '/', m4b.acero.elemento);
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);
