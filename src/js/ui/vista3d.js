@@ -152,12 +152,18 @@ export function vista3D(R) {
     : [[0, yI, 0], [B, yI, 0], [B, Yd, 0], [0, Yd, 0]];
   add(borde, relleno(0), 0, [0, 0, 1], OPACO);
 
+  /* Borde cercano del bloque en el plano de corte. Tiene que coincidir con el
+     de la superficie: si la cara de corte arrancaba más atrás, entre las dos
+     quedaba una franja vacía que se veía como una banda blanca en el lateral. */
+  const yCorte = coronacion ? coronacion[0][1] : yI;
+
   /* --- 2 · cara de corte en x = 0 --- */
   let ac = 0;
   estratos.forEach((L, i) => {
     const z1 = -ac, z2 = -Math.min(ac + L.e, Zvis); ac += L.e;
     if (-z1 >= Zvis) return;
-    add([[0, yT, z1], [0, Yd, z1], [0, Yd, z2], [0, yT, z2]], relleno(i), 1, [-1, 0, 0], OPACO);
+    add([[0, yCorte, z1], [0, Yd, z1], [0, Yd, z2], [0, yCorte, z2]],
+        relleno(i), 1, [-1, 0, 0], OPACO);
     if (z2 < -H) {
       const za = Math.min(z1, -H);
       add([[0, yT, za], [0, -Yex, za], [0, -Yex, z2], [0, yT, z2]], relleno(i), 1, [-1, 0, 0], OPACO);
@@ -201,8 +207,10 @@ export function vista3D(R) {
       tono(ACERO, 0.80), 4, [-1, 0, 0], 1, 'rgba(0,0,0,.40)');
 
   /* ---------- caras ocultas ---------- */
+  /* Las caras que miran hacia el otro lado se descartan SIEMPRE, también en
+     lo translúcido: si no, las de detrás se pintan bajo las de delante y dos
+     capas al 42 % acaban casi opacas, que es la franja oscura del pie. */
   const visible = c => {
-    if (c.op < 1) return true;                       // lo translúcido se ve entero
     let gx = 0, gy = 0, gz = 0;
     c.pts.forEach(p => { gx += p[0]; gy += p[1]; gz += p[2]; });
     const n = c.pts.length;
@@ -216,6 +224,14 @@ export function vista3D(R) {
   const W = 900, mgIzq = 138, mgDer = 92, mgSup = 40, mgInf = 42;
   const todos = [];
   pintables.forEach(c => c.pts.forEach(p => todos.push(proyectar(C, p))));
+  /* La sobrecarga se dibuja por encima del terreno, así que entra en el
+     encuadre: así le queda sitio sin tener que moverla de su posición. */
+  const Q_ALTO = 0.95, Q_Y = Yd * 0.70, Q_N = 7;
+  if (inp.q > 0) {
+    for (let k = 0; k < Q_N; k++) {
+      todos.push(proyectar(C, [(k + 0.5) * B / Q_N, Q_Y, Q_ALTO]));
+    }
+  }
   const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
   const x0 = Math.min(...xs), x1m = Math.max(...xs);
   const y0 = Math.min(...ys), y1m = Math.max(...ys);
@@ -268,26 +284,28 @@ export function vista3D(R) {
 
   /* --- sobrecarga sobre el trasdós --- */
   if (inp.q > 0) {
-    /* Las flechas se miden en pantalla y se recortan por debajo del título:
-       dibujadas en coordenadas del modelo se metían en el rótulo. */
-    const TECHO = mgSup + 16, LARGO = 26;
-    let xIzq = Infinity, yIzq = 0;
-    for (let k = 0; k < 6; k++) {
-      const x = (k + 0.5) * B / 6;
-      const b = pr([x, Yd * 0.70, 0.04]);
-      const yA = Math.max(TECHO, b[1] - LARGO);
-      if (yA > b[1] - 6) continue;                       // sin sitio: no se dibuja
-      s += `<line x1="${b[0].toFixed(1)}" y1="${yA.toFixed(1)}" x2="${b[0].toFixed(1)}"`
+    /* Cada flecha en su sitio y con su largo: el encuadre ya ha reservado el
+       hueco, así que no hace falta recortarlas ni moverlas. */
+    const haz = [];
+    for (let k = 0; k < Q_N; k++) {
+      const x = (k + 0.5) * B / Q_N;
+      haz.push({ a: pr([x, Q_Y, Q_ALTO]), b: pr([x, Q_Y, 0.02]) });
+    }
+    haz.forEach(({ a, b }) => {
+      s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}"`
          + ` y2="${b[1].toFixed(1)}" stroke="#4a5c70" stroke-width="1.2"/>`;
-      s += `<polygon points="${(b[0] - 3.2).toFixed(1)},${(b[1] - 6).toFixed(1)} `
-         + `${(b[0] + 3.2).toFixed(1)},${(b[1] - 6).toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}"`
+      s += `<polygon points="${(b[0] - 3.4).toFixed(1)},${(b[1] - 7).toFixed(1)} `
+         + `${(b[0] + 3.4).toFixed(1)},${(b[1] - 7).toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}"`
          + ` fill="#4a5c70"/>`;
-      if (b[0] < xIzq) { xIzq = b[0]; yIzq = yA; }
-    }
-    if (isFinite(xIzq)) {
-      s += `<text x="${(xIzq - 9).toFixed(1)}" y="${(yIzq + 4).toFixed(1)}" text-anchor="end"`
-         + ` font-size="10" font-weight="600" fill="#3b4a5c">q = ${f1(inp.q)} kPa</text>`;
-    }
+    });
+    /* línea de reparto: es lo que la lee como carga uniforme */
+    const p0 = haz[0], pN = haz[haz.length - 1];
+    s += `<line x1="${p0.a[0].toFixed(1)}" y1="${p0.a[1].toFixed(1)}"`
+       + ` x2="${pN.a[0].toFixed(1)}" y2="${pN.a[1].toFixed(1)}"`
+       + ` stroke="#4a5c70" stroke-width="1.2"/>`;
+    s += `<text x="${(p0.a[0] - 9).toFixed(1)}" y="${(p0.a[1] + 3).toFixed(1)}"`
+       + ` text-anchor="end" font-size="10" font-weight="600" fill="#3b4a5c">`
+       + `q = ${f1(inp.q)} kPa</text>`;
   }
 
   /* --- codales y tirantes --- */
