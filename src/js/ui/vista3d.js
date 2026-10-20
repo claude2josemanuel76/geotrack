@@ -141,8 +141,16 @@ export function vista3D(R) {
   const TR = tramas(estratos);
   const relleno = i => 'url(#' + TR[Math.min(i, TR.length - 1)].id + ')';
 
-  /* --- 1 · superficie del terreno retenido --- */
-  add([[0, yT, 0], [B, yT, 0], [B, Yd, 0], [0, Yd, 0]], relleno(0), 0, [0, 0, 1], OPACO);
+  /* --- 1 · superficie del terreno retenido ---
+     Tiene que llegar hasta el contorno real del elemento, no hasta una recta:
+     si no, los valles del perfil y los vanos entre carriles quedan como
+     huecos blancos. Con tablestaca se sigue la planta del perfil; con
+     carriles, el terreno llega hasta la cara de excavación y cada carril
+     tapa después su propia huella. */
+  const borde = coronacion
+    ? [...coronacion.map(([u, v]) => [u, v, 0]), [B, Yd, 0], [0, Yd, 0]]
+    : [[0, yI, 0], [B, yI, 0], [B, Yd, 0], [0, Yd, 0]];
+  add(borde, relleno(0), 0, [0, 0, 1], OPACO);
 
   /* --- 2 · cara de corte en x = 0 --- */
   let ac = 0;
@@ -165,19 +173,18 @@ export function vista3D(R) {
   estratos.forEach((L, i) => { if (H >= acc && H < acc + L.e) { Lf = L; j = i; } acc += L.e; });
   add([[0, yT, -H], [B, yT, -H], [B, -Yex, -H], [0, -Yex, -H]], relleno(j), 2, [0, 0, 1], 0.82);
 
-  /* --- 4 · entre carriles no se entiba: queda el terreno arqueando --- */
+  /* --- 4 · entre carriles no se entiba: queda el terreno arqueando ---
+     Una sola banda por estrato a lo largo de todo el muro, y los carriles
+     se pintan encima tapando su huella. Dibujarla tramo a tramo dejaba una
+     costura en cada vano y un borde dentado en el fondo de excavación. */
   if (esCarril) {
-    for (let k = 0; k < nEl; k++) {
-      const x1 = k * sep + (sep + bEl) / 2, x2 = (k + 1) * sep + (sep - bEl) / 2;
-      if (x2 - x1 < 1e-3) continue;
-      let za = 0;
-      estratos.forEach((L, i) => {
-        const z1 = -za, z2 = -Math.min(za + L.e, H); za += L.e;
-        if (-z1 >= H) return;
-        add([[x1, yI, z1], [x2, yI, z1], [x2, yI, z2], [x1, yI, z2]],
-            relleno(i), 3, [0, -1, 0], OPACO);
-      });
-    }
+    let za = 0;
+    estratos.forEach((L, i) => {
+      const z1 = -za, z2 = -Math.min(za + L.e, H); za += L.e;
+      if (-z1 >= H) return;
+      add([[0, yI, z1], [B, yI, z1], [B, yI, z2], [0, yI, z2]],
+          relleno(i), 3, [0, -1, 0], OPACO);
+    });
   }
 
   /* --- 5 · el elemento hincado --- */
@@ -261,18 +268,26 @@ export function vista3D(R) {
 
   /* --- sobrecarga sobre el trasdós --- */
   if (inp.q > 0) {
+    /* Las flechas se miden en pantalla y se recortan por debajo del título:
+       dibujadas en coordenadas del modelo se metían en el rótulo. */
+    const TECHO = mgSup + 16, LARGO = 26;
+    let xIzq = Infinity, yIzq = 0;
     for (let k = 0; k < 6; k++) {
       const x = (k + 0.5) * B / 6;
-      const a = pr([x, Yd * 0.70, 0.85]), b = pr([x, Yd * 0.70, 0.06]);
-      s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}"`
+      const b = pr([x, Yd * 0.70, 0.04]);
+      const yA = Math.max(TECHO, b[1] - LARGO);
+      if (yA > b[1] - 6) continue;                       // sin sitio: no se dibuja
+      s += `<line x1="${b[0].toFixed(1)}" y1="${yA.toFixed(1)}" x2="${b[0].toFixed(1)}"`
          + ` y2="${b[1].toFixed(1)}" stroke="#4a5c70" stroke-width="1.2"/>`;
       s += `<polygon points="${(b[0] - 3.2).toFixed(1)},${(b[1] - 6).toFixed(1)} `
          + `${(b[0] + 3.2).toFixed(1)},${(b[1] - 6).toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}"`
          + ` fill="#4a5c70"/>`;
+      if (b[0] < xIzq) { xIzq = b[0]; yIzq = yA; }
     }
-    const et = pr([0, Yd * 0.70, 0.95]);
-    s += `<text x="${(et[0] - 8).toFixed(1)}" y="${(et[1] - 3).toFixed(1)}" text-anchor="end"`
-       + ` font-size="10" font-weight="600" fill="#3b4a5c">q = ${f1(inp.q)} kPa</text>`;
+    if (isFinite(xIzq)) {
+      s += `<text x="${(xIzq - 9).toFixed(1)}" y="${(yIzq + 4).toFixed(1)}" text-anchor="end"`
+         + ` font-size="10" font-weight="600" fill="#3b4a5c">q = ${f1(inp.q)} kPa</text>`;
+    }
   }
 
   /* --- codales y tirantes --- */
