@@ -200,11 +200,10 @@ export function vista3D(R) {
     prisma(pol, -H, -Zvis, ACERO, 10, 0.42, 'rgba(40,56,70,.55)').forEach(c => caras.push(c));
   });
 
-  /* --- 6 · la parte hincada, en sección sobre el plano de corte ---
-     Dibujarla en transparencia por delante del terreno dejaba sólidos
-     colgando en el aire. Aquí se ve donde de verdad se vería: en el corte. */
-  add([[0, yT, -H], [0, yI, -H], [0, yI, -Zvis], [0, yT, -Zvis]],
-      tono(ACERO, 0.80), 4, [-1, 0, 0], 1, 'rgba(0,0,0,.40)');
+  /* La parte enterrada se ve a través del terreno (bloque 5). Aquí había
+     además una banda maciza de acero en el plano de corte, de cuando esa
+     transparencia no existía: tapaba el terreno con color de perfil y, con
+     carriles, era directamente falsa, porque en ese plano no hay ninguno. */
 
   /* ---------- caras ocultas ---------- */
   /* Las caras que miran hacia el otro lado se descartan SIEMPRE, también en
@@ -383,7 +382,7 @@ export function vista3D(R) {
      + `</text>`;
   s += `<text x="12" y="${HS - 8}" font-size="9" fill="#66716B">`
      + `Perspectiva cónica de dos puntos de fuga desde la excavación. La parte hincada `
-     + `se ve a través del terreno, y seccionada en el plano de corte.`
+     + `se ve a través del terreno.`
      + (esCarril ? ' Entre carriles no se entiba: el terreno salva el vano por arqueo.' : '')
      + `</text>`;
 
