@@ -19,6 +19,7 @@
 
 export let PERFILES = [];
 export let CARRILES = [];
+export let HINCADOS = [];   // perfiles metálicos hincados
 export let SUELOS = [];
 export let ACEROS = [];
 export let VIGAS = [];
@@ -56,7 +57,34 @@ function normalizarCarril(c, origen, avisos) {
            /* cotas de la sección, solo para dibujarla; si faltan se estiman */
            cab: num(c.cab), ea: num(c.ea), ep: num(c.ep),
            tipo: c.tipo === 'grua' ? 'grua' : 'vignole',
-           origen };
+           familia: 'carril', origen };
+}
+
+/**
+ * Perfil metálico hincado: IPE, IPN, HEA o HEB clavado como elemento discreto,
+ * igual que un carril. Se hinca con el alma perpendicular al paramento, así que
+ * el empuje lo flecta sobre su eje fuerte; por eso W e Ix son los del eje y, y
+ * el ancho eficaz del pasivo es el del ala.
+ *
+ * Se guarda con los mismos nombres de campo que un carril —W, Ix, A, kg, h, b—
+ * para que el motor de cálculo trate a los dos por igual, más los espesores,
+ * que aquí sí vienen de tabla y sirven para dibujar la sección real.
+ */
+function normalizarHincado(p, origen, avisos) {
+  const nom = String(p.nom || '').trim();
+  if (!nom) { avisos.push(`${origen}: hay un perfil hincado sin nombre; se omite.`); return null; }
+  if (!(num(p.Wy) > 0) || !(num(p.Iy) > 0)) {
+    avisos.push(`${origen} · ${nom}: faltan Wy o Iy; se omite.`); return null;
+  }
+  if (!(num(p.h) > 0) || !(num(p.b) > 0)) {
+    avisos.push(`${origen} · ${nom}: faltan canto o ancho de ala; se omite.`); return null;
+  }
+  return { nom, serie: p.serie || origen,
+           h: num(p.h), b: num(p.b), tw: num(p.tw), tf: num(p.tf),
+           A: num(p.A), Ix: num(p.Iy), W: num(p.Wy),
+           Iz: num(p.Iz), Wz: num(p.Wz), kg: num(p.kg),
+           conicidad: num(p.conicidad) || 0,
+           familia: 'perfil', origen };
 }
 
 /** Viga de coronación o de reparto. Flecta en horizontal sobre su eje fuerte. */
@@ -95,7 +123,8 @@ function fundir(destino, nuevos, clave) {
  */
 export function cargarCatalogos(lista) {
   const avisos = [];
-  const perfiles = [], carriles = [], suelos = [], aceros = [], vigas = [], origenes = [];
+  const perfiles = [], carriles = [], hincados = [], suelos = [], aceros = [],
+        vigas = [], origenes = [];
 
   (lista || []).forEach(cat => {
     if (!cat || typeof cat !== 'object') { avisos.push('Catálogo ilegible; se omite.'); return; }
@@ -110,6 +139,9 @@ export function cargarCatalogos(lista) {
     }
     if (Array.isArray(cat.carriles))
       fundir(carriles, cat.carriles.map(c => normalizarCarril(c, origen, avisos)).filter(Boolean), 'nom');
+    if (Array.isArray(cat.hincados))
+      fundir(hincados, cat.hincados.map(p => normalizarHincado(p, origen, avisos))
+        .filter(Boolean), 'nom');
     if (Array.isArray(cat.vigas))
       fundir(vigas, cat.vigas.map(v => normalizarViga(v, origen, avisos)).filter(Boolean), 'nom');
     if (Array.isArray(cat.suelos))
@@ -123,7 +155,8 @@ export function cargarCatalogos(lista) {
   if (!suelos.length) avisos.push('No se ha cargado ningún tipo de suelo.');
   if (!aceros.length) avisos.push('No se ha cargado ningún grado de acero.');
 
-  PERFILES = perfiles; CARRILES = carriles; SUELOS = suelos; ACEROS = aceros; VIGAS = vigas;
+  PERFILES = perfiles; CARRILES = carriles; HINCADOS = hincados;
+  SUELOS = suelos; ACEROS = aceros; VIGAS = vigas;
   GRADO_POR_FY = Object.fromEntries(aceros.map(a => [a.fy, a.id]));
   ORIGENES = origenes;
   return { avisos };
@@ -132,4 +165,9 @@ export function cargarCatalogos(lista) {
 /* Búsqueda por nombre: así se guardan las referencias en los proyectos. */
 export const perfilPorNombre = nom => PERFILES.find(t => t.nom === nom) || null;
 export const carrilPorNombre = nom => CARRILES.find(c => c.nom === nom) || null;
+export const hincadoPorNombre = nom => HINCADOS.find(p => p.nom === nom) || null;
+/** Catálogo de elementos discretos de una familia. */
+export const discretosDe = fam => (fam === 'perfil' ? HINCADOS : CARRILES);
+export const discretoPorNombre = (fam, nom) =>
+  discretosDe(fam).find(x => x.nom === nom) || null;
 export const vigaPorNombre = nom => VIGAS.find(v => v.nom === nom) || null;

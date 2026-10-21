@@ -14,7 +14,7 @@
    paredes, al quedar descubiertas, se dibujan translúcidas para
    que no oculten el fondo.
    ============================================================ */
-import { plantaTablestaca, seccionCarril, engrosar,
+import { plantaTablestaca, seccionElemento, engrosar,
          ARISTA, tramaSuelo, tono } from './formas.js';
 import { prisma } from './vista3d.js';
 import { COLOR_GRAN, COLOR_COH } from './dibujo.js';
@@ -205,7 +205,7 @@ const elementoDe = P => (P.elemento === 'carril' && P.mejorCarril
 function aceroEnLado(lado, P) {
   const car = P.elemento === 'carril' ? P.mejorCarril : null;
   if (car) {
-    const sec = seccionCarril(car.c).pts;
+    const sec = seccionElemento(car.c).pts;
     const hEl = (car.c.h || 160) / 1000;
     const sep = +car.s > 0 ? +car.s : 0.6;
     const n = Math.max(1, Math.round(lado.lg / sep));
@@ -216,7 +216,10 @@ function aceroEnLado(lado, P) {
          entero por fuera de la luz libre: B y L son medidas interiores */
       piezas.push(sec.map(([u, w]) => enLado(lado, u0 + u, hEl / 2 - w)));
     }
-    return { piezas, tipo: 'Carriles hincados · patín contra el terreno',
+    return { piezas,
+             tipo: car.c.familia === 'perfil'
+               ? 'Perfiles hincados · alma perpendicular al muro'
+               : 'Carriles hincados · patín contra el terreno',
              n, h: hEl, sep };
   }
   const t = P.gob && P.gob.tab.perfil;
@@ -728,7 +731,8 @@ export function seccionFoso(R, m) {
       s += `<line x1="${a.toFixed(1)}" y1="${y0 - 22}" x2="${(b - 6).toFixed(1)}" y2="${y0 - 22}"`
          + ` stroke="#4a5c70" stroke-width="1.1"/>`;
     });
-    s += texto(izq, y0 - 28, 'q = ' + f1(q) + ' kPa', '#3b4a5c', 11, 'start', 600);
+    /* a la derecha: a la izquierda choca con el rótulo del elemento */
+    s += texto(W - der, y0 - 28, 'q = ' + f1(q) + ' kPa', '#3b4a5c', 11, 'end', 600);
   }
 
   /* ---------- las dos paredes ---------- */
@@ -794,13 +798,12 @@ export function seccionFoso(R, m) {
   }
   const nombre = esCarril ? P.mejorCarril.c.nom
                           : (P.gob.tab.perfil && P.gob.tab.perfil.nom);
-  s += texto(x(-hEl) - 10, yPunta + 20, (nombre || '—')
-             + (esCarril ? ' · cada ' + f2(P.mejorCarril.s) + ' m' : ''),
-             '#2b3642', 11.5, 'end', 700);
-  s += texto(x(-hEl) - 10, yPunta + 35,
-             (esCarril ? 'Longitud por carril ' : 'Longitud total ') + f2(H + D) + ' m',
-             '#5d6a7a', 10.5, 'end');
+  const nEl = esCarril && P.mejorCarril.c.familia === 'perfil' ? 'perfil' : 'carril';
   s += texto(14, 22, 'SECCIÓN POR LA LUZ B', '#1E3A32', 13, 'start', 700);
+  s += texto(14, 40, (nombre || '—')
+             + (esCarril ? ' · cada ' + f2(P.mejorCarril.s) + ' m' : '')
+             + ' · ' + (esCarril ? 'longitud por ' + nEl + ' ' : 'longitud total ')
+             + f2(H + D) + ' m', '#2b3642', 10.5, 'start', 600);
   s += texto(14, A - 12, 'Recinto de ' + f2(R.B) + ' × ' + f2(R.L) + ' m. Los codales que '
              + 'cruzan L quedan perpendiculares al papel.', '#66716B', 9);
   return s + '</svg>';
@@ -814,7 +817,9 @@ function cotaRecta(xA, yA, xB, yB, t, col, orient) {
     g += texto((xA + xB) / 2, yA - 7, t, col, 11, 'middle', 600);
   } else {
     g += linea(xA - 5, yA, xA + 5, yA, col, 1) + linea(xB - 5, yB, xB + 5, yB, col, 1);
-    g += textoGirado(xA - 7, (yA + yB) / 2, t, col, 11, 600);
+    /* si el tramo es muy corto el rótulo no cabe dentro: se saca por debajo */
+    const corto = Math.abs(yB - yA) < 46;
+    g += textoGirado(xA - 7, corto ? Math.max(yA, yB) + 30 : (yA + yB) / 2, t, col, 11, 600);
   }
   return g;
 }

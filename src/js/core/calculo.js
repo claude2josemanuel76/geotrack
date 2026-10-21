@@ -4,7 +4,8 @@
    Todo el motor trabaja sobre un objeto "modelo" (ver proyecto.js).
    No depende del DOM: se puede ejecutar en Node para pruebas.
    ============================================================ */
-import { PERFILES, CARRILES, GRADO_POR_FY, perfilPorNombre, carrilPorNombre } from './catalogos.js';
+import { PERFILES, GRADO_POR_FY, perfilPorNombre,
+         discretosDe, discretoPorNombre } from './catalogos.js';
 
 export const GW = 9.81;      // peso específico del agua (kN/m³)
 export const DZ = 0.02;      // paso de integración (m)
@@ -467,13 +468,24 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
   tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT).M >= E.Mmax)
                      .sort((a, b) => a.peso - b.peso);
 
-  /* Carriles hincados discretos */
-  const carriles = CARRILES.map(c => {
+  /* Elementos hincados discretos: carriles o perfiles metálicos. Los dos se
+     comportan igual —el terreno arquea entre ellos— y el catálogo los da con
+     los mismos campos, así que el cálculo es el mismo. */
+  const carriles = discretosDe(inp.familia).map(c => {
     const b = c.b / 1000;
     let s = 1.0, out = null;
-    for (let it = 0; it < 15; it++) {
+    for (let it = 0; it < 24; it++) {
       const f = Math.min(3 * b, s) / s;
-      const d0 = resolverD(P, inp, f); if (!d0) { out = null; break; }
+      const d0 = resolverD(P, inp, f);
+      if (!d0) {
+        /* Con esta separación el ancho eficaz del pasivo no da para
+           equilibrar. Antes de descartar la sección hay que probarla más
+           apretada: al juntar los elementos el pasivo eficaz crece hasta
+           valer el de una pantalla continua. Solo si tampoco hay equilibrio
+           en el mínimo constructivo de 0,30 m la sección no sirve. */
+        if (s > 0.305) { s = Math.max(0.30, 0.5 * s); continue; }
+        out = null; break;
+      }
       const Ec = aValorDeCalculo(inp.apoyos.length === 0
         ? esfuerzosVoladizo(P, inp, d0, f)
         : winkler(inp, estratos, P, Math.max(k * d0, Math.max(0.2 * inp.H, 1)),
@@ -679,6 +691,8 @@ export function chequeos(R) {
 export function dictamen(R) {
   const { inp, gob, EX, glob } = R, tab = gob.tab, C = chequeos(R);
   const carril = R.elemento === 'carril' ? R.mejorCarril : null;
+  const nEl = R.familia === 'perfil' ? 'perfil' : 'carril';
+  const nPl = nEl + 'es';
   const desp = R.despElem || R.desp;
   const f1 = x => x.toFixed(1).replace('.', ','), f2 = x => x.toFixed(2).replace('.', ',');
   const f0e = x => Math.round(x).toLocaleString('es-ES');
@@ -696,13 +710,13 @@ export function dictamen(R) {
       zz += +L.e || 0;
     }
     const granulares = hastaFondo.filter(L => L.dr !== 'coh');
-    L.push({ g: 'elemento', c: 'Terreno apto para carriles sin entibación',
+    L.push({ g: 'elemento', c: 'Terreno apto para ' + nPl + ' sin entibación',
       v: granulares.length
         ? 'hay ' + granulares.length + ' estrato' + (granulares.length > 1 ? 's' : '')
           + ' no cohesivo sobre el fondo: ' + granulares.map(x => x.n).join(', ')
         : 'todos los estratos sobre el fondo son cohesivos',
       e: 'cohesivo en toda la altura libre', ok: granulares.length === 0,
-      n: 'Sin entibación el terreno salva el vano entre carriles por arqueo, '
+      n: 'Sin entibación el terreno salva el vano entre ' + nPl + ' por arqueo, '
        + 'cosa que un granular no hace' });
 
     const aguaEnAltura = inp.nfT < inp.H - 0.01;
@@ -711,20 +725,20 @@ export function dictamen(R) {
         ? 'nivel freático a ' + f2(inp.nfT) + ' m, por encima del fondo (' + f2(inp.H) + ' m)'
         : 'sin agua por encima del fondo de excavación',
       e: 'nivel freático bajo el fondo', ok: !aguaEnAltura,
-      n: 'El agua arrastra el terreno por el hueco entre carriles: con nivel freático '
+      n: 'El agua arrastra el terreno por el hueco entre ' + nPl + ': con nivel freático '
        + 'en la altura libre la solución no es válida' });
 
-    const Madm = carril.c.W * R.sadmC / 1000;          // kN·m por carril
-    L.push({ g: 'elemento', c: 'Capacidad estructural del carril',
+    const Madm = carril.c.W * R.sadmC / 1000;          // kN·m por elemento
+    L.push({ g: 'elemento', c: 'Capacidad estructural del ' + nEl,
       v: 'M = ' + f1(carril.M) + ' kN·m frente a ' + f1(Madm) + ' kN·m admisibles',
       e: 'M ≤ M admisible', ok: carril.M <= Madm * 1.001,
-      n: 'Sección del carril con la tensión admisible fy/γM' });
-    L.push({ g: 'elemento', c: 'Separación entre carriles',
+      n: 'Sección del ' + nEl + ' con la tensión admisible fy/γM' });
+    L.push({ g: 'elemento', c: 'Separación entre ' + nPl,
       v: f2(carril.s) + ' m', e: '≤ ' + f2(inp.sMaxAdm) + ' m',
       ok: carril.s <= inp.sMaxAdm + 0.005,
       n: carril.s <= 0.305
-        ? 'Está en el mínimo constructivo de 0,30 m: el carril va al límite'
-        : 'Separación deducida del momento admisible del carril' });
+        ? 'Está en el mínimo constructivo de 0,30 m: el ' + nEl + ' va al límite'
+        : 'Separación deducida del momento admisible del ' + nEl });
   } else {
     L.push({ g: 'elemento', c: 'Capacidad estructural de la tablestaca',
       v: 'M = ' + f1(tab.E.Mmax) + ' kN·m/m frente a ' + f1(tab.cap.M) + ' kN·m/m admisibles',
@@ -800,6 +814,7 @@ export function calcular(modelo, opciones = {}) {
     FS: 1.5, gM: +m.acero.gM, fyT: +m.acero.fyT, fyC: +m.acero.fyC,
     alfa: +m.hip.alfa, optMin: !!m.hip.optMin, optGrieta: !!m.hip.optGrieta,
     sMaxAdm: +m.acero.sMax,
+    familia: m.acero.elemento === 'perfil' ? 'perfil' : 'carril',
     apoyos: (m.geom.apoyos || []).map(a => ({ z: +a.z, tipo: a.tipo, k: +a.k || 1e6 }))
                                  .sort((a, b) => a.z - b.z),
   };
@@ -885,8 +900,11 @@ export function calcular(modelo, opciones = {}) {
 
   /* desplazamientos en servicio (pasivo sin minorar) */
   R.desp = winkler(inp, estratos, gob.P, gob.tab.D, R.EIt, 1);
-  const carrilSel = m.acero.carril ? carrilPorNombre(m.acero.carril) : null;
-  if (m.acero.carril && !carrilSel) R.avisos.push('El carril «' + m.acero.carril + '» guardado en el '
+  const esPerfil = inp.familia === 'perfil';
+  const nEl = esPerfil ? 'perfil' : 'carril';
+  const nomSel = esPerfil ? m.acero.perfilH : m.acero.carril;
+  const carrilSel = nomSel ? discretoPorNombre(inp.familia, nomSel) : null;
+  if (nomSel && !carrilSel) R.avisos.push('El ' + nEl + ' «' + nomSel + '» guardado en el '
     + 'proyecto no figura en los catálogos cargados; se ha vuelto a elegir el más ligero.');
   /* «Viable» solo quiere decir que se encontró equilibrio. Para elegir hay que
      exigir además que la sección del carril aguante el momento con la separación
@@ -900,8 +918,8 @@ export function calcular(modelo, opciones = {}) {
     mj = gob.carriles.find(x => x.c.nom === carrilSel.nom && x.viable);
   } else {
     mj = aptos[0] || viables[0];
-    if (!aptos.length && viables.length && m.acero.elemento === 'carril')
-      R.avisos.push('Ningún carril del catálogo aguanta esta excavación ni siquiera a la '
+    if (!aptos.length && viables.length && m.acero.elemento !== 'tablestaca')
+      R.avisos.push('Ningún ' + nEl + ' del catálogo aguanta esta excavación ni siquiera a la '
         + 'separación mínima de 0,30 m. Se muestra el más ligero, que no cumple: hace falta '
         + 'apuntalar, reducir la altura o pasar a tablestaca.');
   }
@@ -918,9 +936,13 @@ export function calcular(modelo, opciones = {}) {
   });
   /* Elemento adoptado. De él dependen la profundidad de hinca y, con ella, todas
      las comprobaciones del conjunto: estabilidad global, sifonamiento y fondo. */
-  R.elemento = m.acero.elemento === 'carril' ? 'carril' : 'tablestaca';
+  /* R.elemento distingue pantalla continua de elemento discreto; R.familia
+     dice cuál de los dos discretos es, que solo cambia el catálogo y el
+     rótulo, no el cálculo. */
+  R.familia = inp.familia;
+  R.elemento = m.acero.elemento === 'tablestaca' ? 'tablestaca' : 'carril';
   if (R.elemento === 'carril' && !mj) {
-    R.avisos.push('Ningún carril del catálogo resuelve esta excavación con la separación '
+    R.avisos.push('Ningún ' + nEl + ' del catálogo resuelve esta excavación con la separación '
       + 'máxima admitida; se muestran los resultados de la tablestaca.');
     R.elemento = 'tablestaca';
   }

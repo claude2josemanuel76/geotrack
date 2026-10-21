@@ -1,7 +1,7 @@
 /* ============================================================
    HINCA Suite · Controlador de la interfaz
    ============================================================ */
-import { cargarCatalogos, PERFILES, CARRILES, SUELOS, ACEROS, VIGAS,
+import { cargarCatalogos, PERFILES, CARRILES, HINCADOS, SUELOS, ACEROS, VIGAS,
          ORIGENES } from './core/catalogos.js';
 import { modeloPorDefecto, migrar, validar, ESQUEMA } from './core/proyecto.js';
 import { calcular, exigencias } from './core/calculo.js';
@@ -376,7 +376,10 @@ function pasoMaterial(c) {
   const sel = document.createElement('div');
   sel.className = 'elector';
   [['tablestaca', 'Tablestacas', 'Pantalla continua de perfiles'],
-   ['carril', 'Carriles hincados', 'Solo en cohesivos sin agua: el terreno arquea entre perfiles']]
+   ['carril', 'Carriles hincados',
+    'Elementos discretos: solo en cohesivos sin agua, el terreno arquea entre ellos'],
+   ['perfil', 'Perfiles metálicos',
+    'IPE, IPN, HEA y HEB hincados, con el alma perpendicular al muro']]
   .forEach(([v, t, d]) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -391,28 +394,46 @@ function pasoMaterial(c) {
   });
   c.appendChild(sel);
 
-  const esCarril = S.m.acero.elemento === 'carril';
+  const esPerfil = S.m.acero.elemento === 'perfil';
+  const esCarril = S.m.acero.elemento === 'carril' || esPerfil;
   const r = rejilla(c);
   const a = S.m.acero;
 
   /* --- modelo concreto, solo el del elemento elegido --- */
   if (esCarril) {
+    /* Carriles y perfiles metálicos se calculan igual —son elementos
+       discretos con el terreno arqueando entre ellos—, así que comparten
+       campos y solo cambia el catálogo del que se elige. */
+    const clave = esPerfil ? 'perfilH' : 'carril';
+    const lista = esPerfil ? HINCADOS : CARRILES;
+    const nEl = esPerfil ? 'perfil' : 'carril';
     const s = document.createElement('select');
     const auto = document.createElement('option');
     auto.value = ''; auto.textContent = 'Automático · el más ligero que cumple';
-    if (!a.carril) auto.selected = true;
+    if (!a[clave]) auto.selected = true;
     s.appendChild(auto);
-    CARRILES.forEach(x => {
+    lista.forEach(x => {
       const op = document.createElement('option');
       op.value = x.nom;
       op.textContent = `${x.nom} · W ${x.W} cm³ · ${x.kg} kg/m`;
-      if (a.carril === x.nom) op.selected = true;
+      if (a[clave] === x.nom) op.selected = true;
       s.appendChild(op);
     });
-    s.addEventListener('input', () => { a.carril = s.value || null; marcarSucio(); });
-    envolver(r, 'Carril', s);
-    campo(r, 'Separación máxima entre carriles (m)', a, 'sMax', { tipo: 'number', paso: '0.1' });
-    campo(r, 'Límite elástico del carril (MPa)', a, 'fyC', { tipo: 'number', paso: '10' });
+    s.addEventListener('input', () => { a[clave] = s.value || null; marcarSucio(); });
+    envolver(r, esPerfil ? 'Perfil metálico' : 'Carril', s);
+    campo(r, 'Separación máxima entre ' + nEl + 'es (m)', a, 'sMax',
+          { tipo: 'number', paso: '0.1' });
+    campo(r, 'Límite elástico del ' + nEl + ' (MPa)', a, 'fyC',
+          { tipo: 'number', paso: '10' });
+    if (esPerfil) {
+      const n = document.createElement('p');
+      n.className = 'ayuda';
+      n.textContent = 'El perfil se hinca con el alma perpendicular al paramento: así el '
+        + 'empuje lo flecta sobre su eje fuerte y el ancho eficaz del empuje pasivo es el '
+        + 'del ala. Valen las mismas condiciones que para el carril, porque entre perfiles '
+        + 'tampoco se entiba.';
+      c.appendChild(n);
+    }
   } else {
     const s = document.createElement('select');
     const auto = document.createElement('option');
@@ -700,19 +721,20 @@ function pintarResultados() {
   const dic = R.dic;
   const esCarril = R.elemento === 'carril';
   const car = R.mejorCarril;
+  const nEl = R.familia === 'perfil' ? 'perfil' : 'carril';
   const H = +S.m.geom.H, Lm = +S.m.geom.Lm;
 
   /* ---------- bloque 1 · el elemento hincado ---------- */
-  seccion(p, esCarril ? 'El carril' : 'La tablestaca', dic.okElemento);
+  seccion(p, esCarril ? 'El ' + nEl : 'La tablestaca', dic.okElemento);
   const b1 = cuerpo(p);
   if (esCarril && car) {
-    dato(b1, 'Carril', car.c.nom);
+    dato(b1, nEl === 'perfil' ? 'Perfil' : 'Carril', car.c.nom);
     dato(b1, 'Profundidad de hinca D', f2(car.D) + ' m', true);
-    dato(b1, 'Longitud por carril', f2(car.L) + ' m');
-    dato(b1, 'Separación entre carriles', f2(car.s) + ' m');
-    dato(b1, 'Momento por carril', f1(car.M) + ' kN·m');
-    dato(b1, 'Admisible del carril', f1(car.c.W * R.sadmC / 1000) + ' kN·m');
-    dato(b1, 'Número de carriles', car.nCarr + ' en ' + f1(Lm) + ' m');
+    dato(b1, 'Longitud por ' + nEl, f2(car.L) + ' m');
+    dato(b1, 'Separación', f2(car.s) + ' m');
+    dato(b1, 'Momento por ' + nEl, f1(car.M) + ' kN·m');
+    dato(b1, 'Admisible del ' + nEl, f1(car.c.W * R.sadmC / 1000) + ' kN·m');
+    dato(b1, 'Número de ' + nEl + 'es', car.nCarr + ' en ' + f1(Lm) + ' m');
     dato(b1, 'Acero total', (car.kgTot / 1000).toFixed(2).replace('.', ',') + ' t');
   } else if (R.gob.tab.perfil) {
     const t = R.gob.tab.perfil;
@@ -1110,7 +1132,8 @@ async function cargarLosCatalogos() {
   S.avisos = [...(info.avisos || []), ...avisos];
   const propios = ORIGENES.filter(o => o.usuario).length;
   $('#estadoCatalogos').textContent =
-    `${PERFILES.length} tablestacas · ${CARRILES.length} carriles · ${SUELOS.length} suelos`
+    `${PERFILES.length} tablestacas · ${CARRILES.length} carriles · `
+    + `${HINCADOS.length} perfiles · ${SUELOS.length} suelos`
     + (propios ? ` · ${propios} catálogo${propios > 1 ? 's' : ''} propio${propios > 1 ? 's' : ''}` : '');
   if (S.avisos.length) console.warn('Catálogos:', S.avisos);
 }

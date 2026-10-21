@@ -14,7 +14,7 @@
    Ejes del modelo: x recorre el muro, y entra hacia el terreno
    retenido, z hacia arriba (coronación en z = 0).
    ============================================================ */
-import { plantaTablestaca, seccionCarril, engrosar, tono,
+import { plantaTablestaca, seccionElemento, engrosar, tono,
          CAPAS, ARISTA, tramaSuelo } from './formas.js';
 
 const f1 = x => x.toFixed(1).replace('.', ',');
@@ -98,6 +98,7 @@ export function vista3D(R) {
   const { inp, gob, estratos } = R;
   const esCarril = R.elemento === 'carril' && R.mejorCarril;
   const car = esCarril ? R.mejorCarril.c : null;
+  const nomEl = car && car.familia === 'perfil' ? 'perfil' : 'carril';
   const t0 = esCarril ? null : gob.tab.perfil;
   const orient = (R.modelo && R.modelo.acero && R.modelo.acero.orientacion) || 'intrados';
 
@@ -110,11 +111,13 @@ export function vista3D(R) {
   if (esCarril) {
     nEl = Math.max(3, Math.min(10, Math.round(5.2 / Math.max(sep, 0.25))));
     B = nEl * sep;
-    tipo = 'Carriles hincados · patín contra el terreno';
+    tipo = car.familia === 'perfil'
+      ? 'Perfiles hincados · alma perpendicular al muro'
+      : 'Carriles hincados · patín contra el terreno';
     /* El carril se hinca con el patín apoyado contra el terreno retenido y la
        cabeza hacia la excavación: así la inercia que resiste el empuje es Ix y
        el ancho eficaz del pasivo es el del patín, que es lo que usa el cálculo. */
-    const { pts } = seccionCarril(car);
+    const { pts } = seccionElemento(car);
     for (let k = 0; k < nEl; k++) {
       const x0 = k * sep + sep / 2;
       secciones.push(pts.map(([u, w]) => [x0 + u, -w]));
@@ -375,7 +378,7 @@ export function vista3D(R) {
      + `${esc(nombre.toUpperCase())} · ${esc(tipo.toUpperCase())}</text>`;
   s += `<text x="${W - 12}" y="18" text-anchor="end" font-size="9.5" fill="#66716B">`
      + (esCarril
-        ? `canto ${car.h} mm · patín ${car.b} mm · cada ${f2(sep)} m · ${nEl} carriles`
+        ? `canto ${car.h} mm · ${nomEl === 'perfil' ? 'ala' : 'patín'} ${car.b} mm · cada ${f2(sep)} m · ${nEl} ${nomEl}es`
         : `ancho ${t0 ? t0.b : '—'} mm · canto ${t0 ? t0.h : '—'} mm · ${nEl} tablestacas`
           + (tipo.startsWith('Sombrero')
              ? ` · cara ancha hacia ${orient === 'trasdos' ? 'el terreno' : 'la excavación'}` : ''))
@@ -383,7 +386,7 @@ export function vista3D(R) {
   s += `<text x="12" y="${HS - 8}" font-size="9" fill="#66716B">`
      + `Perspectiva cónica de dos puntos de fuga desde la excavación. La parte hincada `
      + `se ve a través del terreno.`
-     + (esCarril ? ' Entre carriles no se entiba: el terreno salva el vano por arqueo.' : '')
+     + (esCarril ? ' Entre ' + nomEl + 'es no se entiba: el terreno salva el vano por arqueo.' : '')
      + `</text>`;
 
   return s + '</svg>';

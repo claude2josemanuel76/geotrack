@@ -9,7 +9,7 @@
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
 
-export const ESQUEMA = 9;
+export const ESQUEMA = 10;
 
 /* Suelos de arranque, referenciados por nombre y no por posición. */
 const SUELOS_INICIALES = [
@@ -36,13 +36,14 @@ export function modeloPorDefecto() {
     estratos: SUELOS_INICIALES.map(([n, e], i) => sueloInicial(n, e, i === 0 ? 0 : i === 1 ? 3 : 7)),
     agua: { nfT:2.0, nfI:0.5 },
     cargas: { q:10 },
-    /* elemento: con qué se resuelve la contención, tablestaca o carriles.
+    /* elemento: con qué se resuelve la contención, 'tablestaca' (pantalla
+       continua), 'carril' o 'perfil' (elementos discretos hincados).
        perfil y carril se guardan por NOMBRE; null = elección automática. */
     /* orientacion: hacia dónde mira la cara ancha del sombrero de la
        tablestaca, 'intrados' (a la excavación) o 'trasdos' (al terreno). */
     acero: { elemento:'tablestaca', orientacion:'intrados',
              fyT:270, fyC:300, gM:1.5, sMax:2.5,
-             perfil:null, carril:null, soloSBH:true },
+             perfil:null, carril:null, perfilH:null, soloSBH:true },
     hip: { alfa:0.5, optMin:true, optGrieta:false },
     /* Foso de perímetro cerrado. B y L son las luces libres en planta. */
     foso: { B:6.0, L:8.0, zViga:0.30, viga:true, perfil:null, fy:275,
@@ -95,6 +96,11 @@ const MIGRACIONES = {
   7: p => {                       // 7 → 8: orientación del perfil frente al empuje
     p.acero = p.acero || {};
     if (!p.acero.orientacion) p.acero.orientacion = 'intrados';
+    return p;
+  },
+  9: p => {                       // 9 → 10: perfiles metálicos hincados
+    p.acero = p.acero || {};
+    if (p.acero.perfilH === undefined) p.acero.perfilH = null;
     return p;
   },
   8: p => {                       // 8 → 9: fosos de perímetro cerrado

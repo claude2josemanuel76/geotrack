@@ -159,6 +159,58 @@ export function seccionCarril(c) {
 }
 
 /**
+ * Silueta de un perfil metálico hincado —IPE, IPN, HEA o HEB— en el mismo
+ * marco que la del carril: u transversal al muro y w hacia la excavación.
+ *
+ * Se hinca con el ALMA PERPENDICULAR al paramento, de modo que las alas
+ * quedan paralelas al muro y el empuje lo flecta sobre el eje fuerte. Por eso
+ * el ancho que se ve a lo largo del muro es el del ala, b, y el canto h va
+ * de trasdós a intradós.
+ *
+ * Los espesores vienen de tabla. Las IPN llevan las alas con la conicidad
+ * del 14 % de la DIN 1025-1: el espesor tabulado es el de b/4, así que la
+ * cara interior se abre hacia el alma y se adelgaza hacia la punta.
+ *
+ * Coordenadas en metros.
+ * @returns {{pts: number[][], tipo: string, cotas: object}}
+ */
+export function seccionPerfilI(p) {
+  const b = Math.max((p && p.b) || 100, 20) / 1000;
+  const h = Math.max((p && p.h) || 100, 20) / 1000;
+  const tf = Math.max((p && p.tf) || 0.09 * h * 1000, 2) / 1000;
+  const tw = Math.max((p && p.tw) || 0.6 * tf * 1000, 2) / 1000;
+  const con = ((p && p.conicidad) || 0) / 100;          // 0,14 en las IPN
+
+  /* Espesor del ala junto al alma y en la punta. Sin conicidad, los dos
+     valen lo tabulado. */
+  const tAlma = tf + con * (b / 4 - tw / 2);
+  const tPunta = Math.max(tf - con * (b / 4), 0.5 * tf);
+
+  const u2 = b / 2, w2 = h / 2, a2 = tw / 2;
+  const pts = [
+    [-u2, -w2], [u2, -w2],                              // cara exterior del ala trasera
+    [u2, -w2 + tPunta], [a2, -w2 + tAlma],              // cara interior, con conicidad
+    [a2, w2 - tAlma], [u2, w2 - tPunta],                // alma y ala delantera
+    [u2, w2], [-u2, w2],
+    [-u2, w2 - tPunta], [-a2, w2 - tAlma],
+    [-a2, -w2 + tAlma], [-u2, -w2 + tPunta],
+  ];
+  const serie = (p && p.serie) || '';
+  return {
+    pts,
+    tipo: 'Perfil ' + (serie || 'en doble te')
+      + (con ? ' · alas cónicas al ' + Math.round(con * 100) + ' %' : ' · alas paralelas'),
+    cotas: { b: b * 1000, h: h * 1000, tf: tf * 1000, tw: tw * 1000,
+             tAlma: tAlma * 1000, tPunta: tPunta * 1000 },
+  };
+}
+
+/** Sección del elemento hincado discreto, sea carril o perfil metálico. */
+export function seccionElemento(c) {
+  return c && c.familia === 'perfil' ? seccionPerfilI(c) : seccionCarril(c);
+}
+
+/**
  * Convierte una poligonal abierta en el contorno cerrado de una chapa de
  * espesor e, desplazando la línea media a un lado y a otro. Es lo que
  * permite dibujar la tablestaca como sección de verdad y no como un trazo.

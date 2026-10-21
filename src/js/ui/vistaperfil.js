@@ -10,7 +10,8 @@
    con los enclavamientos señalados, no como un trazo; el carril,
    con las cotas de su norma (EN 13674 o DIN 536).
    ============================================================ */
-import { plantaTablestaca, seccionCarril, engrosar, envolvente, tono } from './formas.js';
+import { plantaTablestaca, seccionElemento, engrosar, envolvente,
+         tono } from './formas.js';
 import { ACEROS } from '../core/catalogos.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -72,20 +73,31 @@ function panelTablestaca(R, t) {
 }
 
 /* ============================================================
-   Carril
+   Elemento hincado discreto: carril o perfil metálico
    ============================================================ */
 function panelCarril(R) {
   const mj = R.mejorCarril, c = mj.c;
-  const { pts, tipo, cotas } = seccionCarril(c);
+  const esPerfil = c.familia === 'perfil';
+  const nEl = esPerfil ? 'perfil' : 'carril';
+  const { pts, tipo, cotas } = seccionElemento(c);
 
   const dibujo = dibujar({
     contorno: pts,
-    cotas: [
-      { tipo: 'h', largo: c.b / 1000, texto: 'patín ' + f0(c.b) + ' mm' },
-      { tipo: 'v', largo: c.h / 1000, texto: 'canto ' + f0(c.h) + ' mm' },
-      { tipo: 'hSup', largo: cotas.cab / 1000, texto: 'cabeza ' + f0(cotas.cab) + ' mm' },
-    ],
-    pie: 'alma ' + f1(cotas.ea) + ' mm · patín ' + f1(cotas.ep) + ' mm',
+    cotas: esPerfil
+      ? [
+          { tipo: 'h', largo: c.b / 1000, texto: 'ala ' + f0(c.b) + ' mm' },
+          { tipo: 'v', largo: c.h / 1000, texto: 'canto ' + f0(c.h) + ' mm' },
+        ]
+      : [
+          { tipo: 'h', largo: c.b / 1000, texto: 'patín ' + f0(c.b) + ' mm' },
+          { tipo: 'v', largo: c.h / 1000, texto: 'canto ' + f0(c.h) + ' mm' },
+          { tipo: 'hSup', largo: cotas.cab / 1000, texto: 'cabeza ' + f0(cotas.cab) + ' mm' },
+        ],
+    pie: esPerfil
+      ? 'alma ' + f1(cotas.tw) + ' mm · ala ' + f1(cotas.tf) + ' mm'
+        + (c.conicidad ? ' (en b/4; ' + f1(cotas.tAlma) + ' junto al alma y '
+                         + f1(cotas.tPunta) + ' en la punta)' : '')
+      : 'alma ' + f1(cotas.ea) + ' mm · patín ' + f1(cotas.ep) + ' mm',
   });
 
   const Madm = c.W * R.sadmC / 1000;
@@ -95,23 +107,25 @@ function panelCarril(R) {
     ['Masa lineal', f1(c.kg) + ' kg/m'],
     ['Área de la sección A', f1(c.A) + ' cm²'],
     ['Canto h', f0(c.h) + ' mm'],
-    ['Ancho de patín b', f0(c.b) + ' mm'],
-    ['Ancho de cabeza', f0(cotas.cab) + ' mm'],
-    ['Espesor de alma', f1(cotas.ea) + ' mm'],
+    [esPerfil ? 'Ancho de ala b' : 'Ancho de patín b', f0(c.b) + ' mm'],
+    ...(esPerfil
+      ? [['Espesor de ala', f1(c.tf) + ' mm'], ['Espesor de alma', f1(c.tw) + ' mm']]
+      : [['Ancho de cabeza', f0(cotas.cab) + ' mm'],
+         ['Espesor de alma', f1(cotas.ea) + ' mm']]),
     ['Momento de inercia Ix', f0(c.Ix) + ' cm⁴'],
     ['Módulo resistente W', f0(c.W) + ' cm³'],
     ['Límite elástico', f0(R.inp.fyC) + ' MPa · γM = ' + f2(R.inp.gM)],
-    ['Momento admisible', f1(Madm) + ' kN·m por carril'],
-    ['Momento de cálculo', f1(mj.M) + ' kN·m por carril'],
+    ['Momento admisible', f1(Madm) + ' kN·m por ' + nEl],
+    ['Momento de cálculo', f1(mj.M) + ' kN·m por ' + nEl],
     ['Aprovechamiento', f0(100 * mj.M / Math.max(Madm, 1e-9)) + ' %'],
     ['Separación adoptada', f2(mj.s) + ' m'],
     ['Ancho eficaz del pasivo', 'mín(3·b, s) → factor ' + f2(mj.f)],
-    ['Longitud por carril', f2(mj.L) + ' m'],
-    ['Número de carriles', f0(mj.nCarr) + ' en ' + f1(R.inp.Lm) + ' m de pantalla'],
+    ['Longitud por ' + nEl, f2(mj.L) + ' m'],
+    ['Número de ' + nEl + 'es', f0(mj.nCarr) + ' en ' + f1(R.inp.Lm) + ' m de pantalla'],
     ['Acero total', f2(mj.kgTot / 1000) + ' t'],
     ['Catálogo de origen', c.origen || '—'],
   ];
-  return armar('Sección del carril', c.nom, dibujo, filas);
+  return armar('Sección del ' + nEl, c.nom, dibujo, filas);
 }
 
 /* ============================================================

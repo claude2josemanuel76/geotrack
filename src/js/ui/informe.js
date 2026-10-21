@@ -126,7 +126,9 @@ function entradaDatos(R, m) {
   s += `<h3>Material de la estructura</h3>`;
   if (esCarril) {
     s += lista([
-      ['Elemento', 'Carriles hincados, patín contra el terreno'],
+      ['Elemento', el.familia === 'perfil'
+        ? 'Perfiles metálicos hincados, alma perpendicular al paramento'
+        : 'Carriles hincados, patín contra el terreno'],
       ['Designación', el.nom],
       ['Separación adoptada', f2(R.mejorCarril.s) + ' m'],
       ['Área de la sección', f1(el.A) + ' cm²'],
@@ -221,15 +223,16 @@ function resultados(R, m) {
   s += `<h3>Solución adoptada</h3>`;
   if (esCarril) {
     const c = R.mejorCarril;
+    const nEl = c.c.familia === 'perfil' ? 'perfil' : 'carril';
     s += lista([
-      ['Carril', c.c.nom],
+      [nEl === 'perfil' ? 'Perfil hincado' : 'Carril', c.c.nom],
       ['Profundidad de hinca D', f2(c.D) + ' m'],
-      ['Longitud por carril', f2(c.L) + ' m'],
-      ['Separación entre carriles', f2(c.s) + ' m'],
+      ['Longitud por ' + nEl, f2(c.L) + ' m'],
+      ['Separación entre ' + nEl + 'es', f2(c.s) + ' m'],
       ['Ancho eficaz del pasivo', 'mín(3·b, s) → factor ' + f2(c.f)],
-      ['Momento de cálculo', f1(c.M) + ' kN·m por carril'],
-      ['Momento admisible', f1(c.c.W * R.sadmC / 1000) + ' kN·m por carril'],
-      ['Número de carriles', f0(c.nCarr) + ' en ' + f1(R.inp.Lm) + ' m'],
+      ['Momento de cálculo', f1(c.M) + ' kN·m por ' + nEl],
+      ['Momento admisible', f1(c.c.W * R.sadmC / 1000) + ' kN·m por ' + nEl],
+      ['Número de ' + nEl + 'es', f0(c.nCarr) + ' en ' + f1(R.inp.Lm) + ' m'],
       ['Acero total', f2(c.kgTot / 1000) + ' t'],
     ]);
   } else {

@@ -3,7 +3,8 @@ import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();                      // los catálogos existen antes de tocar el modelo
 import { calcular } from '../src/js/core/calculo.js';
 import { modeloPorDefecto, migrar, validar, ESQUEMA } from '../src/js/core/proyecto.js';
-import { PERFILES, SUELOS, perfilPorNombre } from '../src/js/core/catalogos.js';
+import { PERFILES, SUELOS, HINCADOS, perfilPorNombre,
+         hincadoPorNombre } from '../src/js/core/catalogos.js';
 
 let fallos = 0, total = 0;
 const ok = (cond, msg) => { total++; if (!cond) { fallos++; console.log('  FALLO:', msg); } };
@@ -475,6 +476,68 @@ const RavisoP = (() => {
 ok(RavisoP.avisos.some(a => a.includes('no figura')),
    'un perfil inexistente debe seguir avisando también con apoyos');
 console.log('39 perfil elegido a mano → respetado en voladizo y con apoyos');
+
+/* 40 · perfiles metálicos hincados: catálogo */
+const seriesH = [...new Set(HINCADOS.map(x => x.serie))];
+ok(HINCADOS.length >= 40, 'deben cargarse los perfiles metálicos hincados');
+ok(['IPE', 'IPN', 'HEA', 'HEB'].every(x => seriesH.includes(x)),
+   'tienen que estar las cuatro seriesH');
+ok(HINCADOS.every(x => x.W > 0 && x.Ix > 0 && x.A > 0 && x.tw > 0 && x.tf > 0),
+   'cada perfil necesita W, Ix, A y los dos espesores');
+ok(HINCADOS.every(x => x.familia === 'perfil'), 'todos van marcados como perfil');
+ok(hincadoPorNombre('HEB 300') && hincadoPorNombre('HEB 300').W === 1678,
+   'HEB 300 con Wy de tabla');
+ok(HINCADOS.filter(x => x.serie === 'IPN').every(x => x.conicidad === 14),
+   'las IPN llevan la conicidad del ala');
+console.log('40 catálogo de perfiles →', HINCADOS.length, 'perfiles ·', seriesH.join(', '));
+
+/* 41 · se calculan igual que los carriles, con su propio catálogo */
+const cohesivoH = elem => {
+  const m = modeloPorDefecto();
+  m.acero.elemento = elem;
+  m.agua.nfT = 12; m.agua.nfI = 9;
+  m.estratos = m.estratos.map(e => ({ ...e, dr: 'coh', cu: 85, phi: 24, c: 15 }));
+  return m;
+};
+const RcarH = calcular(cohesivoH('carril'));
+const RperH = calcular(cohesivoH('perfil'));
+ok(RcarH.familia === 'carril' && RperH.familia === 'perfil', 'cada uno con su familia');
+ok(RcarH.elemento === 'carril' && RperH.elemento === 'carril',
+   'los dos son elementos discretos para el resto del cálculo');
+ok(RperH.mejorCarril && RperH.mejorCarril.c.familia === 'perfil',
+   'el elegido sale del catálogo de perfiles');
+ok(RperH.mejorCarril.s >= 0.30 && RperH.mejorCarril.s <= RperH.inp.sMaxAdm + 1e-9,
+   'la separación respeta el mínimo y el máximo');
+ok(RperH.dic.R.some(x => x.c.includes('perfil')), 'el dictamen habla de perfiles');
+console.log('41 elemento discreto → carril', RcarH.mejorCarril.c.nom,
+  '· perfil', RperH.mejorCarril.c.nom, 's', RperH.mejorCarril.s.toFixed(2));
+
+/* 42 · el perfil elegido a mano se respeta, y si no existe se avisa */
+const conHincado = nom => {
+  const m = cohesivoH('perfil');
+  m.acero.perfilH = nom;
+  const R = calcular(m);
+  return { nom: R.mejorCarril ? R.mejorCarril.c.nom : null, avisos: R.avisos };
+};
+ok(conHincado('HEB 200').nom === 'HEB 200', 'el perfil elegido debe respetarse');
+ok(conHincado('IPN 240').nom === 'IPN 240', 'y cualquier otro de la lista');
+ok(conHincado('NO EXISTE').avisos.some(a => a.includes('no figura')),
+   'un perfil inexistente avisa y sigue');
+console.log('42 perfil elegido a mano → respetado, y aviso si no está en catálogo');
+
+/* 43 · con apoyo también se encuentra solución.
+   Antes se descartaba la sección en cuanto la separación de tanteo no daba
+   equilibrio, sin probar a apretarla: con codal no salía ningún elemento
+   discreto, ni carril ni perfil. */
+const conCodalH = elem => {
+  const m = cohesivoH(elem);
+  m.geom.apoyos = [{ z: 0.8, tipo: 'codal', k: 5e6 }];
+  return calcular(m);
+};
+const AcH = conCodalH('carril'), ApH = conCodalH('perfil');
+ok(AcH.elemento === 'carril' && AcH.mejorCarril, 'con codal tiene que haber carril');
+ok(ApH.elemento === 'carril' && ApH.mejorCarril, 'con codal tiene que haber perfil');
+console.log('43 con codal → carril', AcH.mejorCarril.c.nom, '· perfil', ApH.mejorCarril.c.nom);
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);
