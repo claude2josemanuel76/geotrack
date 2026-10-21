@@ -292,18 +292,20 @@ export function vistaPlanta(R) {
        + ` fill="${tono(ACERO, 0.92)}" stroke="rgba(15,25,35,.75)" stroke-width=".9"`
        + ` stroke-linejoin="round"/>`;
   });
+  /* La viga va POR DENTRO del recinto, contra la cara interior del perfil:
+     es donde se suelda y contra donde topan los codales. */
+  const hv = R.vigaElegida ? (R.vigaElegida.viga.h || 300) / 1000 : 0;
   if (R.vigaElegida) {
-    const hv = (R.vigaElegida.viga.h || 300) / 1000;
     const anillo = (d, trazo, op) =>
       `<rect x="${px(-d).toFixed(1)}" y="${py(-d).toFixed(1)}"`
       + ` width="${(bx + 2 * d * es).toFixed(1)}" height="${(by + 2 * d * es).toFixed(1)}"`
       + ` fill="none" stroke="${VIGA}" stroke-width="${trazo}" stroke-opacity="${op}"/>`;
-    s += anillo(hEl / 2, Math.max(3, hv * es).toFixed(1), '.5');       // ancho de la viga
-    s += anillo(hEl / 2 + hv / 2, '1.5', '.95');                        // arista exterior
-    s += anillo(hEl / 2 - hv / 2, '1.5', '.95');                        // arista interior
+    s += anillo(-hv / 2, Math.max(3, hv * es).toFixed(1), '.55');   // ancho de la viga
+    s += anillo(0, '1.5', '.95');                                   // cara contra el perfil
+    s += anillo(-hv, '1.5', '.95');                                 // cara vista
   }
 
-  /* codales */
+  /* codales, topando contra la viga */
   (R.codales || []).forEach(c => {
     for (let k = 1; k <= c.n; k++) {
       const t = k / (c.n + 1);
@@ -311,11 +313,11 @@ export function vistaPlanta(R) {
       const an = Math.max(3.5, ((c.perfil && c.perfil.b) || 200) / 1000 * es);
       if (c.direccion === 'B') {
         const y = py(L * t);
-        s += linea(px(0), y, px(B), y, CODAL, an);
+        s += linea(px(hv), y, px(B - hv), y, CODAL, an);
         s += texto(px(B * 0.70), y - an / 2 - 6, f1(c.N) + ' kN', CODAL, 10, 'middle', 700);
       } else {
         const x = px(B * t);
-        s += linea(x, py(0), x, py(L), CODAL, an);
+        s += linea(x, py(hv), x, py(L - hv), CODAL, an);
         s += textoGirado(x - an / 2 - 6, py(L * 0.70), f1(c.N) + ' kN', CODAL);
       }
     }
@@ -359,7 +361,8 @@ export function vistaPlanta(R) {
   const pie = lados.length && lados[0].conCodales
     ? 'Con codales cada lado es viga continua: M = q·s²/10 en el apoyo y q·s²/14 en el vano.'
     : 'El anillo se resuelve como pórtico cerrado: los lados se empotran entre sí en las esquinas.';
-  s += texto(14, HS - 12, pie + ' El axil de cada lado es el cortante del perpendicular.',
+  s += texto(14, HS - 12, pie + ' El axil de cada lado es el cortante del perpendicular. '
+             + 'La viga va por dentro, con el alma horizontal, y los codales topan contra ella.',
              '#66716B', 9);
   return s + '</svg>';
 }
@@ -471,15 +474,17 @@ export function vistaFoso3D(R, m) {
   /* 5 · viga de coronación, a la cota en que se haya puesto.
      Se tumba con el alma horizontal, así que en planta ocupa su canto h y en
      alzado el ancho de ala b. */
+  /* La viga se dispone con el ALMA HORIZONTAL: el empuje es horizontal, así
+     que el anillo flecta en el plano horizontal y de ese modo lo hace sobre
+     su eje fuerte, que es lo que maximiza la inercia. Y va por dentro del
+     recinto, contra la cara interior del perfil. */
   const vg = R.vigaElegida;
+  const hv = vg ? seccionDobleTe(vg.viga).h : 0;
   if (vg) {
     const sec = seccionDobleTe(vg.viga);
-    const v0 = hEl / 2 - sec.h / 2;
-    /* los lados se solapan media sección en las esquinas, que es donde el
-       anillo se corta a inglete */
     lados.forEach(lado => {
       barra(sec.pts, enLado(lado, -sec.h / 2, 0), enLado(lado, lado.lg + sec.h / 2, 0),
-            lado.n, -zv, v0, VIGA, 6, 1, 'rgba(70,24,16,.5)')
+            lado.n, -zv, -sec.h, VIGA, 6, 1, 'rgba(70,24,16,.5)')
         .forEach(c => caras.push(c));
     });
   }
@@ -494,8 +499,9 @@ export function vistaFoso3D(R, m) {
     const dePie = sec.pts.map(([v, w]) => [w, v - sec.h / 2]);
     for (let k = 1; k <= c.n; k++) {
       const t = k / (c.n + 1);
-      const a = c.direccion === 'B' ? [0, L * t] : [B * t, 0];
-      const b = c.direccion === 'B' ? [B, L * t] : [B * t, L];
+      /* topan contra la cara vista de la viga, no contra la pared */
+      const a = c.direccion === 'B' ? [hv, L * t] : [B * t, hv];
+      const b = c.direccion === 'B' ? [B - hv, L * t] : [B * t, L - hv];
       const dirV = c.direccion === 'B' ? [0, 1] : [1, 0];
       barra(dePie, a, b, dirV, -zv, 0, CODAL, 6, 1, 'rgba(10,50,32,.5)')
         .forEach(x => caras.push(x));
@@ -721,18 +727,19 @@ export function seccionFoso(R, m) {
        por tanto pandea en horizontal, paralelo al fondo de la excavación. En
        la sección se ve por tanto su canto h. Va por debajo de la viga, que es
        contra quien apoya. */
+    const hvm = (vg.viga.h || 300) / 1000;
     const cod = (R.codales || []).find(c => c.direccion === 'B');
     if (cod) {
       const altoC = Math.max(4, pz(((cod.perfil && cod.perfil.h) || 200) / 1000));
-      s += `<rect x="${x(-hEl / 2).toFixed(1)}" y="${(yv - altoC / 2).toFixed(1)}"`
-         + ` width="${((Bs + hEl) * escX).toFixed(1)}" height="${altoC.toFixed(1)}"`
+      s += `<rect x="${x(hvm).toFixed(1)}" y="${(yv - altoC / 2).toFixed(1)}"`
+         + ` width="${((Bs - 2 * hvm) * escX).toFixed(1)}" height="${altoC.toFixed(1)}"`
          + ` fill="${CODAL}" stroke="#0d3d28" stroke-width=".8"/>`;
       s += texto(x(Bs / 2), yv - altoC / 2 - 7,
                  (cod.perfil ? cod.perfil.nom + ' · ' : '') + 'N ' + f1(cod.N) + ' kN',
                  CODAL, 10.5, 'middle', 700);
     }
-    /* la viga, por delante de la pared y del codal */
-    [-hEl / 2, Bs + hEl / 2].forEach(uc => {
+    /* la viga, por dentro del recinto y por delante de todo */
+    [hvm / 2, Bs - hvm / 2].forEach(uc => {
       s += `<rect x="${(x(uc) - anchoV / 2).toFixed(1)}" y="${(yv - altoV / 2).toFixed(1)}"`
          + ` width="${anchoV.toFixed(1)}" height="${altoV.toFixed(1)}" fill="${VIGA}"`
          + ` stroke="#5e1d12" stroke-width="1.2"/>`;

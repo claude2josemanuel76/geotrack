@@ -509,6 +509,15 @@ function pasoFoso(c) {
     c.appendChild(p);
   }
 
+  const d = document.createElement('p');
+  d.className = 'ayuda';
+  d.textContent = 'La viga se dispone con el alma horizontal y por dentro del recinto, '
+    + 'contra la cara interior del perfil hincado: el empuje es horizontal, de modo que el '
+    + 'anillo flecta en el plano horizontal y lo hace sobre su eje fuerte, que es la '
+    + 'disposición que aprovecha toda la inercia del perfil. Los codales topan contra ella y '
+    + 'van con el alma vertical, para que su pandeo sea horizontal, paralelo al fondo.';
+  c.appendChild(d);
+
   const n = document.createElement('p');
   n.className = 'ayuda';
   n.textContent = 'El empuje se obtiene en deformación plana, sin descontar el arqueo '

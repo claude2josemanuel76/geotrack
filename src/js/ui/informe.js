@@ -354,9 +354,15 @@ function recintoDelFoso(F, m) {
     : 'Sin arriostrar, el momento de esquina del anillo rectangular es q·(a³+b³)/[12·(a+b)], que para un recinto cuadrado se reduce al conocido q·a²/12.'}</p>`;
 
   s += `<h3>Comprobación de la viga de coronación</h3>`;
+  s += `<p class="nota">El empuje del terreno es horizontal, así que el anillo flecta en el
+    plano horizontal. La viga se tumba con el alma horizontal para que esa flexión sea sobre
+    su eje fuerte: es la disposición que aprovecha toda la inercia del perfil, y por eso el
+    módulo que gobierna es Wy.</p>`;
   s += lista([
     ['Perfil', v.viga.nom + (m.foso.perfil ? ' (impuesto)' : ' (el más ligero que cumple)')],
-    ['Módulo resistente Wy', f1(v.viga.Wy) + ' cm³'],
+    ['Disposición', 'alma horizontal, por dentro del recinto y contra la cara interior '
+      + 'del perfil hincado'],
+    ['Módulo resistente Wy', f1(v.viga.Wy) + ' cm³ · eje fuerte, que es el que trabaja'],
     ['Área', f1(v.viga.A) + ' cm²'],
     ['Tensión por flexión M/Wy', f1(v.sM) + ' MPa'],
     ['Tensión por axil N/A', f1(v.sN) + ' MPa'],
@@ -375,8 +381,9 @@ function recintoDelFoso(F, m) {
         c.perfil ? c.perfil.nom : '—', f1(c.N),
         c.pandeo ? f1(c.pandeo.NbRd) : '—',
         c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
-    s += `<p class="nota">El codal se comprueba a pandeo por su eje débil con la longitud libre
-      entre paramentos, curva c de EN 1993-1-1. Se dispone con el alma vertical, de modo que
+    s += `<p class="nota">El codal se comprueba a pandeo por su eje débil con la luz libre del
+      recinto, sin descontar el canto de las vigas contra las que topa, lo que queda del lado
+      seguro; curva c de EN 1993-1-1. Se dispone con el alma vertical, de modo que
       ese pandeo ocurre en horizontal, paralelo al fondo de la excavación, que es donde se
       puede arriostrar y donde no lo agrava el peso propio. Acero de codales: ${f2(F.aceroCodales)} t.</p>`;
   }
