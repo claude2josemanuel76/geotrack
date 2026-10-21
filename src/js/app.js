@@ -22,6 +22,7 @@ const S = {
   m: null,          // modelo del proyecto
   R: null,          // último resultado válido de la pared
   F: null,          // resultado del foso, cuando el proyecto es un foso
+  cam: { az: 0.72, el: 0.62, zoom: 1 },   // punto de vista de la perspectiva del foso
   errores: [],
   avisos: [],
   paso: 'proyecto',
@@ -925,14 +926,17 @@ function pintarPestanas() {
   });
 }
 
-/* Cada vista se dibuja entera al mostrarse: no hay estado que mantener. */
+/* Cada vista se dibuja entera al mostrarse: no hay estado que mantener,
+   salvo el punto de vista de la perspectiva del foso. */
 function pintarVista() {
   const c = $('#lienzoContenido');
   if (!c) return;
+  c.style.cursor = orbitable() ? 'grab' : '';
+  c.style.touchAction = orbitable() ? 'none' : '';
   if (S.vista === 'planta') {
     c.innerHTML = vistaPlanta(S.F);
   } else if (S.vista === '3d') {
-    c.innerHTML = esFoso() ? vistaFoso3D(S.F, S.m) : vista3D(S.R);
+    c.innerHTML = esFoso() ? vistaFoso3D(S.F, S.m, S.cam) : vista3D(S.R);
   } else if (S.vista === 'esfuerzos') {
     c.innerHTML = vistaEsfuerzos(S.R);
   } else if (S.vista === 'perfil') {
@@ -945,6 +949,68 @@ function pintarVista() {
     c.innerHTML = '<svg id="seccion" viewBox="0 0 900 560" preserveAspectRatio="xMidYMid meet"></svg>';
     dibujarSeccion($('#seccion'), S.m, S.R);
   }
+}
+
+/* ============================================================
+   Órbita de la perspectiva del foso
+   ------------------------------------------------------------
+   Girar es recalcular la lámina entera, así que se repinta una
+   vez por fotograma como mucho. El corte en cuarto gira con la
+   cámara, de modo que el terreno retirado es siempre el de
+   delante y el hueco nunca queda tapado.
+   ============================================================ */
+const CAMARA0 = { az: 0.72, el: 0.62, zoom: 1 };
+const orbitable = () => esFoso() && S.vista === '3d' && !!(S.F && S.F.ok);
+
+let repintando = false;
+function repintarPerspectiva() {
+  if (repintando) return;
+  repintando = true;
+  requestAnimationFrame(() => {
+    repintando = false;
+    if (orbitable()) $('#lienzoContenido').innerHTML = vistaFoso3D(S.F, S.m, S.cam);
+  });
+}
+
+function montarOrbita() {
+  const c = $('#lienzoContenido');
+  if (!c) return;
+  let gira = false, ux = 0, uy = 0;
+
+  c.addEventListener('pointerdown', e => {
+    if (!orbitable() || e.button !== 0) return;
+    gira = true; ux = e.clientX; uy = e.clientY;
+    try { c.setPointerCapture(e.pointerId); } catch { /* ratón sin captura */ }
+    c.style.cursor = 'grabbing';
+  });
+  c.addEventListener('pointermove', e => {
+    if (!gira) return;
+    S.cam.az += (e.clientX - ux) * 0.008;
+    S.cam.el = Math.min(Math.max(S.cam.el + (e.clientY - uy) * 0.006, 0.10), 1.42);
+    ux = e.clientX; uy = e.clientY;
+    repintarPerspectiva();
+  });
+  const soltar = e => {
+    if (!gira) return;
+    gira = false;
+    try { c.releasePointerCapture(e.pointerId); } catch { /* ya liberado */ }
+    c.style.cursor = orbitable() ? 'grab' : '';
+  };
+  c.addEventListener('pointerup', soltar);
+  c.addEventListener('pointercancel', soltar);
+
+  c.addEventListener('wheel', e => {
+    if (!orbitable()) return;
+    e.preventDefault();
+    S.cam.zoom = Math.min(Math.max(S.cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.35), 4);
+    repintarPerspectiva();
+  }, { passive: false });
+
+  c.addEventListener('dblclick', () => {
+    if (!orbitable()) return;
+    S.cam = { ...CAMARA0 };
+    repintarPerspectiva();
+  });
 }
 
 function pintarRail() {
@@ -1061,6 +1127,7 @@ async function arrancar() {
   pintarPestanas();
   pintarRail();
   pintarPaso();
+  montarOrbita();
 
   $('#btCalcular').addEventListener('click', hacerCalculo);
   document.addEventListener('keydown', e => {

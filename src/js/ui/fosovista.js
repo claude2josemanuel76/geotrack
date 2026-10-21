@@ -70,13 +70,20 @@ function proyF(C, p) {
    afuera, al terreno retenido. Así el mismo perfil de catálogo
    sirve para la planta y para la perspectiva.
    ------------------------------------------------------------ */
-function ladosDe(B, L) {
+function ladosDe(B, L, sx = -1, sy = -1) {
+  /* El corte en cuarto se lleva los dos lados que dan a la cámara, sean
+     cuales sean: así la vista puede girar sin que el terreno tape el hueco. */
+  const xC = sx < 0 ? 0 : B, yC = sy < 0 ? 0 : L;
   return [
-    { a: [0, 0], b: [B, 0], corte: true },     // frente, retirado por el corte
-    { a: [B, 0], b: [B, L], corte: false },
-    { a: [B, L], b: [0, L], corte: false },
-    { a: [0, L], b: [0, 0], corte: true },     // izquierda, retirada por el corte
+    { a: [0, 0], b: [B, 0] },
+    { a: [B, 0], b: [B, L] },
+    { a: [B, L], b: [0, L] },
+    { a: [0, L], b: [0, 0] },
   ].map(x => {
+    const vertical = Math.abs(x.a[0] - x.b[0]) < 1e-9;
+    x.corte = vertical ? Math.abs(x.a[0] - xC) < 1e-9 : Math.abs(x.a[1] - yC) < 1e-9;
+    return x;
+  }).map(x => {
     const dx = x.b[0] - x.a[0], dy = x.b[1] - x.a[1];
     const lg = Math.hypot(dx, dy) || 1;
     const t = [dx / lg, dy / lg];
@@ -91,13 +98,14 @@ const enLado = (lado, u, v) => [lado.a[0] + u * lado.t[0] + v * lado.n[0],
  * cuatro vértices queda un hueco del canto del perfil que en obra se cierra
  * con una pieza propia. Sin ellas el recinto se ve abierto por las esquinas.
  */
-function esquinasDe(B, L, h) {
+function esquinasDe(B, L, h, mx = -1, my = -1) {
+  const xC = mx < 0 ? 0 : B, yC = my < 0 ? 0 : L;
   return [
-    { c: [0, 0], sx: -1, sy: -1, corte: true },
-    { c: [B, 0], sx: 1, sy: -1, corte: false },
-    { c: [B, L], sx: 1, sy: 1, corte: false },
-    { c: [0, L], sx: -1, sy: 1, corte: false },
-  ].map(e => ({
+    { c: [0, 0], sx: -1, sy: -1 },
+    { c: [B, 0], sx: 1, sy: -1 },
+    { c: [B, L], sx: 1, sy: 1 },
+    { c: [0, L], sx: -1, sy: 1 },
+  ].map(e => ({ ...e, corte: e.c[0] === xC && e.c[1] === yC })).map(e => ({
     ...e,
     pol: [[e.c[0], e.c[1]], [e.c[0] + e.sx * h, e.c[1]],
           [e.c[0] + e.sx * h, e.c[1] + e.sy * h], [e.c[0], e.c[1] + e.sy * h]],
@@ -370,7 +378,7 @@ export function vistaPlanta(R) {
 /* ============================================================
    Perspectiva del foso · corte en cuarto
    ============================================================ */
-export function vistaFoso3D(R, m) {
+export function vistaFoso3D(R, m, cam) {
   if (!R || !R.ok || !R.pared || !R.pared.gob) {
     return vacio('Calcula para ver el foso en perspectiva.');
   }
@@ -397,40 +405,52 @@ export function vistaFoso3D(R, m) {
     return estratos.length - 1;
   };
 
-  /* --- cámara: picada sobre el centro del foso, en diagonal --- */
+  /* --- cámara: picada sobre el centro del foso, orbitable --- */
+  const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+  const az = num(cam && cam.az, 0.72);
+  const el = Math.min(Math.max(num(cam && cam.el, 0.62), 0.10), 1.42);
+  const zoom = Math.min(Math.max(num(cam && cam.zoom, 1), 0.35), 4);
   const radio = Math.max(B, L) / 2 + ap;
   const dist = 3.4 * Math.max(radio, 0.8 * Zvis, 3);
-  const C = camaraFoso([B / 2, L / 2, -0.40 * H], dist, 0.72, 0.62);
+  const C = camaraFoso([B / 2, L / 2, -0.40 * H], dist, az, el);
+  /* Hacia qué cuadrante mira: de ahí se retira el terreno. */
+  const sx = C.o.x < B / 2 ? -1 : 1;
+  const sy = C.o.y < L / 2 ? -1 : 1;
 
   const caras = [];
   const add = (pts, fill, orden, nor, op = 0.95, trazo = ARISTA) =>
     caras.push({ pts, fill, orden, nor, op, trazo });
 
-  /* El bloque de terreno es la ele que queda al retirar el cuarto de delante:
-     de x = 0 a B+ap y de y = 0 a L+ap, menos el hueco. */
-  const xb = B + ap, yb = L + ap;
+  /* El bloque de terreno es la ele que queda al retirar el cuarto que da a la
+     cámara. Los planos de corte son x = xC e y = yC, y el bloque se extiende
+     hacia el lado contrario, hasta xF e yF. */
+  const xC = sx < 0 ? 0 : B, xP = sx < 0 ? B : 0, xF = sx < 0 ? B + ap : -ap;
+  const yC = sy < 0 ? 0 : L, yP = sy < 0 ? L : 0, yF = sy < 0 ? L + ap : -ap;
+  const quad = (x1, x2, y1, y2, z) => [[x1, y1, z], [x2, y1, z], [x2, y2, z], [x1, y2, z]];
 
   /* 1 · superficie del terreno retenido. Se mete un poco por debajo del perfil
      para que entre la chapa y el terreno no quede una rendija blanca. */
   const sol = 0.06;
-  add([[B - sol, 0, 0], [xb, 0, 0], [xb, yb, 0], [B - sol, yb, 0]], rell(0), 0, [0, 0, 1]);
-  add([[0, L - sol, 0], [B - sol, L - sol, 0], [B - sol, yb, 0], [0, yb, 0]],
-      rell(0), 0, [0, 0, 1]);
+  add(quad(xP + sol * sx, xF, yC, yF, 0), rell(0), 0, [0, 0, 1]);
+  add(quad(xC, xP + sol * sx, yP + sol * sy, yF, 0), rell(0), 0, [0, 0, 1]);
 
-  /* 2 · caras cortadas, estrato a estrato. Detrás del foso el corte baja
-     desde la superficie; delante solo hay terreno bajo el fondo. */
+  /* 2 · caras cortadas, estrato a estrato. Por detrás del foso el corte baja
+     desde la superficie; por delante solo hay terreno bajo el fondo. */
+  const nx = [sx, 0, 0], ny = [0, sy, 0];
+  const plX = (ya, yb2, z1, z2) => [[xC, ya, z1], [xC, yb2, z1], [xC, yb2, z2], [xC, ya, z2]];
+  const plY = (xa, xb2, z1, z2) => [[xa, yC, z1], [xb2, yC, z1], [xb2, yC, z2], [xa, yC, z2]];
   let ac = 0;
   estratos.forEach((Lx, i) => {
     const z1 = -ac;
     ac += +Lx.e || 0;
     const z2 = -Math.min(ac, Zvis);
     if (-z1 >= Zvis) return;
-    add([[0, L, z1], [0, yb, z1], [0, yb, z2], [0, L, z2]], rell(i), 1, [-1, 0, 0]);
-    add([[B, 0, z1], [xb, 0, z1], [xb, 0, z2], [B, 0, z2]], rell(i), 1, [0, -1, 0]);
+    add(plX(yP, yF, z1, z2), rell(i), 1, nx);
+    add(plY(xP, xF, z1, z2), rell(i), 1, ny);
     const za = Math.min(z1, -H), zc = z2;
     if (za > zc) {
-      add([[0, 0, za], [0, L, za], [0, L, zc], [0, 0, zc]], rell(i), 1, [-1, 0, 0]);
-      add([[0, 0, za], [B, 0, za], [B, 0, zc], [0, 0, zc]], rell(i), 1, [0, -1, 0]);
+      add(plX(0, L, za, zc), rell(i), 1, nx);
+      add(plY(0, B, za, zc), rell(i), 1, ny);
     }
   });
 
@@ -443,7 +463,7 @@ export function vistaFoso3D(R, m) {
      Las dos paredes que el corte deja descubiertas se dibujan translúcidas:
      opacas taparían justo lo que hay que ver. Y la parte hincada, siempre
      translúcida, porque está dentro del terreno. */
-  const lados = ladosDe(B, L);
+  const lados = ladosDe(B, L, sx, sy);
   let hEl = 0.3;
   const hincar = (pol, corte) => {
     prisma(pol, 0, -H, ACERO, corte ? 8 : 3, corte ? 0.17 : 1,
@@ -469,7 +489,7 @@ export function vistaFoso3D(R, m) {
     }
     a.piezas.forEach(pol => hincar(pol, lado.corte));
   });
-  esquinasDe(B, L, hEl).forEach(e => hincar(e.pol, e.corte));
+  esquinasDe(B, L, hEl, sx, sy).forEach(e => hincar(e.pol, e.corte));
 
   /* 5 · viga de coronación, a la cota en que se haya puesto.
      Se tumba con el alma horizontal, así que en planta ocupa su canto h y en
@@ -527,10 +547,10 @@ export function vistaFoso3D(R, m) {
   const Y0 = Math.min(...ys), Y1 = Math.max(...ys);
   const HS = Math.round(Math.max(430, Math.min(660,
     (W - mgIzq - mgDer) * (Y1 - Y0) / Math.max(X1 - X0, 1e-6) + mgSup + mgInf)));
-  const escala = Math.min((W - mgIzq - mgDer) / Math.max(X1 - X0, 1e-6),
-                          (HS - mgSup - mgInf) / Math.max(Y1 - Y0, 1e-6));
-  const despX = mgIzq + ((W - mgIzq - mgDer) - (X1 - X0) * escala) / 2 - X0 * escala;
-  const despY = (HS - (Y1 - Y0) * escala) / 2 - Y0 * escala;
+  const escala = zoom * Math.min((W - mgIzq - mgDer) / Math.max(X1 - X0, 1e-6),
+                                 (HS - mgSup - mgInf) / Math.max(Y1 - Y0, 1e-6));
+  const despX = (mgIzq + W - mgDer) / 2 - (X0 + X1) / 2 * escala;
+  const despY = HS / 2 - (Y0 + Y1) / 2 * escala;
   const pr = p => {
     const q = proyF(C, p);
     return [despX + q[0] * escala, despY + q[1] * escala];
@@ -558,7 +578,12 @@ export function vistaFoso3D(R, m) {
      pantalla se separa de lo que mide. Cada extremo se lleva al mismo
      desplazamiento lateral del punto proyectado, con lo que la línea hereda
      la convergencia de la arista, y el rótulo gira con ella. */
-  const refs = [0, -zv, -H, -Zvis].map(z => pr([0, yb, z]));
+  /* La arista de referencia es la del extremo libre de una de las dos caras
+     cortadas: se toma la que quede más a la izquierda en la lámina. */
+  const cand = [[xC, yF], [xF, yC]];
+  const refXY = pr([cand[0][0], cand[0][1], 0])[0] <= pr([cand[1][0], cand[1][1], 0])[0]
+    ? cand[0] : cand[1];
+  const refs = [0, -zv, -H, -Zvis].map(z => pr([refXY[0], refXY[1], z]));
   const hueco = 22;
   const llamada = (q, sep) =>
     `<line x1="${(q[0] - sep).toFixed(1)}" y1="${q[1].toFixed(1)}" x2="${(q[0] - 3).toFixed(1)}"`
@@ -599,10 +624,15 @@ export function vistaFoso3D(R, m) {
              + (R.codales.length && R.codales[0].perfil
                 ? ' · codales ' + R.codales[0].perfil.nom : ''),
              '#66716B', 9.5, 'end');
-  s += texto(12, HS - 10, 'Corte en cuarto: se ha retirado el terreno de delante y las dos '
-             + 'paredes descubiertas se ven translúcidas. La parte hincada, a través del terreno.'
+  s += texto(12, HS - 10, 'Arrastra para girar · rueda para acercar · doble clic para volver '
+             + 'a la vista inicial. El corte en cuarto gira con la cámara: el terreno que se '
+             + 'retira es siempre el de delante.'
              + (recortado ? '  * El dibujo no llega al pie: la hinca sigue por debajo.' : ''),
              '#66716B', 9);
+  s += texto(W - 12, 38, 'giro ' + Math.round(az * 180 / Math.PI) + '° · picado '
+             + Math.round(el * 180 / Math.PI) + '°'
+             + (Math.abs(zoom - 1) > 0.02 ? ' · ×' + zoom.toFixed(2).replace('.', ',') : ''),
+             '#9aa6b4', 9, 'end');
   return s + '</svg>';
 }
 
