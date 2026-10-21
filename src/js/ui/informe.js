@@ -20,8 +20,6 @@ import { vistaEsfuerzos } from './esfuerzos.js';
 import { vistaPlanta } from './fosovista.js';
 import { dibujarSeccion } from './dibujo.js';
 
-const AUTOR = 'José Manuel Arnaiz Clemente';
-
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
 const f0 = x => (x === null || x === undefined || !isFinite(x) ? '—' : String(Math.round(x)));
@@ -49,11 +47,11 @@ export function generarInforme(R, m, version, F) {
     verificaciones(R, m),
   ];
   return `<div class="informe">`
-       + paginas.map(c => hoja(m, version, c)).join('')
+       + paginas.map(c => hoja(m, c)).join('')
        + `</div>`;
 }
 
-function hoja(m, version, cuerpo) {
+function hoja(m, cuerpo) {
   const o = m.obra;
   return `<section class="hoja">
     <header class="hoja-cab">
@@ -69,8 +67,6 @@ function hoja(m, version, cuerpo) {
       </div>
     </header>
     <div class="hoja-cuerpo">${cuerpo}</div>
-    <footer class="hoja-pie">[HINCA Suite · versión ${esc(version || '')} ·
-      Excavaciones y Obras Alpesa S.L. · © ${new Date().getFullYear()} ${AUTOR}]</footer>
   </section>`;
 }
 

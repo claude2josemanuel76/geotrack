@@ -286,15 +286,19 @@ export function vistaPlanta(R) {
 /* ============================================================
    Perspectiva del foso · corte en cuarto
    ============================================================ */
-export function vistaFoso3D(R) {
+export function vistaFoso3D(R, m) {
   if (!R || !R.ok || !R.pared || !R.pared.gob) {
     return vacio('Calcula para ver el foso en perspectiva.');
   }
   const { B, L } = R;
   const P = R.pared;
+  const F = (m && m.foso) || (P.modelo && P.modelo.foso) || {};
   const H = P.inp.H;
   const D = P.D != null ? P.D : P.gob.tab.D;
   const Zvis = Math.min(H + D, H + Math.max(1.2, 0.5 * H));
+  /* Cota del arriostramiento: la viga y los codales van donde se hayan puesto,
+     no en coronación. */
+  const zv = Math.min(Math.max(0, +F.zViga || 0), 0.94 * H);
   const estratos = P.estratos;
   const ap = Math.max(1.2, 0.22 * Math.max(B, L));   // terreno retenido que se dibuja
 
@@ -349,22 +353,25 @@ export function vistaFoso3D(R) {
   /* 3 · fondo de la excavación */
   const fondo = [[0, 0, -H], [B, 0, -H], [B, L, -H], [0, L, -H]];
   add(fondo, '#f6f8f4', 2, [0, 0, 1], 1);
-  add(fondo, rell(estratoEn(H)), 2.2, [0, 0, 1], 0.9);
+  add(fondo, rell(estratoEn(H)), 2.2, [0, 0, 1], 0.5);   // aclarado: es fondo, no corte
 
   /* 4 · el elemento hincado, con su sección real en los cuatro lados.
      Las dos paredes que el corte deja descubiertas se dibujan translúcidas:
-     opacas taparían justo lo que hay que ver. */
+     opacas taparían justo lo que hay que ver. Y la parte hincada, siempre
+     translúcida, porque está dentro del terreno. */
+  const lados = ladosDe(B, L);
   let hEl = 0.3;
   const hincar = (pol, corte) => {
-    const opAlto = corte ? 0.16 : 1;
-    const trAlto = corte ? 'rgba(40,56,70,.30)' : 'rgba(0,0,0,.34)';
-    prisma(pol, 0, -H, ACERO, corte ? 8 : 3, opAlto, trAlto).forEach(c => caras.push(c));
+    prisma(pol, 0, -H, ACERO, corte ? 8 : 3, corte ? 0.17 : 1,
+           corte ? 'rgba(40,56,70,.30)' : 'rgba(0,0,0,.34)').forEach(c => caras.push(c));
+    prisma(pol, -H, -Zvis, ACERO, corte ? 9 : 8.5, corte ? 0.20 : 0.42,
+           corte ? 'rgba(40,56,70,.30)' : 'rgba(40,56,70,.55)').forEach(c => caras.push(c));
   };
   const conCarriles = P.elemento === 'carril' && P.mejorCarril;
-  ladosDe(B, L).forEach(lado => {
+  lados.forEach(lado => {
     const a = aceroEnLado(lado, P);
     hEl = a.h;
-    /* el terreno que arquea entre carriles, por detrás de ellos */
+    /* entre carriles no se entiba: detrás de los vanos hay terreno */
     if (conCarriles && !lado.corte) {
       const q1 = enLado(lado, 0, a.h / 2), q2 = enLado(lado, lado.lg, a.h / 2);
       let az = 0;
@@ -377,13 +384,37 @@ export function vistaFoso3D(R) {
       });
     }
     a.piezas.forEach(pol => hincar(pol, lado.corte));
-    /* empotramiento: un paño por lado, visto a través del terreno */
-    const p1 = enLado(lado, 0, a.h / 2), p2 = enLado(lado, lado.lg, a.h / 2);
-    [1, -1].forEach(sg => add(
-      [[p1[0], p1[1], -H], [p2[0], p2[1], -H], [p2[0], p2[1], -Zvis], [p1[0], p1[1], -Zvis]],
-      tono(ACERO, 0.98), 9, [sg * lado.n[0], sg * lado.n[1], 0], 0.32, 'rgba(40,56,70,.45)'));
   });
   esquinasDe(B, L, hEl).forEach(e => hincar(e.pol, e.corte));
+
+  /* 5 · viga de coronación, a la cota en que se haya puesto.
+     Se tumba con el alma horizontal, así que en planta ocupa su canto h y en
+     alzado el ancho de ala b. */
+  const vg = R.vigaElegida;
+  if (vg) {
+    const hv = (vg.viga.h || 300) / 1000, bv = (vg.viga.b || 150) / 1000;
+    const v1 = Math.max(0, hEl / 2 - hv / 2), v2 = hEl / 2 + hv / 2;
+    lados.forEach(lado => {
+      prisma([enLado(lado, 0, v1), enLado(lado, lado.lg, v1),
+              enLado(lado, lado.lg, v2), enLado(lado, 0, v2)],
+             -zv + bv / 2, -zv - bv / 2, VIGA, 6, 1, 'rgba(70,24,16,.55)')
+        .forEach(c => caras.push(c));
+    });
+  }
+
+  /* 6 · codales, al nivel de la viga */
+  (R.codales || []).forEach(c => {
+    const an = ((c.perfil && c.perfil.b) || 200) / 1000;
+    const al = ((c.perfil && c.perfil.h) || 200) / 1000;
+    for (let k = 1; k <= c.n; k++) {
+      const t = k / (c.n + 1);
+      const pol = c.direccion === 'B'
+        ? [[0, L * t - an / 2], [B, L * t - an / 2], [B, L * t + an / 2], [0, L * t + an / 2]]
+        : [[B * t - an / 2, 0], [B * t - an / 2, L], [B * t + an / 2, L], [B * t + an / 2, 0]];
+      prisma(pol, -zv + al / 2, -zv - al / 2, CODAL, 6, 1, 'rgba(10,50,32,.55)')
+        .forEach(x => caras.push(x));
+    }
+  });
 
   /* ---------- proyección ---------- */
   const visible = c => {
@@ -396,7 +427,7 @@ export function vistaFoso3D(R) {
   const pintables = caras.filter(visible);
   if (!pintables.length) return vacio('No hay nada que representar.');
 
-  const W = 900, mgIzq = 74, mgDer = 74, mgSup = 52, mgInf = 46;
+  const W = 900, mgIzq = 100, mgDer = 70, mgSup = 52, mgInf = 46;
   const todos = [];
   pintables.forEach(c => c.pts.forEach(p => todos.push(proyF(C, p))));
   const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
@@ -406,7 +437,7 @@ export function vistaFoso3D(R) {
     (W - mgIzq - mgDer) * (Y1 - Y0) / Math.max(X1 - X0, 1e-6) + mgSup + mgInf)));
   const escala = Math.min((W - mgIzq - mgDer) / Math.max(X1 - X0, 1e-6),
                           (HS - mgSup - mgInf) / Math.max(Y1 - Y0, 1e-6));
-  const despX = (W - (X1 - X0) * escala) / 2 - X0 * escala;
+  const despX = mgIzq + ((W - mgIzq - mgDer) - (X1 - X0) * escala) / 2 - X0 * escala;
   const despY = (HS - (Y1 - Y0) * escala) / 2 - Y0 * escala;
   const pr = p => {
     const q = proyF(C, p);
@@ -428,53 +459,42 @@ export function vistaFoso3D(R) {
                 + ` stroke="${c.trazo}" stroke-width="0.5" stroke-linejoin="round"/>`;
            });
 
-  /* anillo de coronación */
-  if (R.vigaElegida) {
-    const anillo = [[0, 0], [B, 0], [B, L], [0, L], [0, 0]]
-      .map(([u, v]) => pr([u, v, 0.02]).map(q => q.toFixed(1)).join(',')).join(' ');
-    s += `<polyline points="${anillo}" fill="none" stroke="${VIGA}" stroke-width="5"`
-       + ` stroke-linejoin="round" stroke-linecap="round"/>`;
+  /* ---------- cotas ----------
+     Van junto a la arista izquierda del bloque, que es la única vertical que
+     se ve entera de arriba abajo: línea de cota pegada a ella y llamadas
+     cortas, en vez de unas rayas largas cruzando el dibujo. */
+  const refs = [0, -zv, -H, -Zvis].map(z => pr([0, yb, z]));
+  const xCota = Math.max(48, Math.min(...refs.map(q => q[0])) - 22);
+  const llamada = (p, x) =>
+    `<line x1="${x.toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${(p[0] - 3).toFixed(1)}"`
+    + ` y2="${p[1].toFixed(1)}" stroke="#b9c2cc" stroke-width=".7" stroke-dasharray="3 3"/>`;
+  const tramo = (pa, pb, txt, col, x) =>
+    `<line x1="${x.toFixed(1)}" y1="${pa[1].toFixed(1)}" x2="${x.toFixed(1)}"`
+    + ` y2="${pb[1].toFixed(1)}" stroke="${col}" stroke-width="1"/>`
+    + linea(x - 4, pa[1], x + 4, pa[1], col, 1)
+    + linea(x - 4, pb[1], x + 4, pb[1], col, 1)
+    + textoGirado(x - 7, (pa[1] + pb[1]) / 2, txt, col, 10, 600);
+
+  s += llamada(refs[0], xCota) + llamada(refs[2], xCota) + llamada(refs[3], xCota);
+  s += tramo(refs[0], refs[2], 'H = ' + f2(H) + ' m', '#16211E', xCota);
+  const recortado = Zvis < H + D - 0.05;
+  s += tramo(refs[2], refs[3], 'D = ' + f2(D) + ' m' + (recortado ? ' *' : ''),
+             '#B23A1E', xCota);
+  if (vg && zv > 0.03) {
+    const x2 = Math.max(18, xCota - 26);
+    s += llamada(refs[1], x2);
+    s += tramo(refs[0], refs[1], 'viga z = ' + f2(zv) + ' m', VIGA, x2);
   }
-
-  /* codales */
-  (R.codales || []).forEach(c => {
-    for (let k = 1; k <= c.n; k++) {
-      const t = k / (c.n + 1);
-      const a = c.direccion === 'B' ? pr([0, L * t, 0.02]) : pr([B * t, 0, 0.02]);
-      const b = c.direccion === 'B' ? pr([B, L * t, 0.02]) : pr([B * t, L, 0.02]);
-      s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}"`
-         + ` y2="${b[1].toFixed(1)}" stroke="${CODAL}" stroke-width="4.5" stroke-linecap="round"/>`;
-    }
-  });
-
-  /* cotas: fuera del dibujo, con línea de referencia desde la esquina más
-     próxima, que es donde se leen las tres cotas */
-  const xCota = 34;
-  const guia = p => {
-    const q = pr(p);
-    return `<line x1="${xCota.toFixed(1)}" y1="${q[1].toFixed(1)}" x2="${q[0].toFixed(1)}"`
-         + ` y2="${q[1].toFixed(1)}" stroke="#b9c2cc" stroke-width=".7" stroke-dasharray="3 3"/>`;
-  };
-  const cotaV = (za, zb, txt, col) => {
-    const a = pr([0, 0, za]), b = pr([0, 0, zb]);
-    return `<line x1="${xCota.toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${xCota.toFixed(1)}"`
-         + ` y2="${b[1].toFixed(1)}" stroke="${col}" stroke-width="1"/>`
-         + linea(xCota - 4, a[1], xCota + 4, a[1], col, 1)
-         + linea(xCota - 4, b[1], xCota + 4, b[1], col, 1)
-         + textoGirado(xCota - 7, (a[1] + b[1]) / 2, txt, col, 10, 600);
-  };
-  s += guia([0, 0, 0]) + guia([0, 0, -H]) + guia([0, 0, -Zvis]);
-  s += cotaV(0, -H, 'H = ' + f2(H) + ' m', '#16211E');
-  s += cotaV(-H, -Zvis, 'D = ' + f2(D) + ' m', '#B23A1E');
 
   s += texto(12, 22, 'FOSO ' + f2(B) + ' × ' + f2(L) + ' m · '
              + esc(elementoDe(P)).toUpperCase(), '#1E3A32', 13.5, 'start', 700);
-  s += texto(W - 12, 22, (R.vigaElegida ? 'coronación ' + R.vigaElegida.viga.nom : 'sin viga')
+  s += texto(W - 12, 22, (vg ? 'coronación ' + vg.viga.nom + ' a ' + f2(zv) + ' m' : 'sin viga')
              + (R.codales.length && R.codales[0].perfil
                 ? ' · codales ' + R.codales[0].perfil.nom : ''),
              '#66716B', 9.5, 'end');
   s += texto(12, HS - 10, 'Corte en cuarto: se ha retirado el terreno de delante y las dos '
-             + 'paredes descubiertas se ven translúcidas. La parte hincada, a través del terreno.',
+             + 'paredes descubiertas se ven translúcidas. La parte hincada, a través del terreno.'
+             + (recortado ? '  * El dibujo no llega al pie: la hinca sigue por debajo.' : ''),
              '#66716B', 9);
   return s + '</svg>';
 }

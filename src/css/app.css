@@ -345,11 +345,6 @@ table.ficha tr:nth-child(even) th, table.ficha tr:nth-child(even) td { backgroun
 .hoja-cab span, .hoja-cab b { display: block; }
 .hoja-doc { text-align: right; color: var(--texto-tenue); }
 .hoja-cuerpo { flex: 1; }
-.hoja-pie {
-  border-top: .8px solid var(--borde); margin-top: 10px; padding-top: 4px;
-  font-size: 7.4pt; color: var(--texto-tenue); text-align: center;
-}
-
 .hoja h1 { font-size: 13pt; margin: 0 0 10px; text-align: center; }
 .hoja h2 {
   font-size: 11pt; margin: 14px 0 7px; padding-bottom: 3px;

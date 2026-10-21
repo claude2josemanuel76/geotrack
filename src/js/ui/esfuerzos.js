@@ -111,13 +111,28 @@ function panelGeometria(P, R, yz, L, H, TR) {
   s += `<line x1="${xMuro}" y1="${yFondo}" x2="${xCol}" y2="${yFondo}" stroke="#a04ba0"`
      + ` stroke-width="1" stroke-dasharray="4 3"/>`;
 
-  /* apoyos con su reacción y su movimiento */
+  /* Apoyos con su reacción y su movimiento. El símbolo no es el mismo para
+     los dos: un codal cruza la excavación y va horizontal; un tirante se
+     ancla en el terreno retenido y baja hacia el trasdós. */
   (R.apoyosProyecto || []).forEach(a => {
     const y = yz(+a.z);
-    s += `<line x1="${xMuro}" y1="${y.toFixed(1)}" x2="${(xMuro - 46).toFixed(1)}"`
-       + ` y2="${(y + 16).toFixed(1)}" stroke="#2f5f96" stroke-width="1.6"/>`;
+    const esTirante = a.tipo === 'anclaje';
+    const col = esTirante ? '#9c3d2e' : '#1f6f4a';
+    if (esTirante) {
+      s += `<line x1="${xMuro}" y1="${y.toFixed(1)}" x2="${(xMuro + 54).toFixed(1)}"`
+         + ` y2="${(y + 26).toFixed(1)}" stroke="${col}" stroke-width="1.6"/>`;
+      s += `<line x1="${(xMuro + 44).toFixed(1)}" y1="${(y + 16).toFixed(1)}"`
+         + ` x2="${(xMuro + 54).toFixed(1)}" y2="${(y + 30).toFixed(1)}"`
+         + ` stroke="${col}" stroke-width="3.4"/>`;
+    } else {
+      s += `<line x1="${xMuro}" y1="${y.toFixed(1)}" x2="${(xMuro - 46).toFixed(1)}"`
+         + ` y2="${y.toFixed(1)}" stroke="${col}" stroke-width="2.2"/>`;
+      s += `<line x1="${(xMuro - 46).toFixed(1)}" y1="${(y - 7).toFixed(1)}"`
+         + ` x2="${(xMuro - 46).toFixed(1)}" y2="${(y + 7).toFixed(1)}"`
+         + ` stroke="${col}" stroke-width="2.2"/>`;
+    }
     s += `<polygon points="${xMuro},${y.toFixed(1)} ${(xMuro - 7).toFixed(1)},${(y - 5).toFixed(1)} `
-       + `${(xMuro - 7).toFixed(1)},${(y + 5).toFixed(1)}" fill="#2f5f96"/>`;
+       + `${(xMuro - 7).toFixed(1)},${(y + 5).toFixed(1)}" fill="${col}"/>`;
     const mov = movimientoEn(R, +a.z);
     s += `<text x="${(xMuro + 5).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="8.5" fill="#1d2733">`
        + `${f1(a.R)} kN/m</text>`;
