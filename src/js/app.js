@@ -12,7 +12,7 @@ import { vistaPerfil } from './ui/vistaperfil.js';
 import { vistaEsfuerzos } from './ui/esfuerzos.js';
 import { generarInforme } from './ui/informe.js';
 import { abrirImportador } from './ui/importador.js';
-import { vistaPlanta, vistaFoso3D } from './ui/fosovista.js';
+import { vistaPlanta, vistaFoso3D, seccionFoso } from './ui/fosovista.js';
 
 const $ = s => document.querySelector(s);
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -490,7 +490,7 @@ function pasoFoso(c) {
     const r3 = rejilla(c);
     campo(r3, 'Disposición', F, 'arriostramiento', { ancho: true, opciones: [
       ['ninguno', 'Solo el anillo · los lados se empotran en las esquinas'],
-      ['codales', 'Codales interiores cruzando el foso'],
+      ['codales', 'Codales interiores cruzando el foso, con el alma vertical'],
     ]}).addEventListener('input', () => { pintarPaso(); });
 
     if (F.arriostramiento === 'codales') {
@@ -888,7 +888,7 @@ const vistasDe = () => (esFoso()
   ? [
       { id: 'planta',    t: 'Planta del foso' },
       { id: '3d',        t: 'Perspectiva 3D' },
-      { id: 'seccion',   t: 'Sección de la pared' },
+      { id: 'seccion',   t: 'Sección transversal' },
       { id: 'esfuerzos', t: 'Esfuerzos y deformada' },
       { id: 'perfil',    t: 'Sección del perfil' },
       { id: 'informe',   t: 'Nota de cálculo' },
@@ -930,6 +930,8 @@ function pintarVista() {
     c.innerHTML = vistaPerfil(S.R);
   } else if (S.vista === 'informe') {
     c.innerHTML = generarInforme(S.R, S.m, S.version, S.F);
+  } else if (esFoso()) {
+    c.innerHTML = seccionFoso(S.F, S.m);
   } else {
     c.innerHTML = '<svg id="seccion" viewBox="0 0 900 560" preserveAspectRatio="xMidYMid meet"></svg>';
     dibujarSeccion($('#seccion'), S.m, S.R);

@@ -63,7 +63,8 @@ export function calcularFoso(m, opciones = {}) {
   const mPared = {
     ...m,
     geom: { ...m.geom, Lm: Math.max(B, L),
-            apoyos: F.viga === false ? [] : [{ z: zViga, tipo: 'codal', k: 5e6 }] },
+            apoyos: F.viga === false ? []
+              : [{ z: zViga, tipo: 'codal', k: 5e6, etiqueta: 'Viga de coronación' }] },
   };
   const R = calcular(mPared, opciones);
   if (!R.gob) return { ok: false, pared: R, avisos: ['La pared del foso no encuentra equilibrio.'] };
@@ -181,7 +182,7 @@ export function calcularFoso(m, opciones = {}) {
 
   const perimetro = 2 * (B + L);
   return {
-    ok: true, pared: R, q, B, L, perimetro,
+    ok: true, pared: R, modeloPared: mPared, q, B, L, perimetro,
     area: B * L, lados, codales, arriostramiento: arr,
     vigaElegida: elegida,
     acero: elegida ? elegida.viga.kg * perimetro / 1000 : null,   // t de viga

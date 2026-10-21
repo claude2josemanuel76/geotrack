@@ -8,8 +8,8 @@
 const NS = 'http://www.w3.org/2000/svg';
 
 /* Tonos de relleno según el comportamiento del estrato. */
-const COLOR_GRAN = ['#efe0b4', '#e6d39c', '#dcc584', '#d2b76d'];
-const COLOR_COH  = ['#d9cfc2', '#cbbfae', '#bdaf9a', '#b0a087'];
+export const COLOR_GRAN = ['#efe0b4', '#e6d39c', '#dcc584', '#d2b76d'];
+export const COLOR_COH  = ['#d9cfc2', '#cbbfae', '#bdaf9a', '#b0a087'];
 
 const el = (t, a = {}, padre = null) => {
   const n = document.createElementNS(NS, t);
@@ -141,7 +141,8 @@ export function dibujarSeccion(svg, m, R) {
     }
     const Rk = R && R.apoyosProyecto && R.apoyosProyecto[i] ? R.apoyosProyecto[i].R : null;
     texto(g, xMuro + 18, y - 6,
-      `${a.tipo === 'anclaje' ? 'Tirante' : 'Codal'} ${i + 1} · z ${za} m`
+      `${a.etiqueta || ((a.tipo === 'anclaje' ? 'Tirante' : 'Codal') + ' ' + (i + 1))}`
+      + ` · z ${za} m`
       + (Rk !== null ? ` · R ${Rk.toFixed(1)} kN/m` : ''),
       { tam: 10.5, color: a.tipo === 'anclaje' ? '#9c3d2e' : '#1f6f4a', peso: 600 });
   });

@@ -17,7 +17,7 @@
    ============================================================ */
 import { GW, DZ } from '../core/calculo.js';
 import { vistaEsfuerzos } from './esfuerzos.js';
-import { vistaPlanta } from './fosovista.js';
+import { vistaPlanta, seccionFoso } from './fosovista.js';
 import { dibujarSeccion } from './dibujo.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -42,7 +42,7 @@ export function generarInforme(R, m, version, F) {
     entradaDatos(R, m),
     terrenoYExcavacion(R, m),
     resultados(R, m),
-    graficos(R, m),
+    graficos(R, m, F),
     ...(F && F.ok && F.vigaElegida ? [recintoDelFoso(F, m)] : []),
     verificaciones(R, m),
   ];
@@ -295,14 +295,21 @@ function muestreoPresiones(R) {
 /* ============================================================
    4 · Gráficos
    ============================================================ */
-function graficos(R, m) {
+function graficos(R, m, F) {
   let s = `<h3>Sección transversal</h3>`;
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 900 560');
-  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  try { dibujarSeccion(svg, m, R); } catch { /* el informe sigue sin la figura */ }
-  s += `<figure class="fig">${svg.outerHTML}<figcaption>Fig. 1 · Sección transversal`
-     + ` con estratos, niveles freáticos, sobrecarga y apoyos.</figcaption></figure>`;
+  let fig = '';
+  if (F && F.ok) {
+    try { fig = seccionFoso(F, m); } catch { /* el informe sigue sin la figura */ }
+  } else {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 900 560');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    try { dibujarSeccion(svg, m, R); fig = svg.outerHTML; } catch { fig = ''; }
+  }
+  s += `<figure class="fig">${fig}<figcaption>Fig. 1 · Sección transversal`
+     + (F && F.ok ? ' del recinto, con las dos paredes, la viga de coronación y el codal.'
+                  : ' con estratos, niveles freáticos, sobrecarga y apoyos.')
+     + `</figcaption></figure>`;
 
   s += `<h3>Leyes de esfuerzos y deformada</h3>`;
   s += `<figure class="fig">${vistaEsfuerzos(R).replace(/^<div class="esfuerzos">|<\/div>$/g, '')}`
@@ -369,7 +376,9 @@ function recintoDelFoso(F, m) {
         c.pandeo ? f1(c.pandeo.NbRd) : '—',
         c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
     s += `<p class="nota">El codal se comprueba a pandeo por su eje débil con la longitud libre
-      entre paramentos, curva c de EN 1993-1-1. Acero de codales: ${f2(F.aceroCodales)} t.</p>`;
+      entre paramentos, curva c de EN 1993-1-1. Se dispone con el alma vertical, de modo que
+      ese pandeo ocurre en horizontal, paralelo al fondo de la excavación, que es donde se
+      puede arriostrar y donde no lo agrava el peso propio. Acero de codales: ${f2(F.aceroCodales)} t.</p>`;
   }
 
   s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 3 · Planta del recinto, con el
