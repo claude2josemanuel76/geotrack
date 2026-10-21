@@ -295,7 +295,7 @@ export function vistaFoso3D(R, m) {
   const F = (m && m.foso) || (P.modelo && P.modelo.foso) || {};
   const H = P.inp.H;
   const D = P.D != null ? P.D : P.gob.tab.D;
-  const Zvis = Math.min(H + D, H + Math.max(1.2, 0.5 * H));
+  const Zvis = Math.min(H + D, H + Math.max(2.0, 0.8 * H));
   /* Cota del arriostramiento: la viga y los codales van donde se hayan puesto,
      no en coronación. */
   const zv = Math.min(Math.max(0, +F.zViga || 0), 0.94 * H);
@@ -427,7 +427,7 @@ export function vistaFoso3D(R, m) {
   const pintables = caras.filter(visible);
   if (!pintables.length) return vacio('No hay nada que representar.');
 
-  const W = 900, mgIzq = 100, mgDer = 70, mgSup = 52, mgInf = 46;
+  const W = 900, mgIzq = 112, mgDer = 68, mgSup = 52, mgInf = 46;
   const todos = [];
   pintables.forEach(c => c.pts.forEach(p => todos.push(proyF(C, p))));
   const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
@@ -461,29 +461,44 @@ export function vistaFoso3D(R, m) {
 
   /* ---------- cotas ----------
      Van junto a la arista izquierda del bloque, que es la única vertical que
-     se ve entera de arriba abajo: línea de cota pegada a ella y llamadas
-     cortas, en vez de unas rayas largas cruzando el dibujo. */
+     se ve entera de arriba abajo. Y van EN PERSPECTIVA: en una cónica las
+     verticales no son verticales, de modo que una línea de cota recta en
+     pantalla se separa de lo que mide. Cada extremo se lleva al mismo
+     desplazamiento lateral del punto proyectado, con lo que la línea hereda
+     la convergencia de la arista, y el rótulo gira con ella. */
   const refs = [0, -zv, -H, -Zvis].map(z => pr([0, yb, z]));
-  const xCota = Math.max(48, Math.min(...refs.map(q => q[0])) - 22);
-  const llamada = (p, x) =>
-    `<line x1="${x.toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${(p[0] - 3).toFixed(1)}"`
-    + ` y2="${p[1].toFixed(1)}" stroke="#b9c2cc" stroke-width=".7" stroke-dasharray="3 3"/>`;
-  const tramo = (pa, pb, txt, col, x) =>
-    `<line x1="${x.toFixed(1)}" y1="${pa[1].toFixed(1)}" x2="${x.toFixed(1)}"`
-    + ` y2="${pb[1].toFixed(1)}" stroke="${col}" stroke-width="1"/>`
-    + linea(x - 4, pa[1], x + 4, pa[1], col, 1)
-    + linea(x - 4, pb[1], x + 4, pb[1], col, 1)
-    + textoGirado(x - 7, (pa[1] + pb[1]) / 2, txt, col, 10, 600);
+  const hueco = 22;
+  const llamada = (q, sep) =>
+    `<line x1="${(q[0] - sep).toFixed(1)}" y1="${q[1].toFixed(1)}" x2="${(q[0] - 3).toFixed(1)}"`
+    + ` y2="${q[1].toFixed(1)}" stroke="#b9c2cc" stroke-width=".7" stroke-dasharray="3 3"/>`;
+  const tramo = (pa, pb, txt, col, sep) => {
+    const qa = [pa[0] - sep, pa[1]], qb = [pb[0] - sep, pb[1]];
+    const ang = Math.atan2(qb[1] - qa[1], qb[0] - qa[0]);
+    const nx = Math.sin(ang), ny = -Math.cos(ang);     // normal a la línea de cota
+    const t = 5;
+    let g = `<line x1="${qa[0].toFixed(1)}" y1="${qa[1].toFixed(1)}"`
+          + ` x2="${qb[0].toFixed(1)}" y2="${qb[1].toFixed(1)}"`
+          + ` stroke="${col}" stroke-width="1"/>`;
+    [qa, qb].forEach(q => {
+      g += linea(q[0] - nx * t, q[1] - ny * t, q[0] + nx * t, q[1] + ny * t, col, 1);
+    });
+    const mx = (qa[0] + qb[0]) / 2 - nx * 8, my = (qa[1] + qb[1]) / 2 - ny * 8;
+    const giro = ang * 180 / Math.PI - 180;
+    g += `<text x="${mx.toFixed(1)}" y="${my.toFixed(1)}" font-size="10" fill="${col}"`
+       + ` font-weight="600" text-anchor="middle"`
+       + ` transform="rotate(${giro.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)})"${HALO}>`
+       + `${esc(txt)}</text>`;
+    return g;
+  };
 
-  s += llamada(refs[0], xCota) + llamada(refs[2], xCota) + llamada(refs[3], xCota);
-  s += tramo(refs[0], refs[2], 'H = ' + f2(H) + ' m', '#16211E', xCota);
+  s += llamada(refs[0], hueco) + llamada(refs[2], hueco) + llamada(refs[3], hueco);
+  s += tramo(refs[0], refs[2], 'H = ' + f2(H) + ' m', '#16211E', hueco);
   const recortado = Zvis < H + D - 0.05;
   s += tramo(refs[2], refs[3], 'D = ' + f2(D) + ' m' + (recortado ? ' *' : ''),
-             '#B23A1E', xCota);
+             '#B23A1E', hueco);
   if (vg && zv > 0.03) {
-    const x2 = Math.max(18, xCota - 26);
-    s += llamada(refs[1], x2);
-    s += tramo(refs[0], refs[1], 'viga z = ' + f2(zv) + ' m', VIGA, x2);
+    s += llamada(refs[0], hueco + 28) + llamada(refs[1], hueco + 28);
+    s += tramo(refs[0], refs[1], 'viga z = ' + f2(zv) + ' m', VIGA, hueco + 28);
   }
 
   s += texto(12, 22, 'FOSO ' + f2(B) + ' × ' + f2(L) + ' m · '
