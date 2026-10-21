@@ -71,8 +71,9 @@ export function calcularFoso(m, opciones = {}) {
   /* --- 2 · carga que la pared pasa a la coronación --- */
   const ap = (R.apoyosProyecto || [])[0];
   const q = ap ? ap.R : 0;                       // kN por metro de viga
-  if (!ap) avisos.push('Sin viga de coronación no hay anillo que calcular: '
-    + 'la pared trabaja en voladizo y solo se comprueba ella.');
+  const hayAnillo = !!ap;
+  if (!hayAnillo) avisos.push('Sin viga de coronación no hay anillo que calcular: '
+    + 'la pared trabaja en ménsula y solo se comprueba ella.');
 
   /* --- 3 · el anillo --- */
   const arr = F.arriostramiento || 'ninguno';
@@ -97,7 +98,7 @@ export function calcularFoso(m, opciones = {}) {
 
   /* --- 4 · codales interiores --- */
   const codales = [];
-  if (arr === 'codales') {
+  if (hayAnillo && arr === 'codales') {
     if (nB > 0) codales.push({ direccion: 'B', longitud: B, n: nB,
                                trib: L / (nB + 1), N: q * L / (nB + 1) });
     if (nL > 0) codales.push({ direccion: 'L', longitud: L, n: nL,
@@ -123,8 +124,8 @@ export function calcularFoso(m, opciones = {}) {
              aprov: (sM + sN) / sadm, peor };
   };
 
-  let elegida = viga ? comprueba(viga) : null;
-  if (!viga) {
+  let elegida = hayAnillo && viga ? comprueba(viga) : null;
+  if (hayAnillo && !viga) {
     const aptas = VIGAS.map(comprueba).filter(x => x && x.cumple)
       .sort((a, b) => a.viga.kg - b.viga.kg);
     elegida = aptas[0] || null;

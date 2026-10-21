@@ -2,7 +2,7 @@
 import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();
 import { calcularFoso, momentoEsquina, chiPandeo } from '../src/js/core/foso.js';
-import { modeloPorDefecto, migrar, ESQUEMA } from '../src/js/core/proyecto.js';
+import { modeloPorDefecto, migrar, validar, ESQUEMA } from '../src/js/core/proyecto.js';
 import { VIGAS } from '../src/js/core/catalogos.js';
 
 let fallos = 0, total = 0;
@@ -95,6 +95,34 @@ ok(m10.tipo === 'pantalla', 'un proyecto antiguo sigue siendo una pantalla');
 ok(m10.foso && m10.foso.B > 0, 'y estrena los datos de foso por defecto');
 console.log('10 migración 8 → ' + ESQUEMA + ' → tipo', m10.tipo, '· foso',
   m10.foso.B + '×' + m10.foso.L, 'm');
+
+/* 11 · sin viga de coronación no hay anillo que comprobar */
+const R11 = foso({ B: 6, L: 8, viga: false });
+ok(R11.ok, 'sin viga el foso debe seguir calculándose');
+ok(R11.vigaElegida === null, 'sin viga no puede elegirse ninguna');
+ok(R11.q === 0 && !R11.codales.length, 'sin viga no hay carga de anillo ni codales');
+ok(R11.avisos.some(a => a.includes('ménsula')), 'y debe avisar de que la pared va en ménsula');
+console.log('11 foso sin viga → la pared trabaja en ménsula, sin anillo');
+
+/* 12 · el validador conoce el foso */
+const vale = cfg => {
+  const m = modeloPorDefecto();
+  m.tipo = 'foso';
+  m.foso = { ...m.foso, ...cfg };
+  if (cfg.H !== undefined) m.geom.H = cfg.H;
+  return validar(m);
+};
+ok(!vale({}).length, 'el foso por defecto debe validar');
+ok(vale({ B: 0 }).some(e => e.includes('luces')), 'sin luz B hay que avisar');
+ok(vale({ zViga: 9 }).some(e => e.includes('coronación')),
+   'la viga por debajo del fondo hay que avisarla');
+ok(vale({ arriostramiento: 'codales', nB: 0, nL: 0 })
+     .some(e => e.includes('codales')), 'codales pedidos pero ninguno puesto: aviso');
+const mLm = modeloPorDefecto();
+mLm.tipo = 'foso'; mLm.geom.Lm = 0;
+ok(!validar(mLm).some(e => e.includes('longitud de pantalla')),
+   'en un foso la longitud de pantalla no se pide: la da el perímetro');
+console.log('12 validación del foso → luces, cota de la viga y codales');
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

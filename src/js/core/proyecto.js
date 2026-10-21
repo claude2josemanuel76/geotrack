@@ -136,8 +136,9 @@ export function migrar(p) {
 /* --- validación previa al cálculo: devuelve la lista de problemas --- */
 export function validar(m) {
   const err = [];
+  const foso = m.tipo === 'foso';
   if (!(m.geom.H > 0)) err.push('La altura libre H debe ser mayor que cero.');
-  if (!(m.geom.Lm > 0)) err.push('La longitud de pantalla debe ser mayor que cero.');
+  if (!foso && !(m.geom.Lm > 0)) err.push('La longitud de pantalla debe ser mayor que cero.');
   if (!m.estratos.length) err.push('Debe definirse al menos un estrato.');
   const OBLIG = ['e','g','gs','phi','c','N','dd','kh'];
   m.estratos.forEach((s, i) => {
@@ -152,12 +153,26 @@ export function validar(m) {
   });
   const esp = m.estratos.reduce((a, s) => a + (+s.e || 0), 0);
   if (esp < m.geom.H) err.push('Los estratos definidos no alcanzan el fondo de excavación.');
-  (m.geom.apoyos || []).forEach((a, i) => {
-    if (!(a.z >= 0)) err.push(`Apoyo ${i + 1}: la cota debe ser positiva.`);
-    if (a.z >= m.geom.H) err.push(`Apoyo ${i + 1}: está por debajo del fondo de excavación (${a.z} ≥ ${m.geom.H} m).`);
-  });
-  const zs = (m.geom.apoyos || []).map(a => +a.z).sort((x, y) => x - y);
-  for (let i = 1; i < zs.length; i++) if (zs[i] - zs[i - 1] < 0.2)
-    err.push('Hay dos apoyos a menos de 20 cm de separación.');
+  if (foso) {
+    /* En un foso los apoyos sueltos no se usan: la cabeza la sujeta el anillo. */
+    const F = m.foso || {};
+    if (!(+F.B > 0) || !(+F.L > 0))
+      err.push('El foso necesita sus dos luces en planta, B y L.');
+    if (F.viga !== false) {
+      if (!(+F.zViga >= 0)) err.push('La cota de la viga de coronación debe ser positiva.');
+      if (+F.zViga >= m.geom.H)
+        err.push(`La viga de coronación (z = ${F.zViga} m) queda por debajo del fondo de excavación (${m.geom.H} m).`);
+      if (F.arriostramiento === 'codales' && !(+F.nB > 0) && !(+F.nL > 0))
+        err.push('Se han pedido codales interiores pero no se ha puesto ninguno.');
+    }
+  } else {
+    (m.geom.apoyos || []).forEach((a, i) => {
+      if (!(a.z >= 0)) err.push(`Apoyo ${i + 1}: la cota debe ser positiva.`);
+      if (a.z >= m.geom.H) err.push(`Apoyo ${i + 1}: está por debajo del fondo de excavación (${a.z} ≥ ${m.geom.H} m).`);
+    });
+    const zs = (m.geom.apoyos || []).map(a => +a.z).sort((x, y) => x - y);
+    for (let i = 1; i < zs.length; i++) if (zs[i] - zs[i - 1] < 0.2)
+      err.push('Hay dos apoyos a menos de 20 cm de separación.');
+  }
   return err;
 }

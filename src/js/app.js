@@ -1,15 +1,18 @@
 /* ============================================================
    HINCA Suite · Controlador de la interfaz
    ============================================================ */
-import { cargarCatalogos, PERFILES, CARRILES, SUELOS, ACEROS, ORIGENES } from './core/catalogos.js';
+import { cargarCatalogos, PERFILES, CARRILES, SUELOS, ACEROS, VIGAS,
+         ORIGENES } from './core/catalogos.js';
 import { modeloPorDefecto, migrar, validar, ESQUEMA } from './core/proyecto.js';
 import { calcular, exigencias } from './core/calculo.js';
+import { calcularFoso } from './core/foso.js';
 import { dibujarSeccion } from './ui/dibujo.js';
 import { vista3D } from './ui/vista3d.js';
 import { vistaPerfil } from './ui/vistaperfil.js';
 import { vistaEsfuerzos } from './ui/esfuerzos.js';
 import { generarInforme } from './ui/informe.js';
 import { abrirImportador } from './ui/importador.js';
+import { vistaPlanta, vistaFoso3D } from './ui/fosovista.js';
 
 const $ = s => document.querySelector(s);
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -17,7 +20,8 @@ const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFix
 
 const S = {
   m: null,          // modelo del proyecto
-  R: null,          // último resultado válido
+  R: null,          // último resultado válido de la pared
+  F: null,          // resultado del foso, cuando el proyecto es un foso
   errores: [],
   avisos: [],
   paso: 'proyecto',
@@ -31,16 +35,40 @@ const S = {
 /* ============================================================
    Pasos, al estilo del raíl lateral de GEO5
    ============================================================ */
-const PASOS = [
-  { id: 'proyecto',  n: 1, t: 'Obra',        pinta: pasoObra },
-  { id: 'geometria', n: 2, t: 'Geometría',   pinta: pasoGeometria },
-  { id: 'terreno',   n: 3, t: 'Terreno',     pinta: pasoTerreno },
-  { id: 'agua',      n: 4, t: 'Agua',        pinta: pasoAgua },
-  { id: 'cargas',    n: 5, t: 'Cargas',      pinta: pasoCargas },
-  { id: 'apoyos',    n: 6, t: 'Codales y tirantes', pinta: pasoApoyos },
-  { id: 'material',  n: 7, t: 'Material',    pinta: pasoMaterial },
-  { id: 'normativa', n: 8, t: 'Criterios',   pinta: pasoNormativa },
-];
+const esFoso = () => !!S.m && S.m.tipo === 'foso';
+
+/* El foso cambia dos pasos respecto de la pantalla corrida: la geometría
+   lineal pasa a ser la del recinto, y los codales sueltos se sustituyen por
+   el arriostramiento del anillo. El resto del raíl es común. */
+const pasosDe = () => (esFoso()
+  ? [
+      { id: 'proyecto',  t: 'Obra',      pinta: pasoObra },
+      { id: 'foso',      t: 'Foso',      pinta: pasoFoso },
+      { id: 'terreno',   t: 'Terreno',   pinta: pasoTerreno },
+      { id: 'agua',      t: 'Agua',      pinta: pasoAgua },
+      { id: 'cargas',    t: 'Cargas',    pinta: pasoCargas },
+      { id: 'material',  t: 'Material',  pinta: pasoMaterial },
+      { id: 'normativa', t: 'Criterios', pinta: pasoNormativa },
+    ]
+  : [
+      { id: 'proyecto',  t: 'Obra',        pinta: pasoObra },
+      { id: 'geometria', t: 'Geometría',   pinta: pasoGeometria },
+      { id: 'terreno',   t: 'Terreno',     pinta: pasoTerreno },
+      { id: 'agua',      t: 'Agua',        pinta: pasoAgua },
+      { id: 'cargas',    t: 'Cargas',      pinta: pasoCargas },
+      { id: 'apoyos',    t: 'Codales y tirantes', pinta: pasoApoyos },
+      { id: 'material',  t: 'Material',    pinta: pasoMaterial },
+      { id: 'normativa', t: 'Criterios',   pinta: pasoNormativa },
+    ]).map((p, i) => ({ ...p, n: i + 1 }));
+
+/* Al cambiar de tipo de obra cambian el raíl y las pestañas: hay que
+   recolocarse en un paso y una vista que sigan existiendo. */
+function ajustarModo() {
+  if (!pasosDe().some(p => p.id === S.paso)) S.paso = 'proyecto';
+  const vs = vistasDe();
+  if (!vs.some(v => v.id === S.vista)) S.vista = vs[0].id;
+  pintarRail(); pintarPaso(); pintarPestanas();
+}
 
 /* ============================================================
    Utilidades de formulario
@@ -115,6 +143,12 @@ const titulo = (cont, t, ayuda) => {
    ============================================================ */
 function pasoObra(c) {
   titulo(c, 'Datos de la obra');
+  const rt = rejilla(c);
+  campo(rt, 'Tipo de cálculo', S.m, 'tipo', { ancho: true, opciones: [
+    ['pantalla', 'Pantalla corrida · un tramo recto de contención'],
+    ['foso', 'Foso · perímetro cerrado con viga de coronación'],
+  ]}).addEventListener('input', () => ajustarModo());
+
   const r = rejilla(c);
   const o = S.m.obra;
   campo(r, 'Obra', o, 'obra', { ancho: true });
@@ -426,6 +460,64 @@ function envolver(r, etiqueta, ctrl) {
   return l;
 }
 
+function pasoFoso(c) {
+  const F = S.m.foso;
+  titulo(c, 'Recinto del foso',
+    'Perímetro cerrado, normalmente cuadrilátero. B y L son las luces libres en '
+    + 'planta, medidas entre caras interiores de la tablestaca o del carril.');
+  const r = rejilla(c);
+  campo(r, 'Altura libre H (m)', S.m.geom, 'H', { tipo: 'number', paso: '0.1' });
+  campo(r, 'Luz B (m)', F, 'B', { tipo: 'number', paso: '0.1' });
+  campo(r, 'Luz L (m)', F, 'L', { tipo: 'number', paso: '0.1' });
+
+  subtitulo(c, 'Viga de coronación');
+  const r2 = rejilla(c);
+  const d0 = document.createElement('div');
+  d0.className = 'ancho';
+  casilla(d0, 'Hay viga de coronación arriostrando la cabeza', F, 'viga');
+  d0.querySelector('input').addEventListener('change', () => { pintarPaso(); });
+  r2.appendChild(d0);
+
+  if (F.viga !== false) {
+    campo(r2, 'Cota de la viga z (m)', F, 'zViga', { tipo: 'number', paso: '0.05' });
+    campo(r2, 'Límite elástico fy (MPa)', F, 'fy', { tipo: 'number', paso: '5' });
+    campo(r2, 'Perfil de la viga', F, 'perfil', { ancho: true, opciones: [
+      ['', 'Automático · el más ligero que cumple'],
+      ...VIGAS.map(v => [v.nom, v.nom + ' · Wy ' + v.Wy + ' cm³ · ' + f1(v.kg) + ' kg/m']),
+    ]});
+
+    subtitulo(c, 'Arriostramiento interior');
+    const r3 = rejilla(c);
+    campo(r3, 'Disposición', F, 'arriostramiento', { ancho: true, opciones: [
+      ['ninguno', 'Solo el anillo · los lados se empotran en las esquinas'],
+      ['codales', 'Codales interiores cruzando el foso'],
+    ]}).addEventListener('input', () => { pintarPaso(); });
+
+    if (F.arriostramiento === 'codales') {
+      campo(r3, 'Codales que cruzan B', F, 'nB', { tipo: 'number', paso: '1' });
+      campo(r3, 'Codales que cruzan L', F, 'nL', { tipo: 'number', paso: '1' });
+      campo(r3, 'Perfil del codal', F, 'perfilCodal', { ancho: true, opciones: [
+        ['', 'Automático · el más ligero que no pandea'],
+        ...VIGAS.map(v => [v.nom, v.nom + ' · iz ' + f1(Math.sqrt(v.Iz / v.A)) + ' cm']),
+      ]});
+    }
+  } else {
+    const p = document.createElement('p');
+    p.className = 'ayuda';
+    p.textContent = 'Sin viga de coronación la pared trabaja en ménsula y no hay anillo '
+      + 'que calcular: solo se comprueba el elemento hincado.';
+    c.appendChild(p);
+  }
+
+  const n = document.createElement('p');
+  n.className = 'ayuda';
+  n.textContent = 'El empuje se obtiene en deformación plana, sin descontar el arqueo '
+    + 'tridimensional del terreno: en un foso estrecho y profundo eso queda del lado '
+    + 'seguro. La viga se toma como apoyo rígido de la pared, de modo que el movimiento '
+    + 'de cabeza que resulta es optimista.';
+  c.appendChild(n);
+}
+
 function pasoNormativa(c) {
   const n = S.m.normativa;
   titulo(c, 'Marco de verificación');
@@ -640,13 +732,42 @@ function pintarResultados() {
     f1(a.R) + ' kN/m'));
   comprobaciones(b2, dic.R.filter(x => x.g === 'sistema'));
 
+  /* ---------- bloque 3 · el anillo de coronación ---------- */
+  if (esFoso() && S.F && S.F.ok && S.m.foso.viga !== false) bloqueFoso(p, S.F);
+
   /* ---------- avisos del cálculo ---------- */
-  (R.avisos || []).forEach(a => {
+  ((esFoso() && S.F ? S.F.avisos : R.avisos) || []).forEach(a => {
     const d = document.createElement('div');
     d.className = 'aviso';
     d.textContent = a;
     p.appendChild(d);
   });
+}
+
+/* El anillo de coronación: la viga a flexión y compresión, los codales a pandeo. */
+function bloqueFoso(p, F) {
+  const vg = F.vigaElegida;
+  const codalesOk = F.codales.every(c => c.pandeo && c.pandeo.cumple);
+  seccion(p, 'El anillo de coronación', !!(vg && vg.cumple) && codalesOk);
+  const b = cuerpo(p);
+  dato(b, 'Recinto en planta', f2(F.B) + ' × ' + f2(F.L) + ' m · ' + f1(F.area) + ' m²');
+  dato(b, 'Perímetro hincado', f2(F.perimetro) + ' m');
+  dato(b, 'Carga de la pared sobre la viga', f1(F.q) + ' kN/m', true);
+  if (vg) {
+    dato(b, 'Viga de coronación', vg.viga.nom, true);
+    dato(b, 'Momento de cálculo', f1(vg.peor.M) + ' kN·m');
+    dato(b, 'Axil de cálculo', f1(Math.max(...F.lados.map(x => x.N))) + ' kN');
+    dato(b, 'σ = M/Wy + N/A', f1(vg.s) + ' de ' + f1(vg.sadm) + ' MPa');
+    dato(b, 'Aprovechamiento', Math.round(100 * vg.aprov) + ' %');
+    dato(b, 'Acero del anillo', f2(F.acero) + ' t');
+  }
+  F.lados.forEach(l => dato(b, l.nombre + (l.conCodales ? ' · luz ' + f2(l.luz) + ' m' : ''),
+    'M ' + f1(l.M) + ' kN·m · N ' + f1(l.N) + ' kN'));
+  F.codales.forEach(c => dato(b,
+    c.n + (c.n > 1 ? ' codales de ' : ' codal de ') + f2(c.longitud) + ' m'
+      + (c.perfil ? ' · ' + c.perfil.nom : ''),
+    'N ' + f1(c.N) + (c.pandeo ? ' de ' + f1(c.pandeo.NbRd) + ' kN' : ' kN')));
+  if (F.aceroCodales > 0) dato(b, 'Acero de codales', f2(F.aceroCodales) + ' t');
 }
 
 /* Cabecera de bloque con su propio veredicto. */
@@ -728,10 +849,21 @@ function hacerCalculo() {
   clearTimeout(pendiente);
   S.errores = validar(S.m);
   if (!S.errores.length) {
-    try { S.R = calcular(S.m); }
-    catch (e) { S.R = null; S.errores = ['Error en el cálculo: ' + e.message]; }
+    try {
+      if (esFoso()) {
+        S.F = calcularFoso(S.m);
+        S.R = S.F.pared || null;
+        if (!S.F.ok && !S.R) S.errores = (S.F.avisos || []).slice();
+      } else {
+        S.F = null;
+        S.R = calcular(S.m);
+      }
+    } catch (e) {
+      S.R = null; S.F = null;
+      S.errores = ['Error en el cálculo: ' + e.message];
+    }
   } else {
-    S.R = null;
+    S.R = null; S.F = null;
   }
   S.caducado = false;
   pintarVista();
@@ -752,18 +884,27 @@ function pintarBotonCalcular() {
 /* ============================================================
    Pasos e interfaz
    ============================================================ */
-const VISTAS = [
-  { id: 'seccion',   t: 'Sección transversal' },
-  { id: '3d',        t: 'Perspectiva 3D' },
-  { id: 'esfuerzos', t: 'Esfuerzos y deformada' },
-  { id: 'perfil',    t: 'Sección del perfil' },
-  { id: 'informe',   t: 'Nota de cálculo' },
-];
+const vistasDe = () => (esFoso()
+  ? [
+      { id: 'planta',    t: 'Planta del foso' },
+      { id: '3d',        t: 'Perspectiva 3D' },
+      { id: 'seccion',   t: 'Sección de la pared' },
+      { id: 'esfuerzos', t: 'Esfuerzos y deformada' },
+      { id: 'perfil',    t: 'Sección del perfil' },
+      { id: 'informe',   t: 'Nota de cálculo' },
+    ]
+  : [
+      { id: 'seccion',   t: 'Sección transversal' },
+      { id: '3d',        t: 'Perspectiva 3D' },
+      { id: 'esfuerzos', t: 'Esfuerzos y deformada' },
+      { id: 'perfil',    t: 'Sección del perfil' },
+      { id: 'informe',   t: 'Nota de cálculo' },
+    ]);
 
 function pintarPestanas() {
   const nav = $('#vistas');
   nav.textContent = '';
-  VISTAS.forEach(v => {
+  vistasDe().forEach(v => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'pestana' + (v.id === S.vista ? ' activa' : '');
@@ -779,14 +920,16 @@ function pintarPestanas() {
 function pintarVista() {
   const c = $('#lienzoContenido');
   if (!c) return;
-  if (S.vista === '3d') {
-    c.innerHTML = vista3D(S.R);
+  if (S.vista === 'planta') {
+    c.innerHTML = vistaPlanta(S.F);
+  } else if (S.vista === '3d') {
+    c.innerHTML = esFoso() ? vistaFoso3D(S.F, S.m) : vista3D(S.R);
   } else if (S.vista === 'esfuerzos') {
     c.innerHTML = vistaEsfuerzos(S.R);
   } else if (S.vista === 'perfil') {
     c.innerHTML = vistaPerfil(S.R);
   } else if (S.vista === 'informe') {
-    c.innerHTML = generarInforme(S.R, S.m, S.version);
+    c.innerHTML = generarInforme(S.R, S.m, S.version, S.F);
   } else {
     c.innerHTML = '<svg id="seccion" viewBox="0 0 900 560" preserveAspectRatio="xMidYMid meet"></svg>';
     dibujarSeccion($('#seccion'), S.m, S.R);
@@ -796,7 +939,7 @@ function pintarVista() {
 function pintarRail() {
   const nav = $('#pasos');
   nav.textContent = '';
-  PASOS.forEach(p => {
+  pasosDe().forEach(p => {
     const b = document.createElement('button');
     b.className = p.id === S.paso ? 'activo' : '';
     const n = document.createElement('span');
@@ -810,7 +953,7 @@ function pintarRail() {
 function pintarPaso() {
   const c = $('#entrada');
   c.textContent = '';
-  (PASOS.find(p => p.id === S.paso) || PASOS[0]).pinta(c);
+  (pasosDe().find(p => p.id === S.paso) || pasosDe()[0]).pinta(c);
 }
 
 /* Para imprimir se cambia a la nota de cálculo y se oculta todo lo demás:
@@ -869,7 +1012,7 @@ function cargarTexto(texto, ruta) {
     S.ruta = ruta || null;
     S.sucio = false;
     $('#estadoArchivo').textContent = ruta || 'Sin guardar';
-    pintarPaso();
+    ajustarModo();
     hacerCalculo();
   } catch (e) {
     alert('No se ha podido abrir el proyecto:\n' + e.message);
@@ -923,7 +1066,7 @@ async function arrancar() {
       case 'nuevo':
         S.m = modeloPorDefecto(); S.ruta = null; S.sucio = false;
         $('#estadoArchivo').textContent = 'Sin guardar';
-        pintarPaso(); hacerCalculo();
+        ajustarModo(); hacerCalculo();
         break;
       case 'calcular': hacerCalculo(); break;
       case 'abrir': await abrir(); break;

@@ -17,6 +17,7 @@
    ============================================================ */
 import { GW, DZ } from '../core/calculo.js';
 import { vistaEsfuerzos } from './esfuerzos.js';
+import { vistaPlanta } from './fosovista.js';
 import { dibujarSeccion } from './dibujo.js';
 
 const AUTOR = 'José Manuel Arnaiz Clemente';
@@ -34,7 +35,7 @@ const fecha = s => {
 };
 
 /* ============================================================ */
-export function generarInforme(R, m, version) {
+export function generarInforme(R, m, version, F) {
   if (!R || !R.gob) {
     return `<div class="informe"><p class="ayuda perfil-aviso">`
          + `Calcula el proyecto para poder generar la nota de cálculo.</p></div>`;
@@ -44,6 +45,7 @@ export function generarInforme(R, m, version) {
     terrenoYExcavacion(R, m),
     resultados(R, m),
     graficos(R, m),
+    ...(F && F.ok && F.vigaElegida ? [recintoDelFoso(F, m)] : []),
     verificaciones(R, m),
   ];
   return `<div class="informe">`
@@ -310,6 +312,72 @@ function graficos(R, m) {
   s += `<figure class="fig">${vistaEsfuerzos(R).replace(/^<div class="esfuerzos">|<\/div>$/g, '')}`
      + `<figcaption>Fig. 2 · Momento y cortante de cálculo, y deformada en servicio.`
      + `</figcaption></figure>`;
+  return s;
+}
+
+/* ============================================================
+   3 bis · El recinto cerrado
+   ------------------------------------------------------------
+   Solo aparece en los proyectos de foso. Lo que cambia respecto
+   de una pantalla corrida es la coronación: deja de ser una
+   viga aislada y pasa a ser un anillo.
+   ============================================================ */
+function recintoDelFoso(F, m) {
+  const v = F.vigaElegida;
+  let s = `<h2>Recinto cerrado y anillo de coronación</h2>`;
+  s += `<p class="nota">El perímetro cerrado hace que la viga de coronación trabaje como un
+    pórtico: los lados se empotran entre sí en las esquinas y el cortante de cada lado entra
+    como axil en el perpendicular. El empuje de cada paño se obtiene en deformación plana, sin
+    descontar el arqueo tridimensional del terreno, lo que queda del lado de la seguridad en un
+    foso estrecho y profundo. La viga se supone apoyo rígido de la pared.</p>`;
+
+  s += `<h3>Geometría del recinto</h3>`;
+  s += lista([
+    ['Luces libres en planta', f2(F.B) + ' × ' + f2(F.L) + ' m'],
+    ['Superficie excavada', f1(F.area) + ' m²'],
+    ['Perímetro hincado', f2(F.perimetro) + ' m'],
+    ['Cota de la viga de coronación', f2(+m.foso.zViga) + ' m bajo coronación'],
+    ['Arriostramiento interior', F.arriostramiento === 'codales'
+      ? 'codales interiores' : 'ninguno · solo el anillo'],
+    ['Reacción de la pared sobre la viga', f2(F.q) + ' kN/m'],
+  ]);
+
+  s += `<h3>Esfuerzos en el anillo</h3>`;
+  s += tabla(['Lado', 'Luz de cálculo (m)', 'M esquina (kN·m)', 'M vano (kN·m)',
+              'M de cálculo (kN·m)', 'Axil (kN)'],
+    F.lados.map(l => [l.nombre, f2(l.luz), f1(l.Mesq), f1(l.Mvano), f1(l.M), f1(l.N)]));
+  s += `<p class="nota">${F.lados[0] && F.lados[0].conCodales
+    ? 'Con codales cada lado es viga continua sobre apoyos: M = q·s²/10 en el apoyo y q·s²/14 en el vano.'
+    : 'Sin arriostrar, el momento de esquina del anillo rectangular es q·(a³+b³)/[12·(a+b)], que para un recinto cuadrado se reduce al conocido q·a²/12.'}</p>`;
+
+  s += `<h3>Comprobación de la viga de coronación</h3>`;
+  s += lista([
+    ['Perfil', v.viga.nom + (m.foso.perfil ? ' (impuesto)' : ' (el más ligero que cumple)')],
+    ['Módulo resistente Wy', f1(v.viga.Wy) + ' cm³'],
+    ['Área', f1(v.viga.A) + ' cm²'],
+    ['Tensión por flexión M/Wy', f1(v.sM) + ' MPa'],
+    ['Tensión por axil N/A', f1(v.sN) + ' MPa'],
+    ['Tensión total', f1(v.s) + ' MPa frente a ' + f1(v.sadm) + ' MPa admisibles'],
+    ['Aprovechamiento', f0(100 * v.aprov) + ' %'],
+    ['Veredicto', v.cumple ? 'CUMPLE' : 'NO CUMPLE'],
+    ['Acero del anillo', f2(F.acero) + ' t'],
+  ]);
+
+  if (F.codales.length) {
+    s += `<h3>Codales interiores</h3>`;
+    s += tabla(['Dirección', 'Número', 'Longitud (m)', 'Banda tributaria (m)',
+                'Perfil', 'N (kN)', 'Nb,Rd (kN)', 'Veredicto'],
+      F.codales.map(c => [
+        'Cruzan ' + c.direccion, f0(c.n), f2(c.longitud), f2(c.trib),
+        c.perfil ? c.perfil.nom : '—', f1(c.N),
+        c.pandeo ? f1(c.pandeo.NbRd) : '—',
+        c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
+    s += `<p class="nota">El codal se comprueba a pandeo por su eje débil con la longitud libre
+      entre paramentos, curva c de EN 1993-1-1. Acero de codales: ${f2(F.aceroCodales)} t.</p>`;
+  }
+
+  s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 3 · Planta del recinto, con el
+    perfil hincado, el anillo de coronación y los esfuerzos de cada lado.</figcaption></figure>`;
   return s;
 }
 

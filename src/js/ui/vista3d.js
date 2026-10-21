@@ -30,7 +30,7 @@ const tramas = estratos => estratos.map((L, i) => tramaSuelo(i, L.dr));
 /* ============================================================
    Cámara
    ============================================================ */
-function crearCamara(B, Zvis) {
+export function crearCamara(B, Zvis) {
   const dist = 3.1 * Math.max(B, Zvis, 3.5);
   const ang = 0.60;                                  // ~34° respecto de la normal al muro
   const o = {
@@ -46,7 +46,7 @@ function crearCamara(B, Zvis) {
 }
 
 /** Punto del modelo al plano de imagen. Devuelve [x, y, profundidad]. */
-function proyectar(C, p) {
+export function proyectar(C, p) {
   const vx = p[0] - C.o.x, vy = p[1] - C.o.y, vz = p[2] - C.o.z;
   const prof = vx * C.f[0] + vy * C.f[1];
   const dx = vx * C.r[0] + vy * C.r[1];
@@ -70,7 +70,7 @@ function areaFirmada(pol) {
 const antihorario = pol => (areaFirmada(pol) < 0 ? pol.slice().reverse() : pol.slice());
 
 /** Extruye un polígono horizontal entre dos cotas, con la normal de cada cara. */
-function prisma(pol2d, zSup, zInf, color, orden, op, trazo) {
+export function prisma(pol2d, zSup, zInf, color, orden, op, trazo) {
   const pol = antihorario(pol2d);
   const caras = [];
   for (let i = 0, n = pol.length; i < n; i++) {
