@@ -7,14 +7,16 @@
     <linearGradient id="acero" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfdce8"/>
     </linearGradient>
+    <!-- Esquinas redondeadas, y lo de fuera transparente: rellenarlo de
+         blanco deja cuatro picos claros en cuanto el icono se ve sobre un
+         fondo que no sea blanco. -->
     <clipPath id="caja">
-      <rect x="0" y="0" width="1024" height="1024"/>
+      <rect x="0" y="0" width="1024" height="1024" rx="184" ry="184"/>
     </clipPath>
   </defs>
 
-  <rect x="0" y="0" width="1024" height="1024" fill="url(#cielo)"/>
-
   <g clip-path="url(#caja)">
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#cielo)"/>
     <!-- el terreno retenido -->
     <rect x="0" y="558.8992000000001" width="1024" height="465.10079999999994" fill="#e0b876"/>
     <rect x="0" y="558.8992000000001" width="1024" height="22.528" fill="#bf9550"/>
