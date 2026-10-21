@@ -244,3 +244,138 @@ export function calcularTirantes(R, cfg) {
     acero: lista.reduce((s, t) => s + t.nCord * CORDON.A / 1e6 * 7850 * t.Ltot / t.sh, 0),
   };
 }
+
+/* ============================================================
+   Estabilidad del conjunto anclado · bloque de Kranz
+   ------------------------------------------------------------
+   Cada tirante por separado puede cumplir y el conjunto caerse
+   igual: si el macizo que contiene los bulbos desliza, se lleva
+   por delante la pantalla y los anclajes con ella. Lo que se
+   comprueba aquí no es el tirante, es ese bloque.
+
+   El bloque va de la pantalla al punto profundo —aquí, la punta,
+   que es la hipótesis de apoyo libre en pie—, sube por una recta
+   hasta el centro del bulbo y cierra con una vertical hasta la
+   superficie. Sobre él actúan su peso con la sobrecarga, el
+   empuje activo que la pantalla le devuelve, el empuje activo de
+   la cara trasera, la reacción del plano de deslizamiento —con
+   rozamiento y cohesión movilizados— y el propio tirante.
+
+   Resolviendo las dos ecuaciones de equilibrio con el rozamiento
+   agotado sale el esfuerzo máximo que el bloque puede dar, A_pos.
+   La seguridad es A_pos / A, que DIN 4125 pide 1,5 en definitivo
+   y 1,3 en provisional.
+
+   Dos simplificaciones, dichas aquí y en la nota de cálculo: los
+   empujes se toman con sus valores efectivos y no se añaden las
+   presiones de agua sobre las caras, que con nivel freático
+   horizontal se compensan en buena medida; y el rozamiento del
+   trasdós no se aplica a la cara trasera del bloque, que es un
+   plano imaginario dentro del terreno.
+   ============================================================ */
+
+/** Empuje activo efectivo acumulado entre dos profundidades, del propio
+    diagrama de la pantalla: así el bloque y el muro hablan del mismo suelo. */
+function empujeEntre(P, dz, z1, z2) {
+  let E = 0;
+  const i1 = Math.max(0, Math.round(z1 / dz)), i2 = Math.min(P.pa.length - 1, Math.round(z2 / dz));
+  for (let i = i1; i < i2; i++) E += 0.5 * (P.pa[i] + P.pa[i + 1]) * dz;
+  return Math.max(E, 0);
+}
+
+/** Peso del bloque, con los pesos efectivos por estrato y la sobrecarga. */
+function pesoBloque(estratos, nfT, q, xM, zD, zM) {
+  const n = 24, dx = xM / n;
+  let W = 0;
+  for (let k = 0; k < n; k++) {
+    const x = (k + 0.5) * dx;
+    const zb = zD - (x / xM) * (zD - zM);              // cota del plano bajo esa vertical
+    const m = 24, dz = zb / m;
+    for (let j = 0; j < m; j++) {
+      const z = (j + 0.5) * dz;
+      let a = 0, L = estratos[estratos.length - 1];
+      for (const s of estratos) { if (z < a + s.e) { L = s; break; } a += s.e; }
+      const g = z > nfT ? (L.gs - 9.81) : L.g;          // efectivo bajo el agua
+      W += g * dz * dx;
+    }
+  }
+  return W + q * xM;
+}
+
+/**
+ * Bloque de Kranz de un nivel de tirantes.
+ * @param {object} o  P, dz, estratos, nfT, q, zPie, phi, c, beta, zM, xM, A
+ * @returns {object}
+ */
+export function bloqueKranz(o) {
+  const { P, dz, estratos, nfT, q, zPie } = o;
+  const xM = Math.max(o.xM, 0.3), zM = Math.max(Math.min(o.zM, zPie - 0.1), 0);
+  const L = Math.hypot(xM, zPie - zM);
+  const cosT = xM / L, sinT = (zPie - zM) / L;          // inclinación del plano
+  const theta = Math.atan2(zPie - zM, xM) * 180 / Math.PI;
+
+  const W = pesoBloque(estratos, nfT, q, xM, zPie, zM);
+  const Ea = empujeEntre(P, dz, 0, zPie);               // lo que la pantalla devuelve al bloque
+  const E1 = empujeEntre(P, dz, 0, zM);                 // activo en la cara trasera vertical
+  const phi = o.phi * Math.PI / 180, rb = o.beta * Math.PI / 180;
+  const tdif = Math.tan(phi - Math.atan2(zPie - zM, xM));
+  const C = o.c * L;
+
+  /* ΣFx y ΣFz con el rozamiento agotado, despejando el esfuerzo posible. */
+  const den = Math.cos(rb) + tdif * Math.sin(rb);
+  const num = Ea - E1 + tdif * W + C * (cosT - tdif * sinT);
+  /* Un esfuerzo posible negativo quiere decir que el bloque no se sostiene ni
+     sin tirante —plano más tendido que el rozamiento y sin cohesión que lo
+     supla—; ahí no hay seguridad que repartir. */
+  const Apos = Math.max(den > 1e-6 ? num / den : 0, 0);
+
+  return {
+    xM, zM, zPie, L, theta, W, Ea, E1, C, Apos,
+    FS: o.A > 0.01 ? Apos / o.A : 99,
+    A: o.A,
+  };
+}
+
+/**
+ * Comprueba el conjunto anclado nivel a nivel. Para cada tirante el bloque
+ * llega hasta el centro de su bulbo y recoge el esfuerzo de todos los
+ * tirantes cuyo bulbo queda dentro, que es lo que sostiene ese macizo.
+ */
+export function kranz(R, exigido, dz) {
+  const T = R.tirantes;
+  if (!T || !T.lista.length || !R.gob) return null;
+  const inp = R.inp;
+  const zPie = inp.H + (R.D != null ? R.D : R.gob.tab.D);
+  const estratos = R.estratos;
+  /* φ′ y c′ medios hasta la punta, los mismos que fijan la cuña activa */
+  let sp = 0, sc = 0, z = 0;
+  estratos.forEach(Lx => {
+    const e = Math.max(+Lx.e || 0, 0);
+    const tramo = Math.max(0, Math.min(z + e, zPie) - z);
+    sp += tramo * (+Lx.phi || 0); sc += tramo * (+Lx.c || 0); z += e;
+  });
+  const phi = sp / zPie, c = sc / zPie;
+
+  const centros = T.lista.map(t => {
+    const rb = t.beta * Math.PI / 180;
+    const Lmed = t.Lw + t.Lb / 2;
+    return { x: Lmed * Math.cos(rb), z: t.z + Lmed * Math.sin(rb) };
+  });
+
+  const niveles = T.lista.map((t, i) => {
+    const xM = centros[i].x;
+    /* esfuerzo de los tirantes anclados dentro de este bloque, por metro */
+    const A = T.lista.reduce((s, u, j) =>
+      s + (centros[j].x <= xM + 1e-6 ? u.N / u.sh : 0), 0);
+    const b = bloqueKranz({ P: R.gob.P, dz, estratos,
+      nfT: inp.nfT, q: inp.q, zPie, phi, c, beta: t.beta,
+      zM: centros[i].z, xM, A });
+    return { nivel: i + 1, z: t.z, ...b, cumple: b.FS >= exigido - 1e-9 };
+  });
+
+  return {
+    niveles, exigido, phi, c,
+    FS: Math.min(...niveles.map(x => x.FS)),
+    cumple: niveles.every(x => x.cumple),
+  };
+}

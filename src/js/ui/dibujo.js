@@ -202,10 +202,13 @@ export function dibujarSeccion(svg, m, R) {
       el('path', { d: `M${xMuro + 12} ${y - 6} l0 12 l-10 -6 z`, fill: '#1f6f4a' }, g);
     }
     const Rk = R && R.apoyosProyecto && R.apoyosProyecto[i] ? R.apoyosProyecto[i].R : null;
+    const Kc = R && R.codales && a.tipo !== 'anclaje'
+      ? R.codales.niveles.find(x => !x.nula && Math.abs(x.z - za) < 0.02) : null;
     texto(g, xMuro + 18, a.tipo === 'anclaje' ? y + 16 : y - 6,
       `${a.etiqueta || ((a.tipo === 'anclaje' ? 'Tirante' : 'Codal') + ' ' + (i + 1))}`
       + ` · z ${za} m`
-      + (Rk !== null ? ` · R ${Rk.toFixed(1)} kN/m` : ''),
+      + (Rk !== null ? ` · R ${Rk.toFixed(1)} kN/m` : '')
+      + (Kc ? ` · ${Kc.perfil.nom} cada ${Kc.sep.toFixed(2).replace('.', ',')} m` : ''),
       { tam: 10.5, color: a.tipo === 'anclaje' ? '#9c3d2e' : '#1f6f4a', peso: 600 });
   });
 

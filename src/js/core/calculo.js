@@ -6,7 +6,8 @@
    ============================================================ */
 import { PERFILES, GRADO_POR_FY, perfilPorNombre,
          discretosDe, discretoPorNombre } from './catalogos.js';
-import { calcularTirantes } from './anclaje.js';
+import { calcularTirantes, kranz } from './anclaje.js';
+import { calcularCodales } from './codal.js';
 
 export const GW = 9.81;      // peso específico del agua (kN/m³)
 export const DZ = 0.02;      // paso de integración (m)
@@ -777,6 +778,24 @@ export function dictamen(R) {
     n: 'Resistencia estimada a partir del N SPT; comprobar con el estudio geotécnico'
      + (R.vert.Vanc ? '. Incluye ' + f1(R.vert.Vanc) + ' kN/m de componente vertical de los '
         + 'tirantes' : '') });
+  if (R.kranz) {
+    R.kranz.niveles.forEach(k => {
+      L.push({ g: 'sistema', c: 'Conjunto anclado · bloque de Kranz hasta el tirante ' + k.nivel,
+        v: 'FS = ' + f2(k.FS) + ' · esfuerzo posible ' + f1(k.Apos) + ' frente a '
+         + f1(k.A) + ' kN/m',
+        e: '≥ ' + f2(R.kranz.exigido), ok: k.cumple,
+        n: 'Macizo entre la pantalla, el centro del bulbo y la punta; DIN 4125' });
+    });
+  }
+  if (R.codales && R.codales.niveles.some(x => !x.nula)) {
+    R.codales.niveles.filter(x => !x.nula).forEach((x, i) => {
+      L.push({ g: 'elemento', c: 'Pandeo del codal del nivel ' + (i + 1),
+        v: x.perfil.nom + ' cada ' + f2(x.sep) + ' m · N = ' + f1(x.N)
+         + ' kN frente a ' + f1(x.NbRd) + ' kN',
+        e: 'N ≤ Nb,Rd', ok: x.cumple,
+        n: 'Eje débil con la luz libre de ' + f2(x.luz) + ' m, curva c de EN 1993-1-1' });
+    });
+  }
   if (R.tirantes) {
     R.tirantes.lista.forEach((t, i) => {
       L.push({ g: 'sistema', c: 'Arrancamiento del tirante ' + (i + 1) + ' · z ' + f2(t.z) + ' m',
@@ -970,6 +989,14 @@ export function calcular(modelo, opciones = {}) {
     R.vert.V = R.vert.Vdesc + R.vert.peso + R.tirantes.Nv;
     R.vert.FS = R.vert.V > 0.01 ? R.vert.Rd / R.vert.V : 99;
   }
+  /* Estabilidad del conjunto anclado. DIN 4125 pide 1,5 en obra definitiva
+     y se admite 1,3 en provisional, que es lo que declara el elemento. */
+  if (R.tirantes) {
+    const provis = /provisional/i.test((m.obra && m.obra.elem) || '');
+    R.kranz = kranz(R, provis ? 1.3 : 1.5, DZ);
+  }
+  /* Codales: de la reacción por metro al perfil y a cuántos hacen falta. */
+  R.codales = calcularCodales(R, m.codal || {});
 
   R.glob = estabilidadGlobal(inp, estratos, gob.P, R.D);
   R.dic = dictamen(R);

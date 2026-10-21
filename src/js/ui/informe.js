@@ -42,6 +42,7 @@ export function generarInforme(R, m, version, F) {
     entradaDatos(R, m),
     terrenoYExcavacion(R, m),
     resultados(R, m),
+    ...(R.codales && R.codales.niveles.some(x => !x.nula) ? [codales(R, m)] : []),
     ...(R.tirantes ? [tirantes(R)] : []),
     graficos(R, m, F),
     ...(F && F.ok && F.vigaElegida ? [recintoDelFoso(F, m)] : []),
@@ -328,6 +329,57 @@ function tirantes(R) {
   T.lista.forEach((t, i) => t.avisos.forEach(a => {
     s += `<p class="nota">Tirante ${i + 1}: ${esc(a)}</p>`;
   }));
+
+  if (R.kranz) {
+    const K = R.kranz;
+    s += `<h3>Estabilidad del conjunto anclado</h3>`;
+    s += `<p class="nota">Cada tirante puede cumplir por separado y caerse el conjunto: si
+      desliza el macizo que contiene los bulbos, se lleva por delante la pantalla. El bloque
+      de Kranz va de la pantalla al pie, sube por una recta hasta el centro del bulbo y cierra
+      con una vertical hasta la superficie; sobre él actúan su peso con la sobrecarga, el
+      empuje que la pantalla le devuelve, el activo de la cara trasera, la reacción del plano
+      con el rozamiento agotado y el propio tirante. Se compara el esfuerzo que el bloque
+      podría dar con el que de verdad lleva.</p>`;
+    s += tabla(['Bloque hasta', 'x del bulbo (m)', 'z del bulbo (m)', 'Plano (°)',
+                'Peso (kN/m)', 'A posible (kN/m)', 'A real (kN/m)', 'FS', 'Veredicto'],
+      K.niveles.map(k => ['Tirante ' + k.nivel, f2(k.xM), f2(k.zM), f1(k.theta),
+        f1(k.W), f1(k.Apos), f1(k.A), f2(k.FS), k.cumple ? 'CUMPLE' : 'NO CUMPLE']));
+    s += `<p class="nota">Seguridad exigida ${f2(K.exigido)} según DIN 4125, que pide 1,5 en
+      obra definitiva y admite 1,3 en provisional. Parámetros medios hasta la punta:
+      φ′ = ${f1(K.phi)}° y c′ = ${f1(K.c)} kPa. Los empujes son los efectivos del propio
+      diagrama de la pantalla; no se añaden presiones de agua sobre las caras del bloque, que
+      con nivel freático horizontal se compensan en buena medida.</p>`;
+  }
+  return s;
+}
+
+/* Los codales, cuando los hay: perfil, separación y cuántos salen. */
+function codales(R, m) {
+  const K = R.codales;
+  const utiles = K.niveles.filter(x => !x.nula);
+  let s = `<h3>Codales</h3>`;
+  s += `<p class="nota">La reacción del apoyo sale en kN por metro de muro; aquí se convierte
+    en piezas. El codal es una barra comprimida que cruza ${f2(K.luz)} m de excavación, así que
+    manda el pandeo por su eje débil, con la luz libre entre paramentos y la curva c de
+    EN 1993-1-1. Se dispone con el alma vertical para que ese pandeo sea horizontal, paralelo
+    al fondo.</p>`;
+  s += tabla(['Nivel', 'z (m)', 'R (kN/m)', 'Perfil', 'Separación (m)', 'Por metro',
+              'N (kN)', 'Nb,Rd (kN)', 'χ', 'kg/m de muro'],
+    utiles.map((x, i) => ['Nivel ' + (i + 1), f2(x.z), f1(x.Rh), x.perfil.nom,
+      f2(x.sep), f2(x.porMetro), f1(x.N), f1(x.NbRd), f2(x.chi), f1(x.kgm)]));
+  if (utiles.some(x => x.n)) {
+    s += lista([
+      ['Codales necesarios', utiles.map((x, i) => (utiles.length > 1 ? 'nivel ' + (i + 1) + ': ' : '')
+        + x.n + ' en ' + f1(R.inp.Lm) + ' m de pantalla').join(' · ')],
+      ['Acero de codales', f2(K.kgTot / 1000) + ' t'],
+    ]);
+  }
+  if (utiles.some(x => x.automatica)) {
+    s += `<p class="nota">Con la separación libre no se ha buscado el perfil más ligero sino el
+      que menos acero deja por metro de muro: un perfil mayor permite espaciarlos más y suele
+      salir más barato que uno pequeño muy repetido.</p>`;
+  }
+  K.avisos.forEach(a => { s += `<p class="nota">${esc(a)}</p>`; });
   return s;
 }
 

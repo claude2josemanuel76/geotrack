@@ -2,7 +2,9 @@
 import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();
 import { calcularTirante, anguloRecomendado, planoRotura, tauLimite,
-         aptoParaBulbo, CORDON } from '../src/js/core/anclaje.js';
+         aptoParaBulbo, bloqueKranz, CORDON } from '../src/js/core/anclaje.js';
+import { calcularCodales, pandeoBarra } from '../src/js/core/codal.js';
+import { VIGAS } from '../src/js/core/catalogos.js';
 import { calcular } from '../src/js/core/calculo.js';
 import { modeloPorDefecto } from '../src/js/core/proyecto.js';
 
@@ -118,6 +120,85 @@ ok(R.dic.R.some(x => x.c.includes('Arrancamiento del tirante')),
    'el dictamen comprueba el arrancamiento');
 console.log('10 integración → vertical', f1(sinT.vert.V), 'kN/m con codal frente a',
   f1(R.vert.V), 'con tirante');
+
+/* 11 · bloque de Kranz: el conjunto anclado */
+const anclada = (H = 6) => {
+  const m = modeloPorDefecto();
+  m.geom.H = H; m.geom.Lm = 24;
+  m.geom.apoyos = [{ z: 1.5, tipo: 'anclaje', k: 20000 }];
+  return calcular(m);
+};
+const RK = anclada();
+ok(RK.kranz && RK.kranz.niveles.length === 1, 'con tirante tiene que haber bloque de Kranz');
+const k1 = RK.kranz.niveles[0];
+ok(k1.W > 0 && k1.Apos > 0, 'peso y esfuerzo posible positivos');
+ok(k1.xM > 0 && k1.zM > RK.tirantes.lista[0].z,
+   'el bloque llega al centro del bulbo, más hondo que la cabeza');
+ok(Math.abs(k1.FS - k1.Apos / k1.A) < 1e-9, 'la seguridad es el cociente de los dos esfuerzos');
+ok(RK.dic.R.some(x => x.c.includes('Kranz')), 'el dictamen comprueba el conjunto anclado');
+console.log('11 Kranz → bloque de', f2(k1.xM), 'm · plano', f1(k1.theta) + '° · W', f1(k1.W),
+  'kN/m · Apos', f1(k1.Apos), 'frente a', f1(k1.A), '· FS', f2(k1.FS));
+
+/* 12 · el bloque responde a la geometría como debe */
+const comunK = { P: RK.gob.P, dz: 0.05, estratos: RK.estratos, nfT: RK.inp.nfT, q: RK.inp.q,
+  zPie: RK.inp.H + RK.D, phi: 30, c: 0, beta: 25, zM: 4, A: 50 };
+const cortoK = bloqueKranz({ ...comunK, xM: 3 });
+const largoK = bloqueKranz({ ...comunK, xM: 9 });
+ok(largoK.W > cortoK.W, 'un bloque más largoK pesa más');
+ok(largoK.Apos > cortoK.Apos, 'y por tanto puede dar más esfuerzo');
+ok(cortoK.Apos === 0, 'un bloque que no se sostiene ni vacío no da esfuerzo posible');
+ok(bloqueKranz({ ...comunK, xM: 6, c: 30 }).Apos > bloqueKranz({ ...comunK, xM: 6 }).Apos,
+   'la cohesión del plano suma');
+ok(RK.kranz.exigido === 1.3, 'en obra provisional se admite 1,3');
+console.log('12 sensibilidad → Apos', f1(cortoK.Apos), 'con 3 m y', f1(largoK.Apos), 'con 9 m');
+
+/* 13 · codales: perfil, separación y cuántos por metro */
+const conCodal = (luz, sep) => {
+  const m = modeloPorDefecto();
+  m.geom.H = 5; m.geom.Lm = 30;
+  m.geom.apoyos = [{ z: 1.2, tipo: 'codal', k: 1e6 }];
+  m.codal = { ...m.codal, luz, sep: sep || 0 };
+  return calcular(m);
+};
+const RC = conCodal(8);
+const c1 = RC.codales.niveles[0];
+ok(RC.codales && !c1.nula, 'con codal tiene que salir perfil');
+ok(c1.N <= c1.NbRd * 1.001 && c1.cumple, 'el axil no puede pasar de la resistencia a pandeo');
+ok(Math.abs(c1.N - c1.Rh * c1.sep) < 1e-6, 'el axil es la reacción por la separación');
+ok(Math.abs(c1.porMetro - 1 / c1.sep) < 1e-9, 'los codales por metro son la inversa');
+ok(c1.n === Math.floor(30 / c1.sep) + 1, 'el número sale de la longitud de pantalla');
+ok(RC.dic.R.some(x => x.c.includes('Pandeo del codal')), 'el dictamen comprueba el pandeo');
+console.log('13 codal → ' + c1.perfil.nom + ' cada ' + f2(c1.sep) + ' m · ' + f2(c1.porMetro)
+  + ' por metro · ' + c1.n + ' uds · ' + f1(c1.kgm) + ' kg/m de muro');
+
+/* 14 · más luz, más pandeo y menos separación */
+const corto2 = conCodal(4).codales.niveles[0];
+const largo2 = conCodal(8).codales.niveles[0];
+ok(largo2.chi < corto2.chi, 'con más luz el coeficiente de pandeo baja');
+ok(largo2.kgm > corto2.kgm, 'y hace falta más acero por metro de muro');
+ok(conCodal(8, 2).codales.niveles[0].sep === 2, 'la separación impuesta se respeta');
+ok(conCodal(8, 2).codales.niveles[0].automatica === false, 'y consta como impuesta');
+/* Con 12 m ningún perfil del catálogo baja de esbeltez 150: en obra eso se
+   resuelve apeando el codal a media luz, no con una barra más. */
+const Rlargo = conCodal(12).codales;
+ok(Rlargo.niveles[0].nula, 'con 12 m de luz no debe proponerse ningún perfil');
+ok(Rlargo.avisos.some(x => x.includes('media luz')), 'y hay que decir por dónde va la salida');
+console.log('14 luz → 4 m: ' + corto2.perfil.nom + ' χ ' + f2(corto2.chi) + ' · 8 m: '
+  + largo2.perfil.nom + ' χ ' + f2(largo2.chi) + ' · 12 m: ninguno, demasiado esbelto');
+
+/* 15 · con separación libre se busca el acero mínimo, no el perfil más ligero */
+const libre = conCodal(8).codales.niveles[0];
+const mejorAMano = VIGAS.map(v => {
+  const pb = pandeoBarra(v, 8, 275 / 1.5, 275);
+  const sep = Math.min(pb.NbRd / libre.Rh, 6);
+  return sep >= 0.99 && pb.lambda <= 150 ? { v, sep, kgm: v.kg * 8 / sep } : null;
+}).filter(Boolean).sort((a, b) => a.kgm - b.kgm)[0];
+ok(mejorAMano && mejorAMano.v.nom === libre.perfil.nom,
+   'debe elegirse el de menos kg por metro de muro, que es ' + (mejorAMano || {}).v?.nom);
+ok(VIGAS.some(v => v.kg < libre.perfil.kg),
+   'el caso de prueba tiene perfiles más ligeros que el elegido, que es lo interesante');
+console.log('15 óptimo → ' + libre.perfil.nom + ' con ' + f1(libre.kgm)
+  + ' kg/m frente al más ligero del catálogo');
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

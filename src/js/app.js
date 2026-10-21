@@ -262,6 +262,52 @@ function pasoTerreno(c) {
   tab.appendChild(tb);
   c.appendChild(tab);
 
+  /* --- los codales: de la reacción por metro a las piezas --- */
+  if (S.m.geom.apoyos.some(a => a.tipo !== 'anclaje')) {
+    subtitulo(c, 'Codales');
+    const K = S.m.codal;
+    const r3 = rejilla(c);
+    campo(r3, 'Luz libre que cruzan (m)', K, 'luz', { tipo: 'number', paso: '0.5' });
+    campo(r3, 'Separación entre codales (m)', K, 'sep',
+          { tipo: 'number', paso: '0.5', marcador: 'automática' });
+    campo(r3, 'Separación máxima admitida (m)', K, 'sepMax', { tipo: 'number', paso: '0.5' });
+    campo(r3, 'Límite elástico fy (MPa)', K, 'fy', { tipo: 'number', paso: '5' });
+    campo(r3, 'Perfil del codal', K, 'perfil', { ancho: true, opciones: [
+      ['', 'Automático · el que menos acero deja por metro de muro'],
+      ...VIGAS.map(v => [v.nom, v.nom + ' · iz ' + f1(Math.sqrt(v.Iz / v.A)) + ' cm · '
+        + f1(v.kg) + ' kg/m']),
+    ]});
+
+    const n2 = document.createElement('p');
+    n2.className = 'ayuda';
+    n2.textContent = 'La luz libre es el ancho de la excavación, que es lo que el codal tiene '
+      + 'que cruzar y lo que fija su pandeo. Con la separación en blanco no se busca el perfil '
+      + 'más ligero sino el que menos acero deja por metro de muro: uno mayor permite '
+      + 'espaciarlos más y suele salir más barato que uno pequeño muy repetido.';
+    c.appendChild(n2);
+
+    const K2 = S.R && S.R.codales;
+    if (K2 && K2.niveles.some(x => !x.nula)) {
+      const g = document.createElement('div');
+      g.className = 'resumen-marco';
+      const b = document.createElement('b');
+      b.textContent = 'Lo que hace falta';
+      g.appendChild(b);
+      const dl = document.createElement('dl');
+      K2.niveles.filter(x => !x.nula).forEach((x, i) => {
+        const dt = document.createElement('dt');
+        dt.textContent = 'Nivel ' + (i + 1) + ' · z ' + f2(x.z) + ' m';
+        const dd = document.createElement('dd');
+        dd.textContent = x.perfil.nom + ' cada ' + f2(x.sep) + ' m · '
+          + f2(x.porMetro) + ' codales por metro de muro'
+          + (x.n ? ' · ' + x.n + ' en los ' + f1(S.m.geom.Lm) + ' m' : '');
+        dl.append(dt, dd);
+      });
+      g.appendChild(dl);
+      c.appendChild(g);
+    }
+  }
+
   /* --- lo que no sale del cálculo de la pantalla: el anclaje en el terreno --- */
   if (S.m.geom.apoyos.some(a => a.tipo === 'anclaje')) {
     subtitulo(c, 'Anclaje de los tirantes al terreno');
@@ -816,8 +862,11 @@ function pintarResultados() {
     f1(a.R) + ' kN/m'));
   comprobaciones(b2, dic.R.filter(x => x.g === 'sistema'));
 
+  /* ---------- los codales, si los hay ---------- */
+  if (R.codales && R.codales.niveles.some(x => !x.nula)) bloqueCodales(p, R.codales);
+
   /* ---------- los tirantes, si los hay ---------- */
-  if (R.tirantes) bloqueTirantes(p, R.tirantes);
+  if (R.tirantes) bloqueTirantes(p, R.tirantes, R.kranz);
 
   /* ---------- bloque 3 · el anillo de coronación ---------- */
   if (esFoso() && S.F && S.F.ok && S.m.foso.viga !== false) bloqueFoso(p, S.F);
@@ -831,8 +880,38 @@ function pintarResultados() {
   });
 }
 
+/* Los codales: de la reacción por metro a las piezas que hay que comprar. */
+function bloqueCodales(p, K) {
+  const utiles = K.niveles.filter(x => !x.nula);
+  seccion(p, utiles.length > 1 ? 'Los codales' : 'El codal', K.cumple);
+  const b = cuerpo(p);
+  dato(b, 'Luz libre que cruzan', f2(K.luz) + ' m');
+  utiles.forEach((x, i) => {
+    if (utiles.length > 1) {
+      const h = document.createElement('h3');
+      h.textContent = 'Nivel ' + (i + 1) + ' · z ' + f2(x.z) + ' m';
+      h.style.marginTop = i ? '12px' : '2px';
+      b.appendChild(h);
+    }
+    dato(b, 'Perfil', x.perfil.nom, true);
+    dato(b, 'Separación', f2(x.sep) + ' m' + (x.automatica ? ' (elegida)' : ' (impuesta)'));
+    dato(b, 'Codales por metro de muro', f2(x.porMetro), true);
+    if (x.n) dato(b, 'Número de codales', x.n + ' en ' + f1(S.m.geom.Lm) + ' m');
+    dato(b, 'Axil por codal', f1(x.N) + ' kN');
+    dato(b, 'Resistencia a pandeo Nb,Rd', f1(x.NbRd) + ' kN');
+    dato(b, 'Esbeltez reducida · χ', f2(x.lambdaBarra) + ' · ' + f2(x.chi));
+    dato(b, 'Acero', f1(x.kgm) + ' kg por metro de muro'
+      + (x.kgTot ? ' · ' + f2(x.kgTot / 1000) + ' t en total' : ''));
+  });
+  K.avisos.forEach(a => {
+    const d = document.createElement('div');
+    d.className = 'aviso'; d.textContent = a;
+    b.appendChild(d);
+  });
+}
+
 /* Los tirantes: lo que hay que perforar y en qué terreno agarra el bulbo. */
-function bloqueTirantes(p, T) {
+function bloqueTirantes(p, T, K) {
   seccion(p, T.lista.length > 1 ? 'Los tirantes' : 'El tirante', T.cumple);
   const b = cuerpo(p);
   T.lista.forEach((x, i) => {
@@ -857,6 +936,9 @@ function bloqueTirantes(p, T) {
       + ' de 0,6" · ' + f0(x.nCord * 140) + ' mm²');
   });
   dato(b, 'Carga vertical sobre la pantalla', f1(T.Nv) + ' kN/m');
+  if (K) {
+    dato(b, 'Conjunto anclado (Kranz)', 'FS = ' + f2(K.FS) + ' · exigido ' + f2(K.exigido), true);
+  }
   T.lista.forEach((x, i) => x.avisos.forEach(a => {
     const d = document.createElement('div');
     d.className = 'aviso';
