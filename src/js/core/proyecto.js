@@ -9,7 +9,7 @@
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
 
-export const ESQUEMA = 8;
+export const ESQUEMA = 9;
 
 /* Suelos de arranque, referenciados por nombre y no por posición. */
 const SUELOS_INICIALES = [
@@ -27,6 +27,8 @@ function sueloInicial(nombre, e, i) {
 export function modeloPorDefecto() {
   return {
     esquema: ESQUEMA,
+    /* tipo: 'pantalla' (muro corrido) o 'foso' (perímetro cerrado) */
+    tipo: 'pantalla',
     obra: { obra:'', cliente:'', ubic:'', expte:'', nnc:'NC-01',
             elem:'Pantalla provisional de contención', redactor:'',
             fecha: new Date().toISOString().slice(0, 10) },
@@ -42,6 +44,9 @@ export function modeloPorDefecto() {
              fyT:270, fyC:300, gM:1.5, sMax:2.5,
              perfil:null, carril:null, soloSBH:true },
     hip: { alfa:0.5, optMin:true, optGrieta:false },
+    /* Foso de perímetro cerrado. B y L son las luces libres en planta. */
+    foso: { B:6.0, L:8.0, zViga:0.30, viga:true, perfil:null, fy:275,
+            arriostramiento:'ninguno', nB:0, nL:0, perfilCodal:null },
     /* marco: cte · asd (factor de seguridad) · lsd (estados límite)
               · ec7 (EN 1997, con enfoque da) · man (criterios del redactor) */
     normativa: { marco:'cte', da:'2', situa:'pt', sensibles:true,
@@ -92,6 +97,12 @@ const MIGRACIONES = {
     if (!p.acero.orientacion) p.acero.orientacion = 'intrados';
     return p;
   },
+  8: p => {                       // 8 → 9: fosos de perímetro cerrado
+    if (!p.tipo) p.tipo = 'pantalla';
+    p.foso = { B:6.0, L:8.0, zViga:0.30, viga:true, perfil:null, fy:275,
+               arriostramiento:'ninguno', nB:0, nL:0, perfilCodal:null, ...(p.foso || {}) };
+    return p;
+  },
 };
 
 export function migrar(p) {
@@ -114,6 +125,7 @@ export function migrar(p) {
     cargas: { ...base.cargas, ...(p.cargas || {}) },
     acero: { ...base.acero, ...(p.acero || {}) },
     hip: { ...base.hip, ...(p.hip || {}) },
+    foso: { ...base.foso, ...(p.foso || {}) },
     normativa: { ...base.normativa, ...(p.normativa || {}) },
   };
   if (!Array.isArray(out.geom.apoyos)) out.geom.apoyos = [];

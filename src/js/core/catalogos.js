@@ -21,6 +21,7 @@ export let PERFILES = [];
 export let CARRILES = [];
 export let SUELOS = [];
 export let ACEROS = [];
+export let VIGAS = [];
 export let GRADO_POR_FY = {};
 export let ORIGENES = [];
 
@@ -58,6 +59,18 @@ function normalizarCarril(c, origen, avisos) {
            origen };
 }
 
+/** Viga de coronación o de reparto. Flecta en horizontal sobre su eje fuerte. */
+function normalizarViga(v, origen, avisos) {
+  const nom = String(v.nom || '').trim();
+  if (!nom) { avisos.push(`${origen}: hay una viga sin nombre; se omite.`); return null; }
+  if (!(num(v.Wy) > 0) || !(num(v.A) > 0)) {
+    avisos.push(`${origen} · ${nom}: faltan Wy o A; se omite.`); return null;
+  }
+  return { nom, serie: v.serie || origen, h: num(v.h), b: num(v.b),
+           A: num(v.A), Iy: num(v.Iy), Wy: num(v.Wy),
+           Iz: num(v.Iz), Wz: num(v.Wz), kg: num(v.kg), origen };
+}
+
 function normalizarSuelo(s, origen, avisos) {
   const n = String(s.n || '').trim();
   if (!n) { avisos.push(`${origen}: hay un suelo sin nombre; se omite.`); return null; }
@@ -82,7 +95,7 @@ function fundir(destino, nuevos, clave) {
  */
 export function cargarCatalogos(lista) {
   const avisos = [];
-  const perfiles = [], carriles = [], suelos = [], aceros = [], origenes = [];
+  const perfiles = [], carriles = [], suelos = [], aceros = [], vigas = [], origenes = [];
 
   (lista || []).forEach(cat => {
     if (!cat || typeof cat !== 'object') { avisos.push('Catálogo ilegible; se omite.'); return; }
@@ -97,6 +110,8 @@ export function cargarCatalogos(lista) {
     }
     if (Array.isArray(cat.carriles))
       fundir(carriles, cat.carriles.map(c => normalizarCarril(c, origen, avisos)).filter(Boolean), 'nom');
+    if (Array.isArray(cat.vigas))
+      fundir(vigas, cat.vigas.map(v => normalizarViga(v, origen, avisos)).filter(Boolean), 'nom');
     if (Array.isArray(cat.suelos))
       fundir(suelos, cat.suelos.map(s => normalizarSuelo(s, origen, avisos)).filter(Boolean), 'n');
     if (Array.isArray(cat.aceros))
@@ -108,7 +123,7 @@ export function cargarCatalogos(lista) {
   if (!suelos.length) avisos.push('No se ha cargado ningún tipo de suelo.');
   if (!aceros.length) avisos.push('No se ha cargado ningún grado de acero.');
 
-  PERFILES = perfiles; CARRILES = carriles; SUELOS = suelos; ACEROS = aceros;
+  PERFILES = perfiles; CARRILES = carriles; SUELOS = suelos; ACEROS = aceros; VIGAS = vigas;
   GRADO_POR_FY = Object.fromEntries(aceros.map(a => [a.fy, a.id]));
   ORIGENES = origenes;
   return { avisos };
@@ -117,3 +132,4 @@ export function cargarCatalogos(lista) {
 /* Búsqueda por nombre: así se guardan las referencias en los proyectos. */
 export const perfilPorNombre = nom => PERFILES.find(t => t.nom === nom) || null;
 export const carrilPorNombre = nom => CARRILES.find(c => c.nom === nom) || null;
+export const vigaPorNombre = nom => VIGAS.find(v => v.nom === nom) || null;
