@@ -279,23 +279,12 @@ export function vistaPlanta(R) {
   s += `<rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${bx.toFixed(1)}"`
      + ` height="${by.toFixed(1)}" fill="#fbfcfd" stroke="none"/>`;
 
-  /* La viga de coronación va debajo, con su ancho real: se tumba con el alma
-     horizontal, así que en planta ocupa su canto h. Encima, el perfil hincado. */
+  /* Primero el perfil hincado y encima la viga de coronación, que es lo que
+     se ve desde arriba: va apoyada sobre las cabezas. Se deja algo de
+     transparencia para que por debajo siga leyéndose la greca del perfil. */
   const unLado = ladosDe(B, L).map(l => ({ lado: l, acero: aceroEnLado(l, P) }));
   const hEl = unLado[0].acero.h;
   const tipoAcero = unLado[0].acero.tipo;
-  if (R.vigaElegida) {
-    const hv = (R.vigaElegida.viga.h || 300) / 1000;
-    const c0 = hEl / 2;                                  // eje de la pared
-    const anc = Math.max(3, hv * es);
-    s += `<rect x="${px(-c0).toFixed(1)}" y="${py(-c0).toFixed(1)}"`
-       + ` width="${(bx + 2 * c0 * es).toFixed(1)}" height="${(by + 2 * c0 * es).toFixed(1)}"`
-       + ` fill="none" stroke="${VIGA}" stroke-width="${anc.toFixed(1)}"`
-       + ` stroke-opacity=".32"/>`;
-    s += `<rect x="${px(-c0).toFixed(1)}" y="${py(-c0).toFixed(1)}"`
-       + ` width="${(bx + 2 * c0 * es).toFixed(1)}" height="${(by + 2 * c0 * es).toFixed(1)}"`
-       + ` fill="none" stroke="${VIGA}" stroke-width="1.2" stroke-opacity=".85"/>`;
-  }
   [...unLado.flatMap(x => x.acero.piezas),
    ...esquinasDe(B, L, hEl).map(e => e.pol)].forEach(pol => {
     s += `<polygon points="${pol.map(([u, v]) =>
@@ -303,6 +292,16 @@ export function vistaPlanta(R) {
        + ` fill="${tono(ACERO, 0.92)}" stroke="rgba(15,25,35,.75)" stroke-width=".9"`
        + ` stroke-linejoin="round"/>`;
   });
+  if (R.vigaElegida) {
+    const hv = (R.vigaElegida.viga.h || 300) / 1000;
+    const anillo = (d, trazo, op) =>
+      `<rect x="${px(-d).toFixed(1)}" y="${py(-d).toFixed(1)}"`
+      + ` width="${(bx + 2 * d * es).toFixed(1)}" height="${(by + 2 * d * es).toFixed(1)}"`
+      + ` fill="none" stroke="${VIGA}" stroke-width="${trazo}" stroke-opacity="${op}"/>`;
+    s += anillo(hEl / 2, Math.max(3, hv * es).toFixed(1), '.5');       // ancho de la viga
+    s += anillo(hEl / 2 + hv / 2, '1.5', '.95');                        // arista exterior
+    s += anillo(hEl / 2 - hv / 2, '1.5', '.95');                        // arista interior
+  }
 
   /* codales */
   (R.codales || []).forEach(c => {
@@ -716,26 +715,28 @@ export function seccionFoso(R, m) {
   const vg = R.vigaElegida;
   if (vg) {
     const yv = yz(zv);
-    const altoV = Math.max(4, pz((vg.viga.b || 150) / 1000));
+    const altoV = Math.max(6, pz((vg.viga.b || 150) / 1000));
     const anchoV = Math.max(5, ((vg.viga.h || 300) / 1000) * escX);
-    [-hEl / 2, Bs + hEl / 2].forEach(uc => {
-      s += `<rect x="${(x(uc) - anchoV / 2).toFixed(1)}" y="${(yv - altoV / 2).toFixed(1)}"`
-         + ` width="${anchoV.toFixed(1)}" height="${altoV.toFixed(1)}" fill="${VIGA}"`
-         + ` stroke="#5e1d12" stroke-width=".8"/>`;
-    });
     /* El codal se dispone con el alma vertical: su eje débil queda vertical y
        por tanto pandea en horizontal, paralelo al fondo de la excavación. En
-       la sección se ve por tanto su canto h. */
+       la sección se ve por tanto su canto h. Va por debajo de la viga, que es
+       contra quien apoya. */
     const cod = (R.codales || []).find(c => c.direccion === 'B');
     if (cod) {
       const altoC = Math.max(4, pz(((cod.perfil && cod.perfil.h) || 200) / 1000));
-      s += `<rect x="${x(0).toFixed(1)}" y="${(yv - altoC / 2).toFixed(1)}"`
-         + ` width="${(Bs * escX).toFixed(1)}" height="${altoC.toFixed(1)}" fill="${CODAL}"`
-         + ` stroke="#0d3d28" stroke-width=".8"/>`;
+      s += `<rect x="${x(-hEl / 2).toFixed(1)}" y="${(yv - altoC / 2).toFixed(1)}"`
+         + ` width="${((Bs + hEl) * escX).toFixed(1)}" height="${altoC.toFixed(1)}"`
+         + ` fill="${CODAL}" stroke="#0d3d28" stroke-width=".8"/>`;
       s += texto(x(Bs / 2), yv - altoC / 2 - 7,
                  (cod.perfil ? cod.perfil.nom + ' · ' : '') + 'N ' + f1(cod.N) + ' kN',
                  CODAL, 10.5, 'middle', 700);
     }
+    /* la viga, por delante de la pared y del codal */
+    [-hEl / 2, Bs + hEl / 2].forEach(uc => {
+      s += `<rect x="${(x(uc) - anchoV / 2).toFixed(1)}" y="${(yv - altoV / 2).toFixed(1)}"`
+         + ` width="${anchoV.toFixed(1)}" height="${altoV.toFixed(1)}" fill="${VIGA}"`
+         + ` stroke="#5e1d12" stroke-width="1.2"/>`;
+    });
     s += texto(x(Bs / 2), yv + Math.max(18, altoV), 'Viga de coronación ' + vg.viga.nom
                + ' · ' + f1(R.q) + ' kN/m', VIGA, 10.5, 'middle', 600);
   }
