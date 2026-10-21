@@ -6,6 +6,7 @@
    ============================================================ */
 import { PERFILES, GRADO_POR_FY, perfilPorNombre,
          discretosDe, discretoPorNombre } from './catalogos.js';
+import { calcularTirantes } from './anclaje.js';
 
 export const GW = 9.81;      // peso específico del agua (kN/m³)
 export const DZ = 0.02;      // paso de integración (m)
@@ -773,7 +774,18 @@ export function dictamen(R) {
   if (R.vert) L.push({ g: 'sistema', c: 'Equilibrio vertical de la pantalla',
     v: 'V = ' + f1(R.vert.V) + ' kN/m frente a ' + f0e(R.vert.Rd) + ' kN/m disponibles',
     e: 'FS ≥ 2,0', ok: R.vert.FS >= 2.0, info: true,
-    n: 'Resistencia estimada a partir del N SPT; comprobar con el estudio geotécnico' });
+    n: 'Resistencia estimada a partir del N SPT; comprobar con el estudio geotécnico'
+     + (R.vert.Vanc ? '. Incluye ' + f1(R.vert.Vanc) + ' kN/m de componente vertical de los '
+        + 'tirantes' : '') });
+  if (R.tirantes) {
+    R.tirantes.lista.forEach((t, i) => {
+      L.push({ g: 'sistema', c: 'Arrancamiento del tirante ' + (i + 1) + ' · z ' + f2(t.z) + ' m',
+        v: 'N = ' + f1(t.N) + ' kN frente a ' + f1(t.Rd) + ' kN de bulbo',
+        e: 'N ≤ Ra,d', ok: t.cumple,
+        n: 'Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, valor presuntivo: '
+         + 'la longitud definitiva se confirma con los ensayos de UNE-EN 1537' });
+    });
+  }
   if (desp) {
     const rel = 100 * Math.abs(desp.vHead) / 1000 / inp.H;
     L.push({ g: 'sistema', c: 'Desplazamiento en cabeza',
@@ -948,6 +960,16 @@ export function calcular(modelo, opciones = {}) {
   }
   R.D = R.elemento === 'carril' ? mj.D : gob.tab.D;
   R.despElem = R.elemento === 'carril' ? R.despC : R.desp;
+
+  /* Tirantes: con la hinca ya decidida se puede situar la cuña activa y, con
+     ella, la longitud libre. Su componente vertical baja a la punta, así que
+     entra en el equilibrio vertical de la pantalla. */
+  R.tirantes = calcularTirantes(R, m.anclaje || {});
+  if (R.tirantes && R.vert) {
+    R.vert.Vanc = R.tirantes.Nv;
+    R.vert.V = R.vert.Vdesc + R.vert.peso + R.tirantes.Nv;
+    R.vert.FS = R.vert.V > 0.01 ? R.vert.Rd / R.vert.V : 99;
+  }
 
   R.glob = estabilidadGlobal(inp, estratos, gob.P, R.D);
   R.dic = dictamen(R);

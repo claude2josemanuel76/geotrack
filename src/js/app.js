@@ -17,6 +17,7 @@ import { vistaPlanta, vistaFoso3D, seccionFoso } from './ui/fosovista.js';
 const $ = s => document.querySelector(s);
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
+const f0 = x => (x === null || x === undefined || !isFinite(x) ? '—' : String(Math.round(x)));
 
 const S = {
   m: null,          // modelo del proyecto
@@ -94,6 +95,7 @@ function campo(cont, etiqueta, obj, clave, o = {}) {
     ctrl = document.createElement('input');
     ctrl.type = o.tipo || 'text';
     if (o.paso) ctrl.step = o.paso;
+    if (o.marcador) ctrl.placeholder = o.marcador;
     ctrl.value = obj[clave] ?? '';
   }
   ctrl.addEventListener('input', () => {
@@ -259,6 +261,56 @@ function pasoTerreno(c) {
   });
   tab.appendChild(tb);
   c.appendChild(tab);
+
+  /* --- lo que no sale del cálculo de la pantalla: el anclaje en el terreno --- */
+  if (S.m.geom.apoyos.some(a => a.tipo === 'anclaje')) {
+    subtitulo(c, 'Anclaje de los tirantes al terreno');
+    const A = S.m.anclaje;
+    const r2 = rejilla(c);
+    campo(r2, 'Inclinación β sobre la horizontal (°)', A, 'beta',
+          { tipo: 'number', paso: '5' });
+    campo(r2, 'Separación horizontal (m)', A, 'sh', { tipo: 'number', paso: '0.5' });
+    campo(r2, 'Diámetro de perforación (mm)', A, 'dp', { tipo: 'number', paso: '10' });
+    campo(r2, 'Rozamiento del bulbo τ (kPa)', A, 'tau',
+          { tipo: 'number', paso: '10', marcador: 'del estrato' });
+    campo(r2, 'Seguridad al arrancamiento', A, 'gA', { tipo: 'number', paso: '0.05' });
+    campo(r2, 'Longitud libre mínima (m)', A, 'libreMin', { tipo: 'number', paso: '0.5' });
+
+    const n = document.createElement('p');
+    n.className = 'ayuda';
+    n.textContent = 'El bulbo tiene que empezar por detrás de la cuña activa, que arranca en '
+      + 'la punta de la pantalla y sube con 45° + φ′/2. Dejando τ en blanco se deduce del '
+      + 'estrato que atraviesa, con valores presuntivos: la longitud de bulbo se confirma '
+      + 'con los ensayos de idoneidad y aceptación de UNE-EN 1537.';
+    c.appendChild(n);
+
+    const t = S.R && S.R.tirantes;
+    if (t) {
+      const g = document.createElement('div');
+      g.className = 'resumen-marco';
+      const b = document.createElement('b');
+      b.textContent = 'Geometría que resulta';
+      g.appendChild(b);
+      const dl = document.createElement('dl');
+      t.lista.forEach((x, i) => {
+        const dt = document.createElement('dt');
+        dt.textContent = 'Tirante ' + (i + 1) + ' · z ' + f2(x.z) + ' m';
+        const dd = document.createElement('dd');
+        dd.textContent = f1(x.N) + ' kN · libre ' + f1(x.Lw) + ' + bulbo ' + f1(x.Lb)
+          + ' = ' + f1(x.Ltot) + ' m · ' + x.nCord + ' cordones de 0,6"'
+          + (x.recomendado !== x.beta ? ' · β más económica: ' + x.recomendado + '°' : '');
+        dl.append(dt, dd);
+      });
+      const dt2 = document.createElement('dt');
+      dt2.textContent = 'Rigidez sugerida';
+      const dd2 = document.createElement('dd');
+      dd2.textContent = t.lista.map(x => Math.round(x.kh)).join(' · ') + ' kN/m/m, '
+        + 'de E·A·cos²β / (longitud libre · separación)';
+      dl.append(dt2, dd2);
+      g.appendChild(dl);
+      c.appendChild(g);
+    }
+  }
 }
 
 function pasoAgua(c) {
@@ -764,6 +816,9 @@ function pintarResultados() {
     f1(a.R) + ' kN/m'));
   comprobaciones(b2, dic.R.filter(x => x.g === 'sistema'));
 
+  /* ---------- los tirantes, si los hay ---------- */
+  if (R.tirantes) bloqueTirantes(p, R.tirantes);
+
   /* ---------- bloque 3 · el anillo de coronación ---------- */
   if (esFoso() && S.F && S.F.ok && S.m.foso.viga !== false) bloqueFoso(p, S.F);
 
@@ -774,6 +829,40 @@ function pintarResultados() {
     d.textContent = a;
     p.appendChild(d);
   });
+}
+
+/* Los tirantes: lo que hay que perforar y en qué terreno agarra el bulbo. */
+function bloqueTirantes(p, T) {
+  seccion(p, T.lista.length > 1 ? 'Los tirantes' : 'El tirante', T.cumple);
+  const b = cuerpo(p);
+  T.lista.forEach((x, i) => {
+    if (T.lista.length > 1) {
+      const h = document.createElement('h3');
+      h.textContent = 'Tirante ' + (i + 1) + ' · z ' + f2(x.z) + ' m';
+      h.style.marginTop = i ? '12px' : '2px';
+      b.appendChild(h);
+    }
+    dato(b, 'Esfuerzo por tirante', f1(x.N) + ' kN', true);
+    dato(b, 'Inclinación adoptada', f1(x.beta) + '°'
+      + (x.recomendado !== x.beta ? ' · más económica ' + x.recomendado + '°' : ''));
+    dato(b, 'Separación horizontal', f2(x.sh) + ' m');
+    dato(b, 'Longitud libre', f2(x.Lw) + ' m');
+    dato(b, 'Longitud de bulbo', f2(x.Lb) + ' m', true);
+    dato(b, 'Longitud total', f2(x.Ltot) + ' m');
+    dato(b, 'Bulbo entre', f2(x.z1) + ' y ' + f2(x.z2) + ' m de profundidad');
+    dato(b, 'Terreno del bulbo', x.capas.join(', ') || '—');
+    dato(b, 'Rozamiento τ adoptado', f0(x.tau) + ' kPa');
+    dato(b, 'Arrancamiento Ra,d', f1(x.Rd) + ' kN');
+    dato(b, 'Tendón', x.nCord + (x.nCord > 1 ? ' cordones' : ' cordón')
+      + ' de 0,6" · ' + f0(x.nCord * 140) + ' mm²');
+  });
+  dato(b, 'Carga vertical sobre la pantalla', f1(T.Nv) + ' kN/m');
+  T.lista.forEach((x, i) => x.avisos.forEach(a => {
+    const d = document.createElement('div');
+    d.className = 'aviso';
+    d.textContent = (T.lista.length > 1 ? 'Tirante ' + (i + 1) + ': ' : '') + a;
+    b.appendChild(d);
+  }));
 }
 
 /* El anillo de coronación: la viga a flexión y compresión, los codales a pandeo. */

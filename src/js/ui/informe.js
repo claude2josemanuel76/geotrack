@@ -42,6 +42,7 @@ export function generarInforme(R, m, version, F) {
     entradaDatos(R, m),
     terrenoYExcavacion(R, m),
     resultados(R, m),
+    ...(R.tirantes ? [tirantes(R)] : []),
     graficos(R, m, F),
     ...(F && F.ok && F.vigaElegida ? [recintoDelFoso(F, m)] : []),
     verificaciones(R, m),
@@ -298,6 +299,38 @@ function muestreoPresiones(R) {
 /* ============================================================
    4 · Gráficos
    ============================================================ */
+/* Los tirantes, cuando los hay: lo que hay que perforar. */
+function tirantes(R) {
+  const T = R.tirantes;
+  let s = `<h3>Tirantes anclados al terreno</h3>`;
+  s += `<p class="nota">El bulbo arranca por detrás de la cuña activa, que sube desde la punta
+    de la pantalla con 45° + φ′/2 = ${f1(T.lista[0].theta)}°, con un resguardo del mayor valor
+    entre 1,5 m y H/5. La longitud libre respeta además el mínimo de UNE-EN 1537 y la de bulbo
+    se mantiene entre 3 y 10 m, que es donde se moviliza entera.</p>`;
+  s += tabla(['Nivel', 'z (m)', 'β (°)', 'N (kN)', 'Libre (m)', 'Bulbo (m)', 'Total (m)',
+              'τ (kPa)', 'Ra,d (kN)'],
+    T.lista.map((t, i) => ['Tirante ' + (i + 1), f2(t.z), f0(t.beta), f1(t.N),
+      f2(t.Lw), f2(t.Lb), f2(t.Ltot), f0(t.tau), f1(t.Rd)]));
+  s += lista([
+    ['Separación horizontal', f2(T.lista[0].sh) + ' m'],
+    ['Diámetro de perforación', f0(T.lista[0].dp) + ' mm'],
+    ['Seguridad al arrancamiento', f2(T.lista[0].gA)],
+    ...T.lista.map((t, i) => ['Tirante ' + (i + 1),
+      t.nCord + (t.nCord > 1 ? ' cordones' : ' cordón') + ' de 0,6" Y1860S7 · bulbo en '
+      + (t.capas.join(' + ') || '—')]),
+    ['Componente vertical sobre la pantalla', f1(T.Nv) + ' kN/m'],
+  ]);
+  s += `<p class="nota">El rozamiento unitario del bulbo es un valor presuntivo deducido del
+    golpeo o de la resistencia sin drenaje del estrato. La longitud definitiva se fija con los
+    ensayos de idoneidad y de aceptación de UNE-EN 1537: ningún tirante se da por bueno sin
+    tirar de él. La componente vertical se ha incluido en el equilibrio vertical de la
+    pantalla.</p>`;
+  T.lista.forEach((t, i) => t.avisos.forEach(a => {
+    s += `<p class="nota">Tirante ${i + 1}: ${esc(a)}</p>`;
+  }));
+  return s;
+}
+
 function graficos(R, m, F) {
   let s = `<h3>Sección transversal</h3>`;
   let fig = '';

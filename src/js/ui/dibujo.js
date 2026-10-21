@@ -124,6 +124,27 @@ export function dibujarSeccion(svg, m, R) {
   el('rect', { x: xMuro - 5, y: yFondo, width: 10, height: yPunta - yFondo,
                fill: '#ffffff', 'fill-opacity': .22 }, svg);
 
+  /* ---------- cuña activa ----------
+     El plano por el que el terreno rompería: arranca en la punta y sube con
+     45° + φ′/2. Es la referencia de la longitud libre de los tirantes, así
+     que se dibuja siempre que haya alguno. */
+  const esc = alto / zMax;                       // px por metro, igual que en vertical
+  const hayTirante = (m.geom.apoyos || []).some(a => a.tipo === 'anclaje');
+  if (hayTirante && R && R.tirantes && R.tirantes.lista.length) {
+    const th = R.tirantes.lista[0].theta * Math.PI / 180;
+    const largo = Math.min((xMuro - izq) / Math.cos(th), (yPunta - y0) / Math.sin(th)) / esc;
+    const g = el('g', {}, svg);
+    el('line', { x1: xMuro, y1: yPunta,
+                 x2: xMuro - largo * Math.cos(th) * esc,
+                 y2: yPunta - largo * Math.sin(th) * esc,
+                 stroke: '#8a94a3', 'stroke-width': 1.1,
+                 'stroke-dasharray': '9 4 2 4' }, g);
+    texto(g, xMuro - largo * Math.cos(th) * esc + 6,
+          yPunta - largo * Math.sin(th) * esc + 14,
+          'cuña activa 45° + φ′/2 = ' + R.tirantes.lista[0].theta.toFixed(0) + '°',
+          { tam: 9.5, color: '#7b8694' });
+  }
+
   /* ---------- apoyos ---------- */
   (m.geom.apoyos || []).forEach((a, i) => {
     const za = +a.z;
@@ -131,16 +152,57 @@ export function dibujarSeccion(svg, m, R) {
     const y = yz(za);
     const g = el('g', {}, svg);
     if (a.tipo === 'anclaje') {
-      el('line', { x1: xMuro, y1: y, x2: xMuro - 92, y2: y + 46,
-                   stroke: '#9c3d2e', 'stroke-width': 2 }, g);
-      el('rect', { x: xMuro - 104, y: y + 40, width: 16, height: 14,
-                   fill: '#9c3d2e', transform: `rotate(26 ${xMuro - 96} ${y + 47})` }, g);
+      /* Con el tirante calculado se dibuja a escala: inclinación de verdad,
+         longitud libre fina y bulbo grueso. Si no cabe en la hoja se corta
+         con la marca de rotura y se acota el total. */
+      const T = R && R.tirantes
+        && R.tirantes.lista.find(t => Math.abs(t.z - za) < 0.02);
+      if (T) {
+        const rb = T.beta * Math.PI / 180;
+        const ux = -Math.cos(rb) * esc, uy = Math.sin(rb) * esc;    // px por metro
+        const pt = Lm2 => [xMuro + ux * Lm2, y + uy * Lm2];
+        const cabe = Math.min(
+          (xMuro - izq - 6) / Math.max(Math.cos(rb) * esc, 1e-6),
+          (A - aba - y - 6) / Math.max(Math.sin(rb) * esc, 1e-6));
+        const cortado = T.Ltot > cabe + 0.01;
+        const Lfin = Math.min(T.Ltot, cabe);
+        const Llib = Math.min(T.Lw, Lfin);
+        const [x1, y1] = pt(Llib), [x2, y2] = pt(Lfin);
+        el('line', { x1: xMuro, y1: y, x2: x1, y2: y1,
+                     stroke: '#9c3d2e', 'stroke-width': 2 }, g);
+        if (Lfin > Llib) {
+          el('line', { x1, y1, x2, y2, stroke: '#9c3d2e', 'stroke-width': 9,
+                       'stroke-linecap': 'round', opacity: .55 }, g);
+          el('line', { x1, y1, x2, y2, stroke: '#9c3d2e', 'stroke-width': 2 }, g);
+        }
+        /* placa de reparto en la cabeza */
+        el('rect', { x: xMuro - 3, y: y - 9, width: 10, height: 18, fill: '#9c3d2e' }, g);
+        if (cortado) {
+          const nx = -uy / esc, ny = ux / esc;                      // normal unitaria
+          [0, 7].forEach(d => el('line',
+            { x1: x2 + nx * 7 - ux / esc * d, y1: y2 + ny * 7 - uy / esc * d,
+              x2: x2 - nx * 7 - ux / esc * d, y2: y2 - ny * 7 - uy / esc * d,
+              stroke: '#9c3d2e', 'stroke-width': 1.4 }, g));
+        }
+        const tx = texto(g, (xMuro + x2) / 2, (y + y2) / 2 - 7,
+          'T' + (i + 1) + ' · ' + T.beta.toFixed(0) + '° · libre '
+          + T.Lw.toFixed(1).replace('.', ',') + ' + bulbo '
+          + T.Lb.toFixed(1).replace('.', ',') + ' m',
+          { tam: 10, peso: 600, color: '#9c3d2e', anc: 'middle' });
+        tx.setAttribute('transform',
+          `rotate(${(T.beta).toFixed(1)} ${(xMuro + x2) / 2} ${(y + y2) / 2 - 7})`);
+      } else {
+        el('line', { x1: xMuro, y1: y, x2: xMuro - 92, y2: y + 46,
+                     stroke: '#9c3d2e', 'stroke-width': 2 }, g);
+        el('rect', { x: xMuro - 104, y: y + 40, width: 16, height: 14,
+                     fill: '#9c3d2e', transform: `rotate(26 ${xMuro - 96} ${y + 47})` }, g);
+      }
     } else {
       el('line', { x1: xMuro + 2, y1: y, x2: W - der, y2: y, stroke: '#1f6f4a', 'stroke-width': 3 }, g);
       el('path', { d: `M${xMuro + 12} ${y - 6} l0 12 l-10 -6 z`, fill: '#1f6f4a' }, g);
     }
     const Rk = R && R.apoyosProyecto && R.apoyosProyecto[i] ? R.apoyosProyecto[i].R : null;
-    texto(g, xMuro + 18, y - 6,
+    texto(g, xMuro + 18, a.tipo === 'anclaje' ? y + 16 : y - 6,
       `${a.etiqueta || ((a.tipo === 'anclaje' ? 'Tirante' : 'Codal') + ' ' + (i + 1))}`
       + ` · z ${za} m`
       + (Rk !== null ? ` · R ${Rk.toFixed(1)} kN/m` : ''),
