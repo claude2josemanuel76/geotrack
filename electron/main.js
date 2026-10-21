@@ -91,6 +91,7 @@ function construirMenu() {
 /* ---------------- catálogos ---------------- */
 ipcMain.handle('catalogos', () => catalogos.cargar());
 ipcMain.handle('geotecnico', () => geotecnico.abrir(win));
+ipcMain.handle('geoTexto', (_e, filas, nombre) => geotecnico.exportarTexto(win, filas, nombre));
 ipcMain.handle('iaEstado', () => ia.estado());
 ipcMain.handle('iaConfigurar', (_e, c) => ia.configurar(c || {}));
 ipcMain.handle('iaCarpeta', () => ia.abrirCarpetaConfig());

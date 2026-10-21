@@ -80,7 +80,7 @@ async function abrir(win) {
   const r = await dialog.showOpenDialog(win, {
     title: 'Abrir estudio geotécnico',
     filters: [
-      { name: 'Estudio geotécnico', extensions: ['pdf', 'csv', 'txt', 'tsv'] },
+      { name: 'Estudio o estratigrafía', extensions: ['pdf', 'csv', 'txt', 'tsv', 'hgeo'] },
       { name: 'Todos los archivos', extensions: ['*'] },
     ],
     properties: ['openFile'],
@@ -93,6 +93,21 @@ async function leer(ruta) {
   const nombre = path.basename(ruta);
   const ext = path.extname(ruta).toLowerCase();
   const avisos = [];
+
+  /* Estratigrafía ya interpretada, venga de donde venga. */
+  if (ext === '.hgeo') {
+    try {
+      const d = JSON.parse(await fs.readFile(ruta, 'utf8'));
+      const estratos = Array.isArray(d) ? d : (d.estratos || []);
+      if (!estratos.length) throw new Error('el archivo no trae ningún estrato');
+      return { ok: true, nombre, ruta, ext, filas: [], hgeo: estratos,
+               notas: String(d.notas || ''), avisos };
+    } catch (e) {
+      return { ok: false, nombre, ruta, ext, filas: [],
+               avisos: ['No se ha podido leer la estratigrafía: ' + String(e.message || e)] };
+    }
+  }
+
   try {
     const res = ext === '.pdf' ? await filasDePdf(ruta) : await filasDeTextoPlano(ruta);
     if (ext === '.pdf' && res.fragmentos < 20) {
@@ -108,4 +123,40 @@ async function leer(ruta) {
   }
 }
 
-module.exports = { abrir, leer };
+const PLANTILLA_HGEO = `
+=============================================================================
+TEXTO DE UN ESTUDIO GEOTÉCNICO EXTRAÍDO POR HINCA SUITE
+
+Para interpretarlo: pide la estratigrafía y guárdala como archivo .hgeo con
+esta forma exacta. Después, en HINCA Suite: Terreno → Importar estudio
+geotécnico… y elige el .hgeo.
+
+{"estratos":[
+  {"nombre":"Relleno antrópico","espesor":1.80,"dr":"gran",
+   "g":17.0,"gs":19.0,"phi":28,"c":0,"cu":null,"N":6}
+ ],
+ "notas":"de qué sondeo se ha tomado, o lo que convenga advertir"}
+
+Unidades: espesor en m · g y gs en kN/m3 · phi en grados · c y cu en kPa.
+Lo que el estudio NO dé va como null: HINCA lo completa desde su biblioteca
+de suelos y lo marca, que es mejor que inventarlo aquí.
+=============================================================================
+
+`;
+
+/** Guarda el texto del estudio, recortado a lo que habla de suelos. */
+async function exportarTexto(win, filas, nombre) {
+  const { dialog } = require('electron');
+  const base = String(nombre || 'estudio').replace(/\.[^.]+$/, '');
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Guardar el texto del estudio para interpretarlo',
+    defaultPath: base + '-texto.txt',
+    filters: [{ name: 'Texto', extensions: ['txt'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  const texto = (filas || []).map(f => f.join('\t')).join('\n');
+  await fs.writeFile(r.filePath, PLANTILLA_HGEO + texto, 'utf8');
+  return { ruta: r.filePath, lineas: (filas || []).length };
+}
+
+module.exports = { abrir, leer, exportarTexto };

@@ -2,7 +2,7 @@
 import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();
 import { numero, analizarTabla, filasDeTexto, sueloParecido,
-         aEstratosDeProyecto } from '../src/js/core/geotecnico.js';
+         aEstratosDeProyecto, normalizarDeIA } from '../src/js/core/geotecnico.js';
 
 let fallos = 0, total = 0;
 const ok = (cond, msg) => { total++; if (!cond) { fallos++; console.log('  FALLO:', msg); } };
@@ -105,6 +105,29 @@ ok(r9.estratos.length === 2, 'deberían leerse las 2 filas de GEO5');
 ok(r9.estratos[0].phi === 29 && r9.estratos[0].c === 5, 'φ′ y c′ de la primera fila');
 ok(r9.estratos[1].g === 20.5, 'γ de la segunda fila');
 console.log('9 formato GEO5 →', r9.estratos.map(e => e.nombre).join(' · '));
+
+/* 10 · estratigrafía ya interpretada: el comportamiento declarado manda, lo
+       que viene se respeta y lo que falta se completa y se marca */
+const hgeo = [
+  { nombre: 'Relleno antrópico', espesor: 1.8, dr: 'gran', g: 17, gs: 19, phi: 28, c: 0, cu: null, N: 6 },
+  { nombre: 'Arcilla firme gris', espesor: 6, dr: 'coh', g: 19.5, gs: 20.5, phi: 25, c: 10, cu: 120, N: 15 },
+];
+const { estratos: eh, avisos: ah } = aEstratosDeProyecto(normalizarDeIA(hgeo));
+ok(eh.length === 2, 'deberían salir 2 estratos');
+ok(eh[0].dr === 'gran' && eh[1].dr === 'coh', 'el comportamiento declarado debe respetarse');
+ok(eh[0].e === 1.8 && eh[1].cu === 120, 'los valores dados no pueden alterarse');
+ok(eh.every(e => e.kh > 0 && e.__asumidos.includes('kh')), 'kh se completa y queda marcado');
+ok(ah.length > 0, 'debe avisarse de lo asumido');
+console.log('10 .hgeo →', eh.map(e => e.n + ' ' + e.e + ' m').join(' · '),
+  '· asumidos en el primero:', eh[0].__asumidos.join(', '));
+
+/* 11 · un .hgeo con cotas en vez de espesores también vale */
+const hc = normalizarDeIA([
+  { nombre: 'Arena', desde: 0, hasta: 2.5, dr: 'gran', phi: 30 },
+  { nombre: 'Grava', desde: 2.5, hasta: 7, dr: 'gran', phi: 38 },
+]);
+ok(hc[0].e === 2.5 && hc[1].e === 4.5, 'los espesores deben salir de las cotas');
+console.log('11 .hgeo con cotas → espesores', hc.map(e => e.e).join(' y '), 'm');
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

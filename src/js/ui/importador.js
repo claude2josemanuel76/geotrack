@@ -47,6 +47,20 @@ export function abrirImportador(origen) {
 
     const cerrar = valor => { fondo.remove(); resolve(valor); };
 
+    /* Estratigrafía ya interpretada: entra por el mismo sitio que todo lo
+       demás, o sea por la tabla de revisión. */
+    const desdeEstratigrafia = (lista, notas) => {
+      const c = aEstratosDeProyecto(normalizarDeIA(lista));
+      estratos = c.estratos;
+      avisos = [
+        'Estratigrafía leída de un archivo interpretado, no del documento '
+        + 'original. Revísala contra el estudio antes de aplicarla.',
+        ...(notas ? ['Nota del archivo: ' + notas] : []),
+        ...c.avisos,
+      ];
+      pintar();
+    };
+
     const interpretar = filas => {
       const r = analizarTabla(filas);
       avisos = [...(origen.avisos || []), ...r.avisos];
@@ -79,6 +93,7 @@ export function abrirImportador(origen) {
       });
 
       if (!estratos.length) {
+        caja.appendChild(bloqueManual());
         caja.appendChild(bloqueIA());
         caja.appendChild(zonaPegar(interpretar, candidatas));
       } else {
@@ -93,6 +108,7 @@ export function abrirImportador(origen) {
         const sum = document.createElement('summary');
         sum.textContent = 'La tabla no es la correcta · pegar otra a mano';
         det.appendChild(sum);
+        det.appendChild(bloqueManual());
         det.appendChild(bloqueIA());
         det.appendChild(zonaPegar(interpretar, candidatas));
         caja.appendChild(det);
@@ -176,6 +192,40 @@ export function abrirImportador(origen) {
       env.className = 'importa-envoltura';
       env.appendChild(t);
       return env;
+    }
+
+    /* Vía sin clave ni coste: la aplicación saca el texto, lo interpreta
+       quien sea fuera —una persona o un asistente— y vuelve como .hgeo. */
+    function bloqueManual() {
+      const d = document.createElement('div');
+      d.className = 'bloque-ia manual';
+      const t = document.createElement('b');
+      t.textContent = 'Interpretarlo fuera, sin clave ni coste';
+      const p = document.createElement('p');
+      p.className = 'ayuda';
+      p.textContent = 'Guarda el texto del estudio en un archivo, pídele la '
+        + 'estratigrafía a quien la vaya a interpretar y vuelve aquí con el '
+        + 'archivo .hgeo que te devuelva. El propio texto lleva dentro las '
+        + 'instrucciones y el formato, así que no hay que explicar nada.';
+      const fila = document.createElement('div');
+      fila.className = 'fila-ia';
+      const b = document.createElement('button');
+      b.className = 'accion';
+      b.textContent = 'Guardar el texto del estudio…';
+      b.onclick = async () => {
+        try {
+          const r = await window.hinca.geoTexto(origen.filas || [], origen.nombre);
+          if (r) {
+            avisos = [...avisos, 'Texto guardado en ' + r.ruta + ' (' + r.lineas
+              + ' líneas). Cuando tengas el .hgeo, vuelve a Importar estudio '
+              + 'geotécnico y elígelo.'];
+            pintar();
+          }
+        } catch (e) { alert('No se ha podido guardar: ' + e.message); }
+      };
+      fila.appendChild(b);
+      d.append(t, p, fila);
+      return d;
     }
 
     /* La interpretación asistida saca el texto del equipo, así que se presenta
@@ -320,7 +370,8 @@ export function abrirImportador(origen) {
 
     (async () => {
       try { ia = await window.hinca.iaEstado(); } catch { ia = { configurada: false }; }
-      interpretar(origen.filas || []);
+      if (origen.hgeo) desdeEstratigrafia(origen.hgeo, origen.notas);
+      else interpretar(origen.filas || []);
     })();
     fondo.addEventListener('mousedown', ev => { if (ev.target === fondo) cerrar(null); });
     document.addEventListener('keydown', function esc(ev) {
