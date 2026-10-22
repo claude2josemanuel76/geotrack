@@ -415,6 +415,7 @@ body.imprimiendo .hoja:last-child { break-after: auto; page-break-after: auto; }
   box-shadow: 0 10px 34px rgba(0,0,0,.28);
   width: min(1180px, 96vw); max-height: 90vh; overflow: auto; padding: 18px 20px 14px;
 }
+.modal.estrecho { width: min(420px, 90vw); }
 .modal h2 { margin: 0 0 4px; font-size: 15px; color: var(--azul-oscuro); }
 .modal > .ayuda { margin: 0 0 10px; }
 .modal details { margin-top: 12px; }

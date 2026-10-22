@@ -1353,12 +1353,30 @@ async function exportarPDF() {
   }
 }
 
+/* Reconocer un estudio escaneado lleva su tiempo —una página por segundo,
+   más o menos—, así que mientras tanto hay que decir en qué va. */
+function avisoLectura(p) {
+  let caja = $('#avisoLectura');
+  if (!p) { if (caja) caja.remove(); return; }
+  if (!caja) {
+    caja = document.createElement('div');
+    caja.id = 'avisoLectura';
+    caja.className = 'modal-fondo';
+    caja.innerHTML = '<div class="modal estrecho"><h2>Leyendo el estudio</h2>'
+      + '<p class="ayuda" id="avisoLecturaTexto"></p></div>';
+    document.body.appendChild(caja);
+  }
+  const verbo = p.fase === 'pintando' ? 'Pintando la página' : 'Reconociendo el texto de la página';
+  $('#avisoLecturaTexto').textContent = `${verbo} ${p.n} de ${p.total}…`;
+}
+
 /* El estudio geotécnico se lee, se revisa y solo entonces entra en el
    proyecto: nada de volcar en silencio lo que diga un PDF. */
 async function importarGeotecnico() {
   let origen = null;
   try { origen = await window.hinca.geotecnico(); }
   catch (e) { alert('No se ha podido abrir el estudio: ' + e.message); return; }
+  finally { avisoLectura(null); }
   if (!origen) return;
   const aceptados = await abrirImportador(origen);
   if (!aceptados || !aceptados.length) return;
@@ -1443,6 +1461,7 @@ async function arrancar() {
   else hacerCalculo();
 
   window.hinca.onAbrirProyecto(p => cargarTexto(p.datos, p.ruta));
+  window.hinca.onGeoProgreso(p => avisoLectura(p));
   window.hinca.onMenu(async acc => {
     switch (acc) {
       case 'nuevo':

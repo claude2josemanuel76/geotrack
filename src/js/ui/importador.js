@@ -8,6 +8,18 @@
    ============================================================ */
 import { analizarTabla, filasDeTexto, aEstratosDeProyecto,
          normalizarDeIA } from '../core/geotecnico.js';
+import { filasDeOcr } from '../core/ocrtabla.js';
+
+/* De las palabras que ha devuelto el OCR, página a página, a filas de celdas.
+   Se hace aquí y no en el proceso principal porque esto es interpretación, y
+   la interpretación vive en el núcleo, donde se puede probar. */
+function filasDelOcr(paginas) {
+  const filas = [];
+  (paginas || []).forEach(p => {
+    if (p && p.palabras && p.palabras.length) filas.push(...filasDeOcr(p).filas);
+  });
+  return filas;
+}
 
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '' : String(x).replace('.', ','));
 
@@ -46,6 +58,9 @@ export function abrirImportador(origen) {
     let trabajando = false;
 
     const cerrar = valor => { fondo.remove(); resolve(valor); };
+
+    /* el botón de OCR solo tiene sentido con un PDF que no se haya leído ya así */
+    const ocrPosible = () => origen.ext === '.pdf' && origen.ruta && !origen.ocr;
 
     /* Estratigrafía ya interpretada: entra por el mismo sitio que todo lo
        demás, o sea por la tabla de revisión. */
@@ -93,6 +108,7 @@ export function abrirImportador(origen) {
       });
 
       if (!estratos.length) {
+        if (ocrPosible()) caja.appendChild(bloqueOcr());
         caja.appendChild(bloqueManual());
         caja.appendChild(bloqueIA());
         caja.appendChild(zonaPegar(interpretar, candidatas));
@@ -108,6 +124,7 @@ export function abrirImportador(origen) {
         const sum = document.createElement('summary');
         sum.textContent = 'La tabla no es la correcta · pegar otra a mano';
         det.appendChild(sum);
+        if (ocrPosible()) det.appendChild(bloqueOcr());
         det.appendChild(bloqueManual());
         det.appendChild(bloqueIA());
         det.appendChild(zonaPegar(interpretar, candidatas));
@@ -192,6 +209,48 @@ export function abrirImportador(origen) {
       env.className = 'importa-envoltura';
       env.appendChild(t);
       return env;
+    }
+
+    /* Hay informes con texto impecable cuya tabla de estratos es una foto
+       pegada en medio. Ahí no hay nada que extraer: hay que mirarla. */
+    function bloqueOcr() {
+      const d = document.createElement('div');
+      d.className = 'bloque-ia manual';
+      const t = document.createElement('b');
+      t.textContent = 'Leer las páginas como imagen';
+      const p = document.createElement('p');
+      p.className = 'ayuda';
+      p.textContent = 'Si la tabla de estratos es una imagen pegada dentro del PDF, '
+        + 'del texto no sale nada. Esto pinta las páginas y las pasa por el '
+        + 'reconocimiento óptico de Windows, aquí, sin mandar nada a ninguna parte.';
+      const fila = document.createElement('div');
+      fila.className = 'fila-ia';
+      const b = document.createElement('button');
+      b.className = 'accion';
+      b.textContent = 'Reconocer el texto de las páginas…';
+      b.onclick = async () => {
+        if (trabajando) return;
+        trabajando = true;
+        b.disabled = true;
+        b.textContent = 'Reconociendo…';
+        try {
+          const r = await window.hinca.geoOcr(origen.ruta);
+          if (r && r.ocr) {
+            origen.ocr = r.ocr;
+            origen.avisos = r.avisos || [];
+            origen.filas = filasDelOcr(r.ocr);
+            interpretar(origen.filas);
+            return;
+          }
+          avisos = [...avisos, ...((r && r.avisos) || ['No se ha podido reconocer el PDF.'])];
+          pintar();
+        } catch (e) {
+          alert('No se ha podido reconocer el PDF: ' + e.message);
+        } finally { trabajando = false; }
+      };
+      fila.appendChild(b);
+      d.append(t, p, fila);
+      return d;
     }
 
     /* Vía sin clave ni coste: la aplicación saca el texto, lo interpreta
@@ -370,8 +429,11 @@ export function abrirImportador(origen) {
 
     (async () => {
       try { ia = await window.hinca.iaEstado(); } catch { ia = { configurada: false }; }
-      if (origen.hgeo) desdeEstratigrafia(origen.hgeo, origen.notas);
-      else interpretar(origen.filas || []);
+      if (origen.hgeo) { desdeEstratigrafia(origen.hgeo, origen.notas); return; }
+      if (origen.ocr && origen.ocr.length) {
+        origen.filas = filasDelOcr(origen.ocr);
+      }
+      interpretar(origen.filas || []);
     })();
     fondo.addEventListener('mousedown', ev => { if (ev.target === fondo) cerrar(null); });
     document.addEventListener('keydown', function esc(ev) {

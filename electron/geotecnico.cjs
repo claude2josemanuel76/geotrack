@@ -9,13 +9,21 @@
    De un PDF se reconstruyen las filas agrupando los fragmentos de
    texto por su coordenada vertical, que es lo que permite
    recuperar una tabla y no un churro de palabras.
+
+   Si el PDF está escaneado —o trae una capa de texto inservible,
+   que pasa más de lo que parece— se pintan las páginas y se leen
+   con el OCR de Windows. De ahí salen palabras con su caja, que es
+   lo que el núcleo necesita para volver a montar la tabla.
    ============================================================ */
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { dialog } = require('electron');
+const ocr = require('./ocr.cjs');
+const rasterizar = require('./rasterizar.cjs');
 
 const TOLERANCIA_Y = 2.2;        // puntos: fragmentos a la misma altura = misma fila
+const MAX_PAGINAS_OCR = 40;      // pasar de aquí es un rato largo de espera
 
 let pdfjs = null;
 async function cargarPdfjs() {
@@ -64,6 +72,81 @@ async function filasDePdf(ruta) {
   return { filas, fragmentos, paginas };
 }
 
+/**
+ * ¿La capa de texto del PDF sirve para algo?
+ *
+ * No basta con contar fragmentos. Hay informes —el caso típico es un anejo
+ * exportado desde un maquetador viejo— en los que el PDF trae texto pero sin
+ * tabla de caracteres, y lo que se extrae son letras sin sentido. Se ve en
+ * seguida mirando las vocales: un texto en español tiene cerca de la mitad de
+ * vocales entre sus letras, y un churro de glifos, una de cada cinco.
+ */
+function textoAprovechable(filas) {
+  const t = (filas || []).slice(0, 400).map(f => f.join(' ')).join(' ');
+  const letras = (t.match(/[a-záéíóúüñ]/gi) || []).length;
+  /* casi todo cifras: será una tabla, y de eso no hay nada que juzgar */
+  if (letras < 60) return true;
+  const r = (t.match(/[aeiouáéíóú]/gi) || []).length / letras;
+  return r > 0.3 && r < 0.68;
+}
+
+/** Lee un PDF escaneado: pinta cada página y la pasa por el OCR. */
+async function reconocerPdf(ruta, aviso) {
+  const idioma = await ocr.idiomaPreferido();
+  let carpeta = null;
+  try {
+    const r = await rasterizar.paginasAImagen(ruta, {
+      maximo: MAX_PAGINAS_OCR,
+      alCambiar: (n, total) => aviso && aviso({ fase: 'pintando', n, total }),
+    });
+    carpeta = r.carpeta;
+    const paginas = [];
+    for (let i = 0; i < r.imagenes.length; i++) {
+      if (aviso) aviso({ fase: 'leyendo', n: i + 1, total: r.imagenes.length });
+      try {
+        const p = await ocr.reconocer(r.imagenes[i], idioma);
+        paginas.push({ pagina: i + 1, ancho: p.ancho, alto: p.alto,
+                       idioma: p.idioma, palabras: p.palabras });
+      } catch (e) {
+        paginas.push({ pagina: i + 1, palabras: [], error: String(e.message || e) });
+      }
+    }
+    return { paginas, total: r.paginas, idioma, leidas: r.imagenes.length };
+  } finally {
+    await rasterizar.limpiar(carpeta);
+    rasterizar.cerrar();
+  }
+}
+
+/**
+ * Reconoce un PDF entero por imagen. Se usa cuando el documento viene
+ * escaneado y también a petición del usuario, porque hay informes con texto
+ * perfecto cuya tabla de estratos es una foto pegada en medio.
+ */
+async function reconocer(ruta, avisar, motivo) {
+  const nombre = path.basename(ruta);
+  const avisos = [];
+  if (!await ocr.disponible()) {
+    avisos.push('Este equipo no tiene instalado ningún motor de reconocimiento óptico '
+      + 'de Windows, así que no se puede leer la imagen. Copia la tabla a mano abajo, '
+      + 'o instala el paquete de idioma español desde Configuración → Hora e idioma.');
+    return { ok: false, nombre, ruta, ext: '.pdf', filas: [], avisos };
+  }
+  avisos.push((motivo || '') + 'las páginas se han leído con el reconocimiento óptico '
+    + 'de Windows. Revisa los datos con el informe delante, porque el OCR se come '
+    + 'alguna cifra.');
+  const r = await reconocerPdf(ruta, avisar);
+  if (r.leidas < r.total) {
+    avisos.push(`El documento tiene ${r.total} páginas y se han reconocido las `
+      + `${r.leidas} primeras. Si la tabla de estratos está más atrás, extrae esas `
+      + 'páginas a un PDF aparte.');
+  }
+  const fallos = r.paginas.filter(p => p.error).length;
+  if (fallos) avisos.push(`No se han podido leer ${fallos} páginas.`);
+  return { ok: true, nombre, ruta, ext: '.pdf', filas: [], ocr: r.paginas,
+           paginas: r.total, idiomaOcr: r.idioma, avisos };
+}
+
 /** Filas de celdas de un CSV o de un texto plano. */
 async function filasDeTextoPlano(ruta) {
   let txt = await fs.readFile(ruta, 'utf8');
@@ -86,10 +169,14 @@ async function abrir(win) {
     properties: ['openFile'],
   });
   if (r.canceled || !r.filePaths.length) return null;
-  return leer(r.filePaths[0]);
+  const avisar = p => {
+    if (win && !win.isDestroyed()) win.webContents.send('geoProgreso', p);
+  };
+  try { return await leer(r.filePaths[0], avisar); }
+  finally { avisar(null); }
 }
 
-async function leer(ruta) {
+async function leer(ruta, avisar) {
   const nombre = path.basename(ruta);
   const ext = path.extname(ruta).toLowerCase();
   const avisos = [];
@@ -110,10 +197,22 @@ async function leer(ruta) {
 
   try {
     const res = ext === '.pdf' ? await filasDePdf(ruta) : await filasDeTextoPlano(ruta);
-    if (ext === '.pdf' && res.fragmentos < 20) {
-      avisos.push('Este PDF casi no tiene texto: lo más probable es que esté escaneado. '
-        + 'La aplicación no hace reconocimiento óptico, así que tendrás que copiar la '
-        + 'tabla a mano o pedir el estudio en un formato con texto.');
+
+    /* Un PDF sin texto, o con una capa de texto que no dice nada, hay que
+       mirarlo: se pinta y se reconoce. */
+    if (ext === '.pdf') {
+      const escaso = res.fragmentos < 20;
+      const ilegible = !escaso && !textoAprovechable(res.filas);
+      if (escaso || ilegible) {
+        const motivo = escaso
+          ? 'PDF escaneado: '
+          : 'La capa de texto de este PDF es ilegible (le falta la tabla de caracteres '
+            + 'de alguna fuente), así que ';
+        const r = await reconocer(ruta, avisar, motivo);
+        /* sin motor de OCR nos quedamos con lo poco que diera el texto */
+        if (!r.ocr) return { ...r, ok: true, filas: res.filas, paginas: res.paginas };
+        return r;
+      }
     }
     return { ok: true, nombre, ruta, ext, filas: res.filas,
              paginas: res.paginas, avisos };
@@ -159,4 +258,4 @@ async function exportarTexto(win, filas, nombre) {
   return { ruta: r.filePath, lineas: (filas || []).length };
 }
 
-module.exports = { abrir, leer, exportarTexto };
+module.exports = { abrir, leer, reconocer, exportarTexto };

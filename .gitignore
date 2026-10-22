@@ -3,3 +3,7 @@ dist/
 *.log
 publicador/clave-privada.pem
 publicadas/
+
+# Estudios geotécnicos de clientes y lo que se deriva de ellos: nunca al repositorio
+entrenamiento/estudios/
+entrenamiento/privado/

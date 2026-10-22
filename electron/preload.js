@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('hinca', {
   catalogos:       () => ipcRenderer.invoke('catalogos'),
   geotecnico:      () => ipcRenderer.invoke('geotecnico'),
+  geoOcr:          ruta => ipcRenderer.invoke('geoOcr', ruta),
   geoTexto:        (filas, nombre) => ipcRenderer.invoke('geoTexto', filas, nombre),
   iaEstado:        () => ipcRenderer.invoke('iaEstado'),
   iaConfigurar:    c => ipcRenderer.invoke('iaConfigurar', c),
@@ -14,6 +15,7 @@ contextBridge.exposeInMainWorld('hinca', {
   guardar:         (datos, comoNuevo) => ipcRenderer.invoke('guardar', datos, !!comoNuevo),
   version:         () => ipcRenderer.invoke('version'),
   pdf:             nombre => ipcRenderer.invoke('pdf', nombre),
+  onGeoProgreso:   cb => ipcRenderer.on('geoProgreso', (_e, p) => cb(p)),
   onMenu:          cb => ipcRenderer.on('menu', (_e, acc) => cb(acc)),
   onAbrirProyecto: cb => ipcRenderer.on('abrirProyecto', (_e, p) => cb(p)),
 });

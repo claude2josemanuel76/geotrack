@@ -74,24 +74,75 @@ const COLUMNAS = [
   ['hasta',  ['hasta', 'a', 'muro', 'base', 'cota inferior', 'prof. final', 'z final',
               'profundidad final', 'fin', 'profundidad']],
   ['e',      ['e', 'espesor', 'potencia', 'espesores']],
+  /* los alias de una y dos letras cubren lo que el OCR hace con los símbolos
+     griegos de un informe escaneado: φ′ sale como «o'» o «e'», γ como «y» o
+     «7». Solo se buscan como coincidencia exacta del rótulo. */
   ['phi',    ["phi", "fi", "j", "angulo de rozamiento", "angulo rozamiento",
-              "rozamiento interno", "friccion", "phi'", "jef", "phief"]],
+              "rozamiento interno", "friccion", "phi'", "jef", "phief",
+              "o'", "e'", "q'", "0'", "p'"]],
   ['c',      ["c", "c'", 'cohesion', 'cef', 'cohesion efectiva']],
   ['cu',     ['cu', 'su', 'resistencia al corte sin drenaje', 'corte sin drenaje',
               'cohesion sin drenaje', 'qu/2']],
   ['g',      ['g', 'gamma', 'densidad', 'densidad aparente', 'peso especifico',
-              'peso especifico aparente', 'gap', 'gn', 'gd']],
+              'peso especifico aparente', 'gap', 'gn', 'gd', 'y', '7', 'v']],
   ['gs',     ['gsat', 'gsu', 'gs', 'saturado', 'densidad saturada',
-              'peso especifico saturado']],
+              'peso especifico saturado', 'ysat', '7sat', 'vsat',
+              'y sat', '7 sat']],
   ['N',      ['n spt', 'spt', 'nspt', 'golpeo', 'nspt medio', 'n30']],
   ['kh',     ['kh', 'balasto', 'modulo de balasto', 'modulo de reaccion', 'ks']],
   ['dd',     ['d/j', 'd/phi', 'delta/phi', 'dd']],
 ];
 
+/* --- reconocimiento por las unidades -------------------------------
+   Cuando el informe viene escaneado, el OCR destroza los símbolos
+   griegos —γ se lee «Y» o «7», φ′ se lee «e»— pero los paréntesis de
+   unidades los lee bien, porque son letras latinas corrientes. Y en
+   una tabla de geotecnia la unidad casi identifica la columna: kN/m³
+   solo puede ser un peso específico y los grados solo un rozamiento.
+   Por eso esta pasada va PRIMERO: entre «e (°)» como espesor y como
+   ángulo de rozamiento, manda la unidad. -------------------------- */
+/* El separador de «kN/m³» sale a veces como coma o como apóstrofo, y el
+   exponente como «3», como «s» o como nada: de ahí la holgura. El orden
+   importa, porque kN/m² es presión y kN/m³ es peso, y gana el primero que
+   case. */
+const UNIDADES = [
+  [/kpa|mpa|knm2|kgcm2|tm2/, 'presion'],
+  [/knm3|knms|knm|tm3|kgm3/, 'peso'],
+];
+
+function porUnidades(texto) {
+  const t = sinTildes(texto).toLowerCase();
+  /* Se aplasta todo lo que no sea letra o cifra: el OCR mete puntos y comas
+     donde no los hay —«k.N/mS» por «kN/m³»— y así da igual. */
+  const plano = t.replace(/[^a-z0-9]/g, '');
+  for (const [re, tipo] of UNIDADES) {
+    const m = re.exec(plano);
+    if (!m) continue;
+    /* lo que va delante de la unidad es el símbolo de la magnitud */
+    const letras = plano.slice(0, m.index).replace(/[^a-z]/g, '');
+    if (tipo === 'peso') {
+      /* «γsat» pasa por «ysat», «7sat» o «pat»: basta con que suene a saturado */
+      if (/s?[spq]a?t/.test(letras)) return 'gs';
+      return letras.length <= 4 ? 'g' : null;   // un símbolo, no una frase
+    }
+    if (/^[csq]u$/.test(letras)) return 'cu';
+    return /^[cse]$/.test(letras) ? 'c' : null;
+  }
+  /* los grados hay que buscarlos sin aplastar, que el símbolo no es una letra */
+  const g = /[°º]|\bgrados\b/.exec(t.replace(/\s+/g, ''));
+  if (!g) return null;
+  const antes = t.replace(/\s+/g, '').slice(0, g.index);
+  /* «26°» es un dato, no un rótulo; «Nº» es un número de orden, no grados */
+  if (/\d/.test(antes) || /[a-z]$/.test(antes)) return null;
+  return antes.replace(/[^a-z]/g, '').length <= 3 ? 'phi' : null;
+}
+
 /** Empareja el rótulo de una celda con uno de nuestros campos. */
 function campoDe(texto) {
   const k = clave(texto);
   if (!k) return null;
+  const u = porUnidades(texto);
+  if (u) return u;
   for (const [campo, alias] of COLUMNAS) {
     for (const a of alias) {
       if (k === a) return campo;
@@ -147,7 +198,15 @@ export function analizarTabla(filas) {
     siguiente.forEach((c, j) => { if (!campos[j]) campos[j] = campoDe(c); });
   }
   const mapa = {};
-  campos.forEach((c, j) => { if (c && mapa[c] === undefined) mapa[c] = j; });
+  campos.forEach((c, j) => {
+    if (!c) return;
+    if (mapa[c] === undefined) { mapa[c] = j; return; }
+    /* Dos columnas con el mismo rótulo tienen lectura clara en dos casos:
+       dos pesos específicos son el aparente y el saturado, y «Estrato |
+       Descripción» es el número de orden y el nombre. */
+    if (c === 'g' && mapa.gs === undefined) mapa.gs = j;
+    else if (c === 'nombre' && mapa.n === undefined) { mapa.n = mapa.nombre; mapa.nombre = j; }
+  });
 
   /* 3 · filas de datos: las de debajo con suficientes números en su sitio */
   const numericos = ['phi', 'c', 'cu', 'g', 'gs', 'e', 'desde', 'hasta', 'N', 'kh']
@@ -187,18 +246,60 @@ export function analizarTabla(filas) {
     return e;
   });
 
-  /* 5 · espesores a partir de las cotas si no vienen dados */
+  /* 5 · espesores a partir de las cotas si no vienen dados. Se redondea al
+     milímetro: restar cotas deja colas de coma flotante (3,799999…) que no
+     significan nada y afean la pantalla de revisión. */
+  const almm = x => Math.round(x * 1000) / 1000;
   let prev = 0;
   estratos.forEach(e => {
     if (!(e.e > 0)) {
-      if (e.desde !== null && e.hasta !== null) e.e = e.hasta - e.desde;
-      else if (e.hasta !== null) { e.e = e.hasta - prev; e.deducido.push('espesor'); }
+      if (e.desde !== null && e.hasta !== null) e.e = almm(e.hasta - e.desde);
+      else if (e.hasta !== null) { e.e = almm(e.hasta - prev); e.deducido.push('espesor'); }
     }
     if (e.hasta !== null) prev = e.hasta;
     else if (e.e > 0) prev += e.e;
   });
   if (estratos.some(e => !(e.e > 0))) {
     avisos.push('Algún estrato se ha quedado sin espesor: complétalo antes de aplicar.');
+  }
+
+  /* 6 · columnas con datos cuyo rótulo no se ha entendido. Pasa con los
+     escaneos: el OCR casi nunca lee «φ′ (°)» —una letra griega diminuta con
+     apóstrofo— y la columna se queda huérfana con todos sus valores dentro. */
+  const usadas = new Set(Object.values(mapa));
+  const ancho = Math.max(...crudos.map(f => f.length));
+  const huerfanas = [];
+  for (let j = 0; j < ancho; j++) {
+    if (usadas.has(j)) continue;
+    const vs = crudos.map(f => numero(f[j])).filter(Boolean).map(n => n.v);
+    if (vs.length < Math.max(2, Math.ceil(crudos.length / 2))) continue;
+    huerfanas.push({ j, vs });
+  }
+
+  /* Una sola huérfana, φ′ sin asignar, colocada donde va φ′ —detrás de los
+     pesos específicos y delante de las cohesiones— y con valores de ángulo de
+     rozamiento: entonces se propone, diciéndolo. En cualquier otro caso se
+     enseña y decide el usuario, que para eso está la pantalla de revisión. */
+  const tras = Math.max(mapa.g === undefined ? -1 : mapa.g,
+                        mapa.gs === undefined ? -1 : mapa.gs);
+  const antes = Math.min(mapa.c === undefined ? Infinity : mapa.c,
+                         mapa.cu === undefined ? Infinity : mapa.cu);
+  const u = huerfanas[0];
+  if (huerfanas.length === 1 && mapa.phi === undefined && tras >= 0
+      && u.j > tras && u.j < antes && u.vs.every(v => v >= 8 && v <= 50)) {
+    mapa.phi = u.j;
+    estratos.forEach((e, i) => {
+      const n = numero(crudos[i][u.j]);
+      if (n) e.phi = n.v;
+    });
+    avisos.push('No se ha podido leer el rótulo de una columna, pero por dónde está '
+      + '—entre los pesos específicos y las cohesiones— y por sus valores '
+      + `(${u.vs.join(' · ')}) se ha tomado como φ′. Compruébalo con el informe `
+      + 'delante antes de aplicar.');
+  } else {
+    huerfanas.forEach(h => avisos.push('Hay una columna con datos cuyo rótulo no se ha '
+      + `podido leer (valores ${h.vs.join(' · ')}). Si hace falta, copia tú esos números `
+      + 'a la columna que corresponda.'));
   }
 
   return { estratos, cabecera: mapa, avisos };
