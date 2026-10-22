@@ -14,9 +14,9 @@
    paredes, al quedar descubiertas, se dibujan translúcidas para
    que no oculten el fondo.
    ============================================================ */
-import { plantaTablestaca, seccionElemento, engrosar,
+import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe,
          ARISTA, tramaSuelo, tono } from './formas.js';
-import { prisma } from './vista3d.js';
+import { prisma, extruir, barra, norma, cruz, esc3 } from './vista3d.js';
 import { COLOR_GRAN, COLOR_COH } from './dibujo.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -39,15 +39,6 @@ const COTA = '#2f5f96';
    cámara de verdad: tres puntos de fuga, con la convergencia
    vertical suave de cualquier vista aérea.
    ------------------------------------------------------------ */
-const norma = v => {
-  const n = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / n, v[1] / n, v[2] / n];
-};
-const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1],
-                        a[2] * b[0] - a[0] * b[2],
-                        a[0] * b[1] - a[1] * b[0]];
-const esc3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
 function camaraFoso(obj, dist, az, el) {
   const o = { x: obj[0] - dist * Math.sin(az) * Math.cos(el),
               y: obj[1] - dist * Math.cos(az) * Math.cos(el),
@@ -112,84 +103,7 @@ function esquinasDe(B, L, h, mx = -1, my = -1) {
   }));
 }
 
-/**
- * Sección de un perfil en doble te, tumbado con el alma horizontal, que es
- * como se dispone la viga de coronación: así flecta en el plano horizontal
- * sobre su eje fuerte.
- *
- * El catálogo trae canto, ancho y área, pero no espesores. Se deducen del
- * área con la proporción habitual tw ≈ 0,62·tf, resolviendo
- *   A = 2·b·tf + (h − 2·tf)·tw
- * que en los HEB y los IPE cae a menos de un milímetro de la tabla.
- *
- * Devuelve la poligonal en el plano (v, w): v a través del muro, de 0 a h,
- * y w en vertical, de −b/2 a +b/2.
- */
-export function seccionDobleTe(perfil) {
-  const h = Math.max((perfil && perfil.h) || 300, 40) / 1000;
-  const b = Math.max((perfil && perfil.b) || 150, 30) / 1000;
-  const A = Math.max((perfil && perfil.A) || 100, 1) / 1e4;
-  const k = 0.62;
-  const q = 2 * b + k * h;
-  const disc = q * q - 8 * k * A;
-  let tf = disc > 0 ? (q - Math.sqrt(disc)) / (4 * k) : 0.10 * h;
-  tf = Math.min(Math.max(tf, 0.004), 0.22 * h);
-  const tw = Math.min(Math.max(k * tf, 0.003), 0.55 * b);
-  const w2 = b / 2, t2 = tw / 2;
-  return {
-    h, b, tf, tw,
-    pts: [[0, -w2], [tf, -w2], [tf, -t2], [h - tf, -t2], [h - tf, -w2], [h, -w2],
-          [h, w2], [h - tf, w2], [h - tf, t2], [tf, t2], [tf, w2], [0, w2]],
-  };
-}
 
-/**
- * Caras de un sólido extruido entre dos secciones homólogas ya en 3D.
- * Las normales se orientan hacia fuera comparando con el centro de la pieza,
- * que es lo robusto cuando el marco local no es dextrógiro.
- */
-function extruir(A, B, color, orden, op, trazo) {
-  const n = A.length, caras = [];
-  const cen = [0, 0, 0];
-  [...A, ...B].forEach(q2 => { cen[0] += q2[0]; cen[1] += q2[1]; cen[2] += q2[2]; });
-  cen[0] /= 2 * n; cen[1] /= 2 * n; cen[2] /= 2 * n;
-
-  const mete = pts => {
-    const u = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]];
-    const v = [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]];
-    const c = cruz(u, v);
-    if (Math.hypot(c[0], c[1], c[2]) < 1e-12) return;
-    let nr = norma(c);
-    const g = [0, 0, 0];
-    pts.forEach(q2 => { g[0] += q2[0]; g[1] += q2[1]; g[2] += q2[2]; });
-    g[0] /= pts.length; g[1] /= pts.length; g[2] /= pts.length;
-    if (esc3(nr, [g[0] - cen[0], g[1] - cen[1], g[2] - cen[2]]) < 0) {
-      nr = [-nr[0], -nr[1], -nr[2]];
-    }
-    const luz = 0.74 + 0.26 * Math.abs(nr[1]) + 0.24 * Math.max(0, nr[2]);
-    caras.push({ pts, nor: nr, fill: tono(color, luz), orden, op, trazo });
-  };
-
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    mete([A[i], A[j], B[j], B[i]]);
-  }
-  mete(A.slice().reverse());
-  mete(B.slice());
-  return caras;
-}
-
-/**
- * Barra horizontal de sección dada, de a a b en planta.
- * @param secc poligonal (v, w) de la sección
- * @param dirV dirección horizontal del eje v
- * @param zc   cota del eje de la barra
- * @param v0   desplazamiento del origen de v
- */
-function barra(secc, a, b, dirV, zc, v0, color, orden, op, trazo) {
-  const en = q2 => ([v, w]) => [q2[0] + (v0 + v) * dirV[0], q2[1] + (v0 + v) * dirV[1], zc + w];
-  return extruir(secc.map(en(a)), secc.map(en(b)), color, orden, op, trazo);
-}
 
 /** Nombre del elemento hincado, para rotular. */
 const elementoDe = P => (P.elemento === 'carril' && P.mejorCarril

@@ -14,7 +14,7 @@
    Ejes del modelo: x recorre el muro, y entra hacia el terreno
    retenido, z hacia arriba (coronación en z = 0).
    ============================================================ */
-import { plantaTablestaca, seccionElemento, engrosar, tono,
+import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe, tono,
          CAPAS, ARISTA, tramaSuelo } from './formas.js';
 
 const f1 = x => x.toFixed(1).replace('.', ',');
@@ -30,13 +30,17 @@ const tramas = estratos => estratos.map((L, i) => tramaSuelo(i, L.dr));
 /* ============================================================
    Cámara
    ============================================================ */
-export function crearCamara(B, Zvis) {
+export function crearCamara(B, Zvis, angulo, alto) {
   const dist = 3.1 * Math.max(B, Zvis, 3.5);
-  const ang = 0.60;                                  // ~34° respecto de la normal al muro
+  const ang = angulo === undefined ? 0.60 : angulo;  // ~34° respecto de la normal al muro
   const o = {
     x: B / 2 - dist * Math.sin(ang),
     y: -dist * Math.cos(ang),                        // negativo: dentro de la excavación
-    z: 0.46 * Zvis + 1.4,                            // por encima de la coronación
+    /* Subir o bajar el ojo cambia el punto de vista sin inclinar la cámara:
+       la mirada sigue siendo horizontal y las verticales, verticales. Es el
+       mismo recurso del objetivo descentrado de la fotografía de
+       arquitectura. */
+    z: (0.46 * Zvis + 1.4) * (alto === undefined ? 1 : alto),
   };
   /* Mirada horizontal al centro del muro: sin cabeceo no hay tercer punto de fuga. */
   let fx = B / 2 - o.x, fy = -o.y;
@@ -91,8 +95,66 @@ export function prisma(pol2d, zSup, zInf, color, orden, op, trazo) {
   return caras;
 }
 
+/* Vectores, para las piezas que no se extruyen en vertical. */
+export const norma = v => {
+  const n = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / n, v[1] / n, v[2] / n];
+};
+export const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1],
+                               a[2] * b[0] - a[0] * b[2],
+                               a[0] * b[1] - a[1] * b[0]];
+export const esc3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/**
+ * Caras de un sólido extruido entre dos secciones homólogas ya en 3D.
+ * Las normales se orientan hacia fuera comparando con el centro de la pieza,
+ * que es lo robusto cuando el marco local no es dextrógiro.
+ */
+export function extruir(A, B, color, orden, op, trazo) {
+  const n = A.length, caras = [];
+  const cen = [0, 0, 0];
+  [...A, ...B].forEach(q2 => { cen[0] += q2[0]; cen[1] += q2[1]; cen[2] += q2[2]; });
+  cen[0] /= 2 * n; cen[1] /= 2 * n; cen[2] /= 2 * n;
+
+  const mete = pts => {
+    const u = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]];
+    const v = [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]];
+    const c = cruz(u, v);
+    if (Math.hypot(c[0], c[1], c[2]) < 1e-12) return;
+    let nr = norma(c);
+    const g = [0, 0, 0];
+    pts.forEach(q2 => { g[0] += q2[0]; g[1] += q2[1]; g[2] += q2[2]; });
+    g[0] /= pts.length; g[1] /= pts.length; g[2] /= pts.length;
+    if (esc3(nr, [g[0] - cen[0], g[1] - cen[1], g[2] - cen[2]]) < 0) {
+      nr = [-nr[0], -nr[1], -nr[2]];
+    }
+    const luz = 0.74 + 0.26 * Math.abs(nr[1]) + 0.24 * Math.max(0, nr[2]);
+    caras.push({ pts, nor: nr, fill: tono(color, luz), orden, op, trazo });
+  };
+
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    mete([A[i], A[j], B[j], B[i]]);
+  }
+  mete(A.slice().reverse());
+  mete(B.slice());
+  return caras;
+}
+
+/**
+ * Barra horizontal de sección dada, de a a b en planta.
+ * @param secc poligonal (v, w) de la sección
+ * @param dirV dirección horizontal del eje v
+ * @param zc   cota del eje de la barra
+ * @param v0   desplazamiento del origen de v
+ */
+export function barra(secc, a, b, dirV, zc, v0, color, orden, op, trazo) {
+  const en = q2 => ([v, w]) => [q2[0] + (v0 + v) * dirV[0], q2[1] + (v0 + v) * dirV[1], zc + w];
+  return extruir(secc.map(en(a)), secc.map(en(b)), color, orden, op, trazo);
+}
+
 /* ============================================================ */
-export function vista3D(R) {
+export function vista3D(R, cam = {}) {
   if (!R || !R.gob) return svgVacio('Calcula para ver la perspectiva.');
 
   const { inp, gob, estratos } = R;
@@ -133,10 +195,24 @@ export function vista3D(R) {
 
   const Zvis = Math.min(Ztot, H + Math.max(1.5, 0.6 * H));
   const recortado = Zvis < Ztot - 0.05;
-  const Yd = Math.min(2.4, Math.max(1.3, 0.24 * Zvis)), Yex = 0.45 * Yd;
+  /* Con tirantes hace falta ver el trasdós: se profundiza el bloque de
+     terreno hasta donde llega una buena parte del anclaje y se gira la
+     cámara, porque de frente el tirante se escorza a nada. */
+  const tirantes = (R.tirantes && R.tirantes.lista) || [];
+  const oblicua = tirantes.length > 0;
+  const alcance = tirantes.reduce((t, x) =>
+    Math.max(t, x.Ltot * Math.cos(x.beta * Math.PI / 180)), 0);
+  const Yd = oblicua
+    ? Math.max(2.4, Math.min(0.55 * alcance, 1.3 * inp.H))
+    : Math.min(2.4, Math.max(1.3, 0.24 * Zvis));
+  const Yex = 0.45 * Math.min(Yd, 2.4);
   const yT = hEl / 2, yI = -hEl / 2;
 
-  const C = crearCamara(B, Zvis);
+  const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+  const az = num(cam.az, oblicua ? 0.95 : 0.60);
+  const alto = Math.min(Math.max(num(cam.alto, 1), 0.15), 3);
+  const zoom = Math.min(Math.max(num(cam.zoom, 1), 0.35), 4);
+  const C = crearCamara(B, Zvis, az, alto);
   const caras = [];
   const add = (pts, fill, orden, nor, op = 1, trazo = ARISTA) =>
     caras.push({ pts, fill, orden, nor, op, trazo });
@@ -165,11 +241,20 @@ export function vista3D(R) {
   estratos.forEach((L, i) => {
     const z1 = -ac, z2 = -Math.min(ac + L.e, Zvis); ac += L.e;
     if (-z1 >= Zvis) return;
+    /* Las dos caras laterales y la del fondo del trasdós: el bloque tiene
+       que estar cerrado por todos lados para que la vista pueda girar sin
+       enseñar el interior hueco. El descarte de caras ocultas se encarga de
+       que solo se pinte la que mira a la cámara. */
     add([[0, yCorte, z1], [0, Yd, z1], [0, Yd, z2], [0, yCorte, z2]],
         relleno(i), 1, [-1, 0, 0], OPACO);
+    add([[B, yCorte, z1], [B, Yd, z1], [B, Yd, z2], [B, yCorte, z2]],
+        relleno(i), 1, [1, 0, 0], OPACO);
+    add([[0, Yd, z1], [B, Yd, z1], [B, Yd, z2], [0, Yd, z2]],
+        relleno(i), 1, [0, 1, 0], OPACO);
     if (z2 < -H) {
       const za = Math.min(z1, -H);
       add([[0, yT, za], [0, -Yex, za], [0, -Yex, z2], [0, yT, z2]], relleno(i), 1, [-1, 0, 0], OPACO);
+      add([[B, yT, za], [B, -Yex, za], [B, -Yex, z2], [B, yT, z2]], relleno(i), 1, [1, 0, 0], OPACO);
       /* frente de la caja bajo la excavación: es lo que la cierra y le da
          el aspecto de bloque de GEO5 en vez de una lámina suelta */
       add([[0, -Yex, za], [B, -Yex, za], [B, -Yex, z2], [0, -Yex, z2]],
@@ -239,11 +324,14 @@ export function vista3D(R) {
   const y0 = Math.min(...ys), y1m = Math.max(...ys);
   const HS = Math.round(Math.max(440, Math.min(690,
     (W - mgIzq - mgDer) * (y1m - y0) / Math.max(x1m - x0, 1e-6) + mgSup + mgInf)));
-  const es = Math.min((W - mgIzq - mgDer) / Math.max(x1m - x0, 1e-6),
-                      (HS - mgSup - mgInf) / Math.max(y1m - y0, 1e-6));
+  const es = zoom * Math.min((W - mgIzq - mgDer) / Math.max(x1m - x0, 1e-6),
+                             (HS - mgSup - mgInf) / Math.max(y1m - y0, 1e-6));
+  /* centrado en el hueco útil, para que el zoom crezca desde el medio */
+  const dx0 = (mgIzq + W - mgDer) / 2 - (x0 + x1m) / 2 * es;
+  const dy0 = HS / 2 - (y0 + y1m) / 2 * es;
   const pr = p => {
     const q = proyectar(C, p);
-    return [mgIzq + (q[0] - x0) * es, mgSup + (q[1] - y0) * es];
+    return [dx0 + q[0] * es, dy0 + q[1] * es];
   };
   const poly = pts => pts.map(p => pr(p).map(v => v.toFixed(1)).join(',')).join(' ');
   const dist = c => {
@@ -313,41 +401,75 @@ export function vista3D(R) {
   /* --- viga de atado: corre a lo largo del muro por la cara de excavación,
          y es contra ella contra la que topan codales y tirantes --- */
   const VIGA_AT = '#9c3d2e';
-  (R.atado && R.atado.usar ? R.atado.niveles : []).forEach(x => {
-    if (x.nula) return;
-    const hv = x.viga.h / 1000, bv = x.viga.b / 1000;
-    const cara = [[0, yI - hv], [B, yI - hv], [B, yI], [0, yI]];
-    prisma(cara, -x.z + bv / 2, -x.z - bv / 2, VIGA_AT, 7, 1, 'rgba(70,24,16,.55)')
-      .filter(visible)
-      .map(c => ({ c, d: c.pts.reduce((t, p) =>
-        t + Math.hypot(p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z), 0) / c.pts.length }))
+  /* Las caras se pintan de lejos a cerca, como el resto, pero sueltas: van
+     por delante del terreno porque la viga está en la excavación. */
+  const pintar = (caras2, op) => {
+    caras2.filter(visible)
+      .map(c => ({ c, d: c.pts.reduce((t, q) =>
+        t + Math.hypot(q[0] - C.o.x, q[1] - C.o.y, q[2] - C.o.z), 0) / c.pts.length }))
       .sort((a2, b2) => b2.d - a2.d)
       .forEach(({ c }) => {
-        s += `<polygon points="${c.pts.map(p => pr(p).map(v => v.toFixed(1)).join(',')).join(' ')}"`
-           + ` fill="${c.fill}" stroke="${c.trazo}" stroke-width="0.5"`
-           + ` stroke-linejoin="round"/>`;
+        s += `<polygon points="${c.pts.map(q => pr(q).map(v => v.toFixed(1)).join(',')).join(' ')}"`
+           + ` fill="${c.fill}" fill-opacity="${op === undefined ? c.op : op}"`
+           + ` stroke="${c.trazo}" stroke-width="0.5" stroke-linejoin="round"/>`;
       });
-    /* el rótulo, fuera del muro: encima de la viga se perdía */
-    const et = pr([-0.12, yI - hv, -x.z]);
-    s += `<text x="${(et[0] - 6).toFixed(1)}" y="${(et[1] - 5).toFixed(1)}" font-size="9.5"`
-       + ` fill="${VIGA_AT}" text-anchor="end">atado ${esc(x.viga.nom)}</text>`;
+  };
+
+  (R.atado && R.atado.usar ? R.atado.niveles : []).forEach(x => {
+    if (x.nula) return;
+    const hv = x.viga.h / 1000;
+    /* Con su sección: alma horizontal, que es como trabaja. */
+    const sec = seccionDobleTe(x.viga);
+    pintar(barra(sec.pts, [0, yI], [B, yI], [0, -1], -x.z, 0,
+                 VIGA_AT, 7, 1, 'rgba(70,24,16,.5)'));
+    /* el rótulo, por el extremo libre del muro: encima de la viga se perdía */
+    const et = pr([B + 0.15, yI - hv, -x.z]);
+    s += `<text x="${(et[0] + 6).toFixed(1)}" y="${(et[1] - 3).toFixed(1)}" font-size="9.5"`
+       + ` fill="${VIGA_AT}">atado ${esc(x.viga.nom)}</text>`;
   });
 
-  /* --- codales y tirantes --- */
+  /* --- codales y tirantes ---
+     El tirante va por DETRÁS del paramento, metido en el terreno retenido.
+     Pintado opaco encima de todo parecía estar delante, así que se dibuja
+     con la convención de delineación para lo que queda oculto: la longitud
+     libre a trazos y el bulbo como un trazo grueso y suave. Lo que de
+     verdad lo arregla, de todos modos, es la cámara: de frente al muro el
+     tirante se escorza a nada, y por eso la vista gira al trasdós. */
   (R.apoyosProyecto || []).forEach(ap => {
     const col = ap.tipo === 'anclaje' ? '#9c3d2e' : '#B23A1E';
+    const tir = ap.tipo === 'anclaje' && R.tirantes
+      ? R.tirantes.lista.find(t => Math.abs(t.z - ap.z) < 0.02) : null;
+
     [0.3, 0.7].forEach(fx => {
-      const a = pr([B * fx, yI, -ap.z]);
-      const c = ap.tipo === 'anclaje'
-        ? pr([B * fx, Yd * 0.85, -ap.z - Yd * 0.5])
-        : pr([B * fx, -Yex * 0.85, -ap.z]);
-      s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${c[0].toFixed(1)}"`
-         + ` y2="${c[1].toFixed(1)}" stroke="${col}" stroke-width="4.5" stroke-linecap="round"/>`;
-      s += `<circle cx="${a[0].toFixed(1)}" cy="${a[1].toFixed(1)}" r="3" fill="${col}"/>`;
+      if (tir) {
+        const rb = tir.beta * Math.PI / 180;
+        const cb = Math.cos(rb), sb = Math.sin(rb);
+        const en = Lt => [B * fx, yI + Lt * cb, -ap.z - Lt * sb];
+        /* se recorta en el borde del bloque dibujado */
+        const Lmax = Math.max((Yd - yI) / Math.max(cb, 1e-6), 0.4);
+        const Lw = Math.min(tir.Lw, Lmax), Lt = Math.min(tir.Ltot, Lmax);
+        {
+          const a2 = pr(en(0)), b2 = pr(en(Lw)), c2 = pr(en(Lt));
+          s += `<line x1="${a2[0].toFixed(1)}" y1="${a2[1].toFixed(1)}"`
+             + ` x2="${b2[0].toFixed(1)}" y2="${b2[1].toFixed(1)}" stroke="${col}"`
+             + ` stroke-width="2.2" stroke-dasharray="7 5" opacity=".75"/>`;
+          if (Lt > Lw) s += `<line x1="${b2[0].toFixed(1)}" y1="${b2[1].toFixed(1)}"`
+             + ` x2="${c2[0].toFixed(1)}" y2="${c2[1].toFixed(1)}" stroke="${col}"`
+             + ` stroke-width="8" stroke-linecap="round" opacity=".38"/>`;
+        }
+        const a3 = pr(en(0));
+        s += `<circle cx="${a3[0].toFixed(1)}" cy="${a3[1].toFixed(1)}" r="3.4" fill="${col}"/>`;
+      } else {
+        const a = pr([B * fx, yI, -ap.z]);
+        const c = pr([B * fx, -Yex * 0.85, -ap.z]);
+        s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${c[0].toFixed(1)}"`
+           + ` y2="${c[1].toFixed(1)}" stroke="${col}" stroke-width="4.5" stroke-linecap="round"/>`;
+        s += `<circle cx="${a[0].toFixed(1)}" cy="${a[1].toFixed(1)}" r="3" fill="${col}"/>`;
+      }
     });
-    const et = pr([B * 0.7, ap.tipo === 'anclaje' ? Yd * 0.85 : -Yex * 0.85, -ap.z]);
-    s += `<text x="${(et[0] + 7).toFixed(1)}" y="${(et[1] + 4).toFixed(1)}" font-size="9.5"`
-       + ` fill="${col}">${f1(ap.R)} kN/m</text>`;
+    const et = pr([B + 0.15, yI, -ap.z]);
+    s += `<text x="${(et[0] + 6).toFixed(1)}" y="${(et[1] + 11).toFixed(1)}" font-size="9.5"`
+       + ` fill="${col}">${f1(ap.R)} kN/m${tir ? ' · ' + f1(tir.Ltot) + ' m' : ''}</text>`;
   });
 
   /* --- rótulos de estrato, al margen --- */
@@ -407,9 +529,13 @@ export function vista3D(R) {
              ? ` · cara ancha hacia ${orient === 'trasdos' ? 'el terreno' : 'la excavación'}` : ''))
      + `</text>`;
   s += `<text x="12" y="${HS - 8}" font-size="9" fill="#66716B">`
-     + `Perspectiva cónica de dos puntos de fuga desde la excavación. La parte hincada `
-     + `se ve a través del terreno.`
+     + `Arrastra para girar y subir el punto de vista · rueda para acercar · doble clic `
+     + `para la vista inicial. La mirada se mantiene horizontal: las verticales no convergen.`
      + (esCarril ? ' Entre ' + nomEl + 'es no se entiba: el terreno salva el vano por arqueo.' : '')
+     + `</text>`;
+  s += `<text x="${W - 12}" y="${HS - 8}" font-size="9" fill="#9aa6b4" text-anchor="end">`
+     + `giro ${Math.round(az * 180 / Math.PI)}° · ojo ${(alto).toFixed(2).replace('.', ',')}`
+     + (Math.abs(zoom - 1) > 0.02 ? ' · ×' + zoom.toFixed(2).replace('.', ',') : '')
      + `</text>`;
 
   return s + '</svg>';

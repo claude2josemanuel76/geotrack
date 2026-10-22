@@ -23,7 +23,8 @@ const S = {
   m: null,          // modelo del proyecto
   R: null,          // último resultado válido de la pared
   F: null,          // resultado del foso, cuando el proyecto es un foso
-  cam: { az: 0.72, el: 0.62, zoom: 1 },   // punto de vista de la perspectiva del foso
+  cam: { az: 0.72, el: 0.62, zoom: 1 },      // punto de vista del foso
+  camMuro: { az: null, alto: 1, zoom: 1 },   // y el de la pantalla corrida
   errores: [],
   avisos: [],
   paso: 'proyecto',
@@ -1215,7 +1216,7 @@ function pintarVista() {
   if (S.vista === 'planta') {
     c.innerHTML = vistaPlanta(S.F);
   } else if (S.vista === '3d') {
-    c.innerHTML = esFoso() ? vistaFoso3D(S.F, S.m, S.cam) : vista3D(S.R);
+    c.innerHTML = esFoso() ? vistaFoso3D(S.F, S.m, S.cam) : vista3D(S.R, S.camMuro);
   } else if (S.vista === 'esfuerzos') {
     c.innerHTML = vistaEsfuerzos(S.R);
   } else if (S.vista === 'perfil') {
@@ -1239,7 +1240,13 @@ function pintarVista() {
    delante y el hueco nunca queda tapado.
    ============================================================ */
 const CAMARA0 = { az: 0.72, el: 0.62, zoom: 1 };
-const orbitable = () => esFoso() && S.vista === '3d' && !!(S.F && S.F.ok);
+const CAMARA0_MURO = { az: null, alto: 1, zoom: 1 };
+/* Las dos perspectivas se giran igual, pero no con los mismos mandos: el foso
+   se mira desde arriba y admite picado; la pantalla se mira de frente y su
+   cámara es nivelada, así que lo que sube y baja es el ojo, no la mirada.
+   De ese modo las verticales siguen verticales, que es como se pidió. */
+const orbitable = () => S.vista === '3d'
+  && (esFoso() ? !!(S.F && S.F.ok) : !!(S.R && S.R.gob));
 
 let repintando = false;
 function repintarPerspectiva() {
@@ -1247,9 +1254,17 @@ function repintarPerspectiva() {
   repintando = true;
   requestAnimationFrame(() => {
     repintando = false;
-    if (orbitable()) $('#lienzoContenido').innerHTML = vistaFoso3D(S.F, S.m, S.cam);
+    if (!orbitable()) return;
+    $('#lienzoContenido').innerHTML = esFoso()
+      ? vistaFoso3D(S.F, S.m, S.cam)
+      : vista3D(S.R, S.camMuro);
   });
 }
+
+/* El acimut de partida de la pantalla no es fijo: con tirantes la vista
+   arranca girada al trasdós. Hasta que se toca, se deja en null para que lo
+   decida el dibujo; al girar hay que partir de ese mismo valor. */
+const arranqueMuro = () => (S.R && S.R.tirantes && S.R.tirantes.lista.length ? 0.95 : 0.60);
 
 function montarOrbita() {
   const c = $('#lienzoContenido');
@@ -1264,8 +1279,15 @@ function montarOrbita() {
   });
   c.addEventListener('pointermove', e => {
     if (!gira) return;
-    S.cam.az += (e.clientX - ux) * 0.008;
-    S.cam.el = Math.min(Math.max(S.cam.el + (e.clientY - uy) * 0.006, 0.10), 1.42);
+    const dx = e.clientX - ux, dy = e.clientY - uy;
+    if (esFoso()) {
+      S.cam.az += dx * 0.008;
+      S.cam.el = Math.min(Math.max(S.cam.el + dy * 0.006, 0.10), 1.42);
+    } else {
+      const K = S.camMuro;
+      K.az = (K.az === null ? arranqueMuro() : K.az) + dx * 0.008;
+      K.alto = Math.min(Math.max(K.alto + dy * 0.004, 0.15), 3);
+    }
     ux = e.clientX; uy = e.clientY;
     repintarPerspectiva();
   });
@@ -1281,13 +1303,15 @@ function montarOrbita() {
   c.addEventListener('wheel', e => {
     if (!orbitable()) return;
     e.preventDefault();
-    S.cam.zoom = Math.min(Math.max(S.cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.35), 4);
+    const K = esFoso() ? S.cam : S.camMuro;
+    K.zoom = Math.min(Math.max(K.zoom * Math.exp(-e.deltaY * 0.0012), 0.35), 4);
     repintarPerspectiva();
   }, { passive: false });
 
   c.addEventListener('dblclick', () => {
     if (!orbitable()) return;
-    S.cam = { ...CAMARA0 };
+    if (esFoso()) S.cam = { ...CAMARA0 };
+    else S.camMuro = { ...CAMARA0_MURO };
     repintarPerspectiva();
   });
 }

@@ -211,6 +211,37 @@ export function seccionElemento(c) {
 }
 
 /**
+ * Sección de un perfil en doble te, tumbado con el alma horizontal, que es
+ * como se dispone la viga de coronación: así flecta en el plano horizontal
+ * sobre su eje fuerte.
+ *
+ * El catálogo trae canto, ancho y área, pero no espesores. Se deducen del
+ * área con la proporción habitual tw ≈ 0,62·tf, resolviendo
+ *   A = 2·b·tf + (h − 2·tf)·tw
+ * que en los HEB y los IPE cae a menos de un milímetro de la tabla.
+ *
+ * Devuelve la poligonal en el plano (v, w): v a través del muro, de 0 a h,
+ * y w en vertical, de −b/2 a +b/2.
+ */
+export function seccionDobleTe(perfil) {
+  const h = Math.max((perfil && perfil.h) || 300, 40) / 1000;
+  const b = Math.max((perfil && perfil.b) || 150, 30) / 1000;
+  const A = Math.max((perfil && perfil.A) || 100, 1) / 1e4;
+  const k = 0.62;
+  const q = 2 * b + k * h;
+  const disc = q * q - 8 * k * A;
+  let tf = disc > 0 ? (q - Math.sqrt(disc)) / (4 * k) : 0.10 * h;
+  tf = Math.min(Math.max(tf, 0.004), 0.22 * h);
+  const tw = Math.min(Math.max(k * tf, 0.003), 0.55 * b);
+  const w2 = b / 2, t2 = tw / 2;
+  return {
+    h, b, tf, tw,
+    pts: [[0, -w2], [tf, -w2], [tf, -t2], [h - tf, -t2], [h - tf, -w2], [h, -w2],
+          [h, w2], [h - tf, w2], [h - tf, t2], [tf, t2], [tf, w2], [0, w2]],
+  };
+}
+
+/**
  * Convierte una poligonal abierta en el contorno cerrado de una chapa de
  * espesor e, desplazando la línea media a un lado y a otro. Es lo que
  * permite dibujar la tablestaca como sección de verdad y no como un trazo.
