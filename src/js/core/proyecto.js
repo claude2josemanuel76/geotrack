@@ -9,7 +9,7 @@
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
 
-export const ESQUEMA = 12;
+export const ESQUEMA = 13;
 
 /* Suelos de arranque, referenciados por nombre y no por posición. */
 const SUELOS_INICIALES = [
@@ -51,6 +51,9 @@ export function modeloPorDefecto() {
     /* Codales: luz libre que cruzan —el ancho de la excavación— y cada
        cuánto. sep nulo = la elige el programa buscando el mínimo de acero. */
     codal: { luz:6.0, sep:0, perfil:null, fy:275, sepMax:6.0, lambdaMax:150 },
+    /* Viga de atado: reparte la reacción del muro entre codales o tirantes.
+       El modelo de apoyo repartido de la pantalla la da por supuesta. */
+    atado: { usar:true, perfil:null, fy:275 },
     /* Foso de perímetro cerrado. B y L son las luces libres en planta. */
     foso: { B:6.0, L:8.0, zViga:0.30, viga:true, perfil:null, fy:275,
             arriostramiento:'ninguno', nB:0, nL:0, perfilCodal:null },
@@ -104,6 +107,10 @@ const MIGRACIONES = {
     if (!p.acero.orientacion) p.acero.orientacion = 'intrados';
     return p;
   },
+  12: p => {                      // 12 → 13: viga de atado en los apoyos
+    p.atado = { usar:true, perfil:null, fy:275, ...(p.atado || {}) };
+    return p;
+  },
   11: p => {                      // 11 → 12: codales dimensionados y Kranz
     p.codal = { luz:6.0, sep:0, perfil:null, fy:275, sepMax:6.0, lambdaMax:150,
                 ...(p.codal || {}) };
@@ -150,6 +157,7 @@ export function migrar(p) {
     foso: { ...base.foso, ...(p.foso || {}) },
     anclaje: { ...base.anclaje, ...(p.anclaje || {}) },
     codal: { ...base.codal, ...(p.codal || {}) },
+    atado: { ...base.atado, ...(p.atado || {}) },
     normativa: { ...base.normativa, ...(p.normativa || {}) },
   };
   if (!Array.isArray(out.geom.apoyos)) out.geom.apoyos = [];

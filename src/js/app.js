@@ -262,6 +262,60 @@ function pasoTerreno(c) {
   tab.appendChild(tb);
   c.appendChild(tab);
 
+  /* --- la viga de atado, que es lo que hace continuo el apoyo --- */
+  {
+    subtitulo(c, 'Viga de atado');
+    const V = S.m.atado;
+    const d0 = document.createElement('div');
+    d0.className = 'ancho';
+    casilla(d0, 'Hay viga de atado repartiendo la reacción entre apoyos', V, 'usar');
+    d0.querySelector('input').addEventListener('change', () => { pintarPaso(); alCambiar(); });
+    c.appendChild(d0);
+
+    if (V.usar !== false) {
+      const r4 = rejilla(c);
+      campo(r4, 'Límite elástico fy (MPa)', V, 'fy', { tipo: 'number', paso: '5' });
+      campo(r4, 'Perfil de la viga', V, 'perfil', { ancho: true, opciones: [
+        ['', 'Automático · la más ligera que cumple'],
+        ...VIGAS.map(v => [v.nom, v.nom + ' · Wy ' + v.Wy + ' cm³ · ' + f1(v.kg) + ' kg/m']),
+      ]});
+      const n3 = document.createElement('p');
+      n3.className = 'ayuda';
+      n3.textContent = 'Recoge la reacción repartida del muro y la lleva a cada codal o '
+        + 'tirante. Se calcula como viga continua sobre ellos, M = q·s²/10, y se tumba con '
+        + 'el alma horizontal porque el empuje es horizontal: así flecta sobre su eje fuerte.';
+      c.appendChild(n3);
+    } else {
+      const n3 = document.createElement('p');
+      n3.className = 'ayuda';
+      n3.textContent = 'Ojo: el cálculo de la pantalla trata el apoyo como un muelle '
+        + 'repartido en kN por metro de muro, y esa hipótesis necesita la viga de atado. '
+        + 'Sin ella hay que comprobar aparte la flexión horizontal del paramento entre '
+        + 'apoyos y el aplastamiento local en cada cabeza.';
+      c.appendChild(n3);
+    }
+
+    const A2 = S.R && S.R.atado;
+    if (A2 && A2.usar && A2.niveles.some(x => !x.nula)) {
+      const g = document.createElement('div');
+      g.className = 'resumen-marco';
+      const b = document.createElement('b');
+      b.textContent = 'Lo que resulta';
+      g.appendChild(b);
+      const dl = document.createElement('dl');
+      A2.niveles.filter(x => !x.nula).forEach((x, i) => {
+        const dt = document.createElement('dt');
+        dt.textContent = 'Nivel ' + (i + 1) + ' · z ' + f2(x.z) + ' m';
+        const dd = document.createElement('dd');
+        dd.textContent = x.viga.nom + ' · M ' + f1(x.M) + ' kN·m con ' + f2(x.s)
+          + ' m entre apoyos · ' + f1(x.kgm) + ' kg/m de muro';
+        dl.append(dt, dd);
+      });
+      g.appendChild(dl);
+      c.appendChild(g);
+    }
+  }
+
   /* --- los codales: de la reacción por metro a las piezas --- */
   if (S.m.geom.apoyos.some(a => a.tipo !== 'anclaje')) {
     subtitulo(c, 'Codales');
@@ -862,6 +916,9 @@ function pintarResultados() {
     f1(a.R) + ' kN/m'));
   comprobaciones(b2, dic.R.filter(x => x.g === 'sistema'));
 
+  /* ---------- la viga de atado ---------- */
+  if (R.atado && R.atado.usar && R.atado.niveles.some(x => !x.nula)) bloqueAtado(p, R.atado);
+
   /* ---------- los codales, si los hay ---------- */
   if (R.codales && R.codales.niveles.some(x => !x.nula)) bloqueCodales(p, R.codales);
 
@@ -877,6 +934,35 @@ function pintarResultados() {
     d.className = 'aviso';
     d.textContent = a;
     p.appendChild(d);
+  });
+}
+
+/* La viga de atado: lo que convierte la reacción repartida en apoyos puntuales. */
+function bloqueAtado(p, A) {
+  const utiles = A.niveles.filter(x => !x.nula);
+  seccion(p, utiles.length > 1 ? 'Las vigas de atado' : 'La viga de atado', A.cumple);
+  const b = cuerpo(p);
+  utiles.forEach((x, i) => {
+    if (utiles.length > 1) {
+      const h = document.createElement('h3');
+      h.textContent = 'Nivel ' + (i + 1) + ' · z ' + f2(x.z) + ' m';
+      h.style.marginTop = i ? '12px' : '2px';
+      b.appendChild(h);
+    }
+    dato(b, 'Perfil', x.viga.nom + (x.impuesta ? ' (impuesto)' : ''), true);
+    dato(b, 'Carga repartida q', f1(x.q) + ' kN/m');
+    dato(b, 'Separación entre apoyos', f2(x.s) + ' m');
+    dato(b, 'Momento de cálculo', f1(x.M) + ' kN·m · vano ' + f1(x.Mvano) + ' kN·m');
+    dato(b, 'Cortante en el apoyo', f1(x.V) + ' kN');
+    dato(b, 'σ = M/Wy', f1(x.sig) + ' de ' + f1(x.sadm) + ' MPa');
+    dato(b, 'Aprovechamiento', Math.round(100 * x.aprov) + ' %');
+    dato(b, 'Acero', f1(x.kgm) + ' kg/m de muro'
+      + (x.kgTot ? ' · ' + f2(x.kgTot / 1000) + ' t' : ''));
+  });
+  A.avisos.forEach(a => {
+    const d = document.createElement('div');
+    d.className = 'aviso'; d.textContent = a;
+    b.appendChild(d);
   });
 }
 

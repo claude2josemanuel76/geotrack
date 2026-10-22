@@ -310,6 +310,29 @@ export function vista3D(R) {
        + `q = ${f1(inp.q)} kPa</text>`;
   }
 
+  /* --- viga de atado: corre a lo largo del muro por la cara de excavación,
+         y es contra ella contra la que topan codales y tirantes --- */
+  const VIGA_AT = '#9c3d2e';
+  (R.atado && R.atado.usar ? R.atado.niveles : []).forEach(x => {
+    if (x.nula) return;
+    const hv = x.viga.h / 1000, bv = x.viga.b / 1000;
+    const cara = [[0, yI - hv], [B, yI - hv], [B, yI], [0, yI]];
+    prisma(cara, -x.z + bv / 2, -x.z - bv / 2, VIGA_AT, 7, 1, 'rgba(70,24,16,.55)')
+      .filter(visible)
+      .map(c => ({ c, d: c.pts.reduce((t, p) =>
+        t + Math.hypot(p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z), 0) / c.pts.length }))
+      .sort((a2, b2) => b2.d - a2.d)
+      .forEach(({ c }) => {
+        s += `<polygon points="${c.pts.map(p => pr(p).map(v => v.toFixed(1)).join(',')).join(' ')}"`
+           + ` fill="${c.fill}" stroke="${c.trazo}" stroke-width="0.5"`
+           + ` stroke-linejoin="round"/>`;
+      });
+    /* el rótulo, fuera del muro: encima de la viga se perdía */
+    const et = pr([-0.12, yI - hv, -x.z]);
+    s += `<text x="${(et[0] - 6).toFixed(1)}" y="${(et[1] - 5).toFixed(1)}" font-size="9.5"`
+       + ` fill="${VIGA_AT}" text-anchor="end">atado ${esc(x.viga.nom)}</text>`;
+  });
+
   /* --- codales y tirantes --- */
   (R.apoyosProyecto || []).forEach(ap => {
     const col = ap.tipo === 'anclaje' ? '#9c3d2e' : '#B23A1E';

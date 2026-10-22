@@ -8,6 +8,7 @@ import { PERFILES, GRADO_POR_FY, perfilPorNombre,
          discretosDe, discretoPorNombre } from './catalogos.js';
 import { calcularTirantes, kranz } from './anclaje.js';
 import { calcularCodales } from './codal.js';
+import { calcularAtado } from './atado.js';
 
 export const GW = 9.81;      // peso específico del agua (kN/m³)
 export const DZ = 0.02;      // paso de integración (m)
@@ -787,6 +788,19 @@ export function dictamen(R) {
         n: 'Macizo entre la pantalla, el centro del bulbo y la punta; DIN 4125' });
     });
   }
+  if (R.atado && R.atado.usar) {
+    R.atado.niveles.filter(x => !x.nula).forEach((x, i) => {
+      L.push({ g: 'elemento', c: 'Viga de atado del nivel ' + (i + 1),
+        v: x.viga.nom + ' · σ = ' + f1(x.sig) + ' frente a ' + f1(x.sadm) + ' MPa',
+        e: 'σ ≤ fy/γM', ok: x.cumple,
+        n: 'Continua sobre los apoyos cada ' + f2(x.s) + ' m, M = q·s²/10 = ' + f1(x.M)
+         + ' kN·m, flectando en horizontal sobre el eje fuerte' });
+    });
+  } else if (R.atado && !R.atado.usar) {
+    L.push({ g: 'elemento', c: 'Viga de atado', v: 'no se dispone', e: '—', ok: true,
+      info: true, n: 'El apoyo repartido del modelo la da por supuesta: sin ella hay que '
+       + 'comprobar aparte la flexión horizontal del paramento entre apoyos' });
+  }
   if (R.codales && R.codales.niveles.some(x => !x.nula)) {
     R.codales.niveles.filter(x => !x.nula).forEach((x, i) => {
       L.push({ g: 'elemento', c: 'Pandeo del codal del nivel ' + (i + 1),
@@ -997,6 +1011,9 @@ export function calcular(modelo, opciones = {}) {
   }
   /* Codales: de la reacción por metro al perfil y a cuántos hacen falta. */
   R.codales = calcularCodales(R, m.codal || {});
+  /* La viga de atado va después: necesita saber cada cuánto están las piezas
+     que ata, y eso lo acaban de decidir los dos cálculos anteriores. */
+  R.atado = calcularAtado(R, m.atado || {});
 
   R.glob = estabilidadGlobal(inp, estratos, gob.P, R.D);
   R.dic = dictamen(R);

@@ -42,6 +42,7 @@ export function generarInforme(R, m, version, F) {
     entradaDatos(R, m),
     terrenoYExcavacion(R, m),
     resultados(R, m),
+    ...(R.atado ? [atado(R)] : []),
     ...(R.codales && R.codales.niveles.some(x => !x.nula) ? [codales(R, m)] : []),
     ...(R.tirantes ? [tirantes(R)] : []),
     graficos(R, m, F),
@@ -350,6 +351,36 @@ function tirantes(R) {
       diagrama de la pantalla; no se añaden presiones de agua sobre las caras del bloque, que
       con nivel freático horizontal se compensan en buena medida.</p>`;
   }
+  return s;
+}
+
+/* La viga de atado, que es la que hace continuo el apoyo. */
+function atado(R) {
+  const A = R.atado;
+  let s = `<h3>Viga de atado</h3>`;
+  if (!A.usar) {
+    s += `<p class="nota">No se dispone viga de atado. Conviene recordar que el cálculo de la
+      pantalla trata el apoyo como un muelle repartido, en kN por metro de muro, y que esa
+      hipótesis la sostiene precisamente la viga: sin ella hay que comprobar aparte la flexión
+      horizontal del paramento entre apoyos y el aplastamiento local en cada cabeza.</p>`;
+    return s;
+  }
+  const utiles = A.niveles.filter(x => !x.nula);
+  s += `<p class="nota">Recoge la reacción repartida del muro y la lleva a cada codal o
+    tirante. Se calcula como viga continua sobre ellos: M = q·s²/10 en el apoyo y q·s²/14 en
+    el vano. El empuje es horizontal, así que flecta en el plano horizontal y se tumba con el
+    alma horizontal para hacerlo sobre su eje fuerte, que es lo que aprovecha toda su
+    inercia.</p>`;
+  s += tabla(['Nivel', 'z (m)', 'q (kN/m)', 'Separación (m)', 'M apoyo (kN·m)',
+              'M vano (kN·m)', 'V (kN)', 'Perfil', 'σ (MPa)', 'kg/m'],
+    utiles.map((x, i) => ['Nivel ' + (i + 1), f2(x.z), f1(x.q), f2(x.s), f1(x.M),
+      f1(x.Mvano), f1(x.V), x.viga.nom, f1(x.sig), f1(x.kgm)]));
+  s += lista([
+    ['Tensión admisible', f1(A.sadm) + ' MPa · fy ' + f0(A.fy) + ' MPa'],
+    ['Acero de atado', f1(A.kgm) + ' kg por metro de muro'
+      + (A.kgTot ? ' · ' + f2(A.kgTot / 1000) + ' t en total' : '')],
+  ]);
+  A.avisos.forEach(a => { s += `<p class="nota">${esc(a)}</p>`; });
   return s;
 }
 

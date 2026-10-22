@@ -1,4 +1,5 @@
-/* Pruebas del anclaje de los tirantes al terreno. Ejecutar con: npm test */
+/* Pruebas de los apoyos: tirantes y su anclaje en el terreno, bloque de
+   Kranz, codales y viga de atado. Ejecutar con: npm test */
 import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();
 import { calcularTirante, anguloRecomendado, planoRotura, tauLimite,
@@ -199,6 +200,39 @@ ok(VIGAS.some(v => v.kg < libre.perfil.kg),
    'el caso de prueba tiene perfiles más ligeros que el elegido, que es lo interesante');
 console.log('15 óptimo → ' + libre.perfil.nom + ' con ' + f1(libre.kgm)
   + ' kg/m frente al más ligero del catálogo');
+
+/* 16 · viga de atado */
+const RA = conCodal(8);
+const a1 = RA.atado.niveles[0];
+ok(RA.atado.usar && !a1.nula, 'con apoyos tiene que salir viga de atado');
+ok(Math.abs(a1.M - a1.q * a1.s * a1.s / 10) < 1e-6, 'M de viga continua, q·s²/10');
+ok(Math.abs(a1.Mvano - a1.q * a1.s * a1.s / 14) < 1e-6, 'y q·s²/14 en el vano');
+ok(Math.abs(a1.V - a1.q * a1.s / 2) < 1e-6, 'el cortante es la mitad del vano cargado');
+ok(a1.sig <= a1.sadm * 1.001 && a1.cumple, 'la sección elegida tiene que cumplir');
+ok(Math.abs(a1.sig - a1.M * 1000 / a1.viga.Wy) < 1e-6, 'la tensión sale del eje fuerte, Wy');
+ok(Math.abs(a1.s - RA.codales.niveles[0].sep) < 1e-9,
+   'la separación de la viga es la de los codales que ata');
+console.log('16 atado → ' + a1.viga.nom + ' · q ' + f1(a1.q) + ' kN/m · s ' + f2(a1.s)
+  + ' m · M ' + f1(a1.M) + ' kN·m · σ ' + f1(a1.sig) + '/' + f1(a1.sadm) + ' MPa');
+
+/* 17 · sin viga de atado hay que avisar: el modelo la da por supuesta */
+const sinAtado = (() => {
+  const m3 = modeloPorDefecto();
+  m3.geom.H = 5; m3.geom.Lm = 30;
+  m3.geom.apoyos = [{ z: 1.2, tipo: 'codal', k: 1e6 }];
+  m3.atado = { ...m3.atado, usar: false };
+  return calcular(m3);
+})();
+ok(sinAtado.atado && sinAtado.atado.usar === false, 'se respeta que no haya viga');
+ok(sinAtado.atado.avisos.some(x => x.includes('muelle repartido')),
+   'y se advierte de que el apoyo repartido la necesita');
+ok(sinAtado.dic.R.some(x => x.c === 'Viga de atado' && x.info),
+   'el dictamen lo recoge como informativo, no como incumplimiento');
+const RT = anclada();
+ok(Math.abs(RT.atado.niveles[0].s - RT.tirantes.lista[0].sh) < 1e-9,
+   'con tirantes la separación de la viga es la de los tirantes');
+console.log('17 sin viga → avisado · con tirantes la separación es '
+  + f2(RT.atado.niveles[0].s) + ' m');
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

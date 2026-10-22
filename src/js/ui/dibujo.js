@@ -146,11 +146,25 @@ export function dibujarSeccion(svg, m, R) {
   }
 
   /* ---------- apoyos ---------- */
+  /* La viga de atado va pegada a la cara de excavación, y contra ella topan
+     el codal o el tirante: se dibuja primero y el apoyo arranca de su cara
+     vista, que es como se monta. */
+  const atadoEn = za => (R && R.atado && R.atado.usar
+    ? R.atado.niveles.find(x => !x.nula && Math.abs(x.z - za) < 0.02) : null);
+
   (m.geom.apoyos || []).forEach((a, i) => {
     const za = +a.z;
     if (!(za >= 0) || za > zMax) return;
     const y = yz(za);
     const g = el('g', {}, svg);
+    const At = atadoEn(za);
+    if (At) {
+      const hv = Math.max(6, (At.viga.h / 1000) * esc);     // canto, a través del muro
+      const bv = Math.max(5, (At.viga.b / 1000) * esc);     // ala, en vertical
+      el('rect', { x: xMuro + 5, y: y - bv / 2, width: hv, height: bv,
+                   fill: '#9c3d2e', 'fill-opacity': .9, stroke: '#5e1d12',
+                   'stroke-width': 1 }, g);
+    }
     if (a.tipo === 'anclaje') {
       /* Con el tirante calculado se dibuja a escala: inclinación de verdad,
          longitud libre fina y bulbo grueso. Si no cabe en la hoja se corta
@@ -198,8 +212,9 @@ export function dibujarSeccion(svg, m, R) {
                      fill: '#9c3d2e', transform: `rotate(26 ${xMuro - 96} ${y + 47})` }, g);
       }
     } else {
-      el('line', { x1: xMuro + 2, y1: y, x2: W - der, y2: y, stroke: '#1f6f4a', 'stroke-width': 3 }, g);
-      el('path', { d: `M${xMuro + 12} ${y - 6} l0 12 l-10 -6 z`, fill: '#1f6f4a' }, g);
+      const x0c = xMuro + 5 + (At ? Math.max(6, (At.viga.h / 1000) * esc) : 0);
+      el('line', { x1: x0c, y1: y, x2: W - der, y2: y, stroke: '#1f6f4a', 'stroke-width': 3 }, g);
+      el('path', { d: `M${x0c + 10} ${y - 6} l0 12 l-10 -6 z`, fill: '#1f6f4a' }, g);
     }
     const Rk = R && R.apoyosProyecto && R.apoyosProyecto[i] ? R.apoyosProyecto[i].R : null;
     const Kc = R && R.codales && a.tipo !== 'anclaje'
@@ -208,7 +223,8 @@ export function dibujarSeccion(svg, m, R) {
       `${a.etiqueta || ((a.tipo === 'anclaje' ? 'Tirante' : 'Codal') + ' ' + (i + 1))}`
       + ` · z ${za} m`
       + (Rk !== null ? ` · R ${Rk.toFixed(1)} kN/m` : '')
-      + (Kc ? ` · ${Kc.perfil.nom} cada ${Kc.sep.toFixed(2).replace('.', ',')} m` : ''),
+      + (Kc ? ` · ${Kc.perfil.nom} cada ${Kc.sep.toFixed(2).replace('.', ',')} m` : '')
+      + (atadoEn(za) ? ` · atado ${atadoEn(za).viga.nom}` : ''),
       { tam: 10.5, color: a.tipo === 'anclaje' ? '#9c3d2e' : '#1f6f4a', peso: 600 });
   });
 
