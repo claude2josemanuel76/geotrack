@@ -202,8 +202,10 @@ export function vista3D(R, cam = {}) {
   const oblicua = tirantes.length > 0;
   const alcance = tirantes.reduce((t, x) =>
     Math.max(t, x.Ltot * Math.cos(x.beta * Math.PI / 180)), 0);
+  /* Con tirantes el bloque tiene que llegar MÁS ALLÁ del bulbo: recortarlo
+     antes dejaba fuera justo lo que hay que ver, que es dónde agarra. */
   const Yd = oblicua
-    ? Math.max(2.4, Math.min(0.55 * alcance, 1.3 * inp.H))
+    ? Math.max(2.4, alcance + 0.8)
     : Math.min(2.4, Math.max(1.3, 0.24 * Zvis));
   const Yex = 0.45 * Math.min(Yd, 2.4);
   const yT = hEl / 2, yI = -hEl / 2;
@@ -453,9 +455,16 @@ export function vista3D(R, cam = {}) {
           s += `<line x1="${a2[0].toFixed(1)}" y1="${a2[1].toFixed(1)}"`
              + ` x2="${b2[0].toFixed(1)}" y2="${b2[1].toFixed(1)}" stroke="${col}"`
              + ` stroke-width="2.2" stroke-dasharray="7 5" opacity=".75"/>`;
-          if (Lt > Lw) s += `<line x1="${b2[0].toFixed(1)}" y1="${b2[1].toFixed(1)}"`
-             + ` x2="${c2[0].toFixed(1)}" y2="${c2[1].toFixed(1)}" stroke="${col}"`
-             + ` stroke-width="8" stroke-linecap="round" opacity=".38"/>`;
+          if (Lt > Lw) {
+            /* el bulbo: la lechada en grueso y suave, con el tendón marcado
+               dentro para que se distinga de una mancha */
+            s += `<line x1="${b2[0].toFixed(1)}" y1="${b2[1].toFixed(1)}"`
+               + ` x2="${c2[0].toFixed(1)}" y2="${c2[1].toFixed(1)}" stroke="${col}"`
+               + ` stroke-width="9" stroke-linecap="round" opacity=".45"/>`;
+            s += `<line x1="${b2[0].toFixed(1)}" y1="${b2[1].toFixed(1)}"`
+               + ` x2="${c2[0].toFixed(1)}" y2="${c2[1].toFixed(1)}" stroke="${col}"`
+               + ` stroke-width="1.6" opacity=".85"/>`;
+          }
         }
         const a3 = pr(en(0));
         s += `<circle cx="${a3[0].toFixed(1)}" cy="${a3[1].toFixed(1)}" r="3.4" fill="${col}"/>`;
