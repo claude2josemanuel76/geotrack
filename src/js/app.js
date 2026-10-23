@@ -897,7 +897,7 @@ function pintarResultados() {
     dato(b1, 'Longitud total', f2(H + R.gob.tab.D) + ' m');
     dato(b1, 'Momento de cálculo', f1(R.gob.tab.E.Mmax) + ' kN·m/m');
     dato(b1, 'Momento admisible', f1(R.gob.tab.cap.M) + ' kN·m/m'
-      + (R.gob.tab.cap.catalogo ? ' (catálogo)' : ' (W·fy/γM)'));
+      + (R.gob.tab.cap.catalogo ? (R.gob.tab.cap.reescalado ? ' (catálogo, llevado a γM)' : ' (catálogo)') : ' (W·fy/γM)'));
     dato(b1, 'Módulo resistente W', t.W + ' cm³/m');
     dato(b1, 'Peso', f1(t.peso) + ' kg/m²');
     dato(b1, 'Acero total', kg.toFixed(2).replace('.', ',') + ' t');

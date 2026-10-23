@@ -434,9 +434,18 @@ export function verdictoHinca(L) {
 /* ============================================================
    6 · Capacidad de los perfiles
    ============================================================ */
-export function capacidad(t, grado, sadmT) {
+/**
+ * Momento resistente de una tablestaca. Si el catálogo da el momento para ese
+ * acero, se usa —recoge lo que el fabricante sepa de su sección—, pero
+ * reescalado al γM del proyecto: el del catálogo es admisible y viene calculado
+ * con su propio coeficiente (t.gMcat, normalmente 1,5). Sin esto, cambiar γM no
+ * movía nada con los perfiles de catálogo.
+ */
+export function capacidad(t, grado, sadmT, gM) {
   const m = t.M ? t.M[grado] : null;
-  return { M: (m != null ? m : t.W * sadmT / 1000), catalogo: m != null };
+  if (m == null) return { M: t.W * sadmT / 1000, catalogo: false };
+  const f = gM > 0 ? (t.gMcat || 1.5) / gM : 1;
+  return { M: m * f, catalogo: true, Mcat: m, gMcat: t.gMcat || 1.5, reescalado: Math.abs(f - 1) > 1e-9 };
 }
 
 /* ============================================================
@@ -468,7 +477,7 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
     Wreq: 1000 * E.Mmax / sadmT,
     hin: hincabilidad(inp, estratos, P, L, 2.4, 0.015),
   };
-  tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT).M >= E.Mmax)
+  tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT, inp.gM).M >= E.Mmax)
                      .sort((a, b) => a.peso - b.peso);
 
   /* Elementos hincados discretos: carriles o perfiles metálicos. Los dos se
@@ -746,8 +755,11 @@ export function dictamen(R) {
     L.push({ g: 'elemento', c: 'Capacidad estructural de la tablestaca',
       v: 'M = ' + f1(tab.E.Mmax) + ' kN·m/m frente a ' + f1(tab.cap.M) + ' kN·m/m admisibles',
       e: 'M ≤ M admisible', ok: tab.cumple,
-      n: tab.cap.catalogo ? 'Momento admisible de catálogo · UNE-EN 1993-5'
-                          : 'Código Estructural (RD 470/2021) · UNE-EN 1993-5' });
+      n: tab.cap.catalogo
+        ? (tab.cap.reescalado
+          ? 'Momento de catálogo (' + f1(tab.cap.Mcat) + ' kN·m/m con γM ' + f2(tab.cap.gMcat) + ') llevado a γM ' + f2(inp.gM) + ' · UNE-EN 1993-5'
+          : 'Momento admisible de catálogo · UNE-EN 1993-5')
+        : 'Código Estructural (RD 470/2021) · UNE-EN 1993-5' });
   }
 
   /* ---------- lo que afecta al conjunto tablestaca/carril + terreno ---------- */
@@ -899,7 +911,7 @@ export function calcular(modelo, opciones = {}) {
     else t0 = gob.tab.cand[0];
   }
   gob.tab.perfil = t0; gob.tab.soloSBH = soloSBH;
-  const cap = t0 ? capacidad(t0, inp.grado, sadmT) : { M: 0, catalogo: false };
+  const cap = t0 ? capacidad(t0, inp.grado, sadmT, inp.gM) : { M: 0, catalogo: false };
   gob.tab.cap = cap;
   gob.tab.cumple = !!t0 && cap.M >= gob.tab.E.Mmax;
 
@@ -911,7 +923,7 @@ export function calcular(modelo, opciones = {}) {
     for (let it = 0; it < 3; it++) {
       gob.tab.E = aValorDeCalculo(winkler(inp, estratos, gob.P, gob.tab.D, R.EIt, inp.FS), inp.gAccion);
       gob.tab.Wreq = 1000 * gob.tab.E.Mmax / sadmT;
-      gob.tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT).M >= gob.tab.E.Mmax)
+      gob.tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT, inp.gM).M >= gob.tab.E.Mmax)
                              .sort((a, b) => a.peso - b.peso);
       let nuevo;
       /* La referencia es el NOMBRE del perfil. Aquí quedaba la búsqueda por
@@ -925,7 +937,7 @@ export function calcular(modelo, opciones = {}) {
       t0 = nuevo; R.EIt = EIde(t0);
     }
     gob.tab.perfil = t0;
-    Object.assign(cap, capacidad(t0, inp.grado, sadmT));
+    Object.assign(cap, capacidad(t0, inp.grado, sadmT, inp.gM));
     gob.tab.cumple = !!t0 && cap.M >= gob.tab.E.Mmax;
   }
   if (!opciones.rapido) gob.tab.Hmax = t0 ? alturaMax(inp, estratos, cap.M, hayCoh, R.EIt) : null;

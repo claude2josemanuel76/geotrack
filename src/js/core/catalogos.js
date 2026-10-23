@@ -41,6 +41,7 @@ function normalizarPerfil(p, origen, avisos) {
     W, I: num(p.I) > 0 ? num(p.I) : Math.round(W * h / 20),
     kgm: num(p.kgm), peso: num(p.peso) > 0 ? num(p.peso) : Math.round(0.0355 * W + 32),
     M: p.M || null,
+    gMcat: num(p.gMcat) > 0 ? num(p.gMcat) : 1.5,
     propio: !!p.propio,
     origen,
   };
@@ -134,8 +135,13 @@ export function cargarCatalogos(lista) {
 
     if (Array.isArray(cat.perfiles)) {
       const propio = cat.propio !== undefined ? !!cat.propio : true;
+      /* Los momentos «M» de un catálogo de fabricante son admisibles: llevan ya
+         dentro un coeficiente. El catálogo dice cuál («gM»); si no lo dice, 1,5,
+         que es el de las tablas de tensión admisible fy/1,5. Con él se pueden
+         reescalar al γM que elija el usuario. */
+      const gMcat = num(cat.gM) > 0 ? num(cat.gM) : 1.5;
       fundir(perfiles, cat.perfiles
-        .map(p => normalizarPerfil({ propio, ...p }, origen, avisos)).filter(Boolean), 'nom');
+        .map(p => normalizarPerfil({ propio, gMcat, ...p }, origen, avisos)).filter(Boolean), 'nom');
     }
     if (Array.isArray(cat.carriles))
       fundir(carriles, cat.carriles.map(c => normalizarCarril(c, origen, avisos)).filter(Boolean), 'nom');

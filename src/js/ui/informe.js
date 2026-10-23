@@ -151,7 +151,7 @@ function entradaDatos(R, m) {
       ['Peso', el ? f1(el.peso) + ' kg/m²' : '—'],
       ['Acero', f0(R.inp.fyT) + ' MPa · γM = ' + f2(R.inp.gM)],
       ['Momento admisible', f1(R.gob.tab.cap.M) + ' kN·m/m'
-        + (R.gob.tab.cap.catalogo ? ' (de catálogo)' : ' (W·fy/γM)')],
+        + (R.gob.tab.cap.catalogo ? (R.gob.tab.cap.reescalado ? ' (de catálogo, llevado al γM del proyecto)' : ' (de catálogo)') : ' (W·fy/γM)')],
     ]);
   }
   return s;

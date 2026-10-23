@@ -4,6 +4,8 @@
   "fuente": "Catálogo del fabricante · laminadas en frío",
   "tipo": "tablestacas",
   "propio": true,
+  "gM": 1.5,
+  "notaM": "Los momentos M de cada acero son admisibles, calculados como W·fy/1,5. HINCA los reescala al γM del proyecto.",
   "perfiles": [
     {
       "serie": "SBH",

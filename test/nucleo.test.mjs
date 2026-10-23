@@ -539,5 +539,25 @@ ok(AcH.elemento === 'carril' && AcH.mejorCarril, 'con codal tiene que haber carr
 ok(ApH.elemento === 'carril' && ApH.mejorCarril, 'con codal tiene que haber perfil');
 console.log('43 con codal → carril', AcH.mejorCarril.c.nom, '· perfil', ApH.mejorCarril.c.nom);
 
+/* 44 · γM también cuenta con los perfiles de catálogo. Sus momentos son
+   admisibles y vienen calculados con γM = 1,5: con ese γM no cambian; con
+   otro, se reescalan, y la tablestaca elegida puede ser otra. */
+const R15 = calcular(modeloPorDefecto());
+const mg2 = modeloPorDefecto(); mg2.acero.gM = 1.05;
+const R105 = calcular(mg2);
+const mg3 = modeloPorDefecto(); mg3.acero.gM = 2.0;
+const R20 = calcular(mg3);
+const cat15 = R15.gob.tab.cap, t15 = R15.gob.tab.perfil;
+ok(cat15.catalogo && Math.abs(cat15.M - cat15.Mcat) < 1e-9, 'con γM 1,5 el momento es el del catálogo, sin tocar');
+const mgF = modeloPorDefecto(); mgF.acero.gM = 1.05; mgF.acero.perfil = t15.nom;
+const RF = calcular(mgF);
+ok(Math.abs(RF.gob.tab.cap.M - cat15.Mcat * 1.5 / 1.05) < 0.01,
+   'con el mismo perfil y γM 1,05, M = M catálogo · 1,5/1,05: ' + RF.gob.tab.cap.M.toFixed(1));
+ok(R105.gob.tab.perfil.W <= t15.W, 'con γM 1,05 la tablestaca elegida no puede ser mayor');
+ok(R20.gob.tab.perfil.W >= t15.W, 'con γM 2,0 la tablestaca elegida no puede ser menor');
+console.log('44 γM con catálogo → ' + t15.nom + ' ' + cat15.M.toFixed(1) + ' kN·m/m con 1,5 · el mismo perfil, '
+  + RF.gob.tab.cap.M.toFixed(1) + ' con 1,05 · elegido con 1,05: ' + R105.gob.tab.perfil.nom
+  + ' · con 2,0: ' + R20.gob.tab.perfil.nom);
+
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);
