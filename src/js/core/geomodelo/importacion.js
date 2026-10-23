@@ -9,19 +9,19 @@
    · y, cuando el usuario aplica, sacar de lo que ha confirmado los
      ejemplos con los que el modelo aprende en este equipo.
    ============================================================ */
-import { paginaDeFragmentos, fragmentosDePdfjs, fragmentosDeOcr } from './documento.js';
+import { paginaDeFragmentos, fragmentosDePdfjs, fragmentosDeOcr, prepararPaginas } from './documento.js';
 import { normalizar } from './rasgos.js';
 
 /** El documento que lee el modelo, o null si la lectura no trae páginas. */
 export function documentoDeOrigen(origen) {
   if (!origen) return null;
   if (Array.isArray(origen.paginasPdf) && origen.paginasPdf.length) {
-    return { nombre: origen.nombre || '', paginas: origen.paginasPdf.map(p =>
-      paginaDeFragmentos(fragmentosDePdfjs(p.items, p.vista), { n: p.n, ancho: p.ancho, alto: p.alto })) };
+    return { nombre: origen.nombre || '', paginas: prepararPaginas(origen.paginasPdf.map(p =>
+      paginaDeFragmentos(fragmentosDePdfjs(p.items, p.vista), { n: p.n, ancho: p.ancho, alto: p.alto }))) };
   }
   if (Array.isArray(origen.ocr) && origen.ocr.length) {
-    return { nombre: origen.nombre || '', ocr: true, paginas: origen.ocr.map(p =>
-      paginaDeFragmentos(fragmentosDeOcr(p.palabras || []), { n: p.pagina, ancho: p.ancho, alto: p.alto })) };
+    return { nombre: origen.nombre || '', ocr: true, paginas: prepararPaginas(origen.ocr.map(p =>
+      paginaDeFragmentos(fragmentosDeOcr(p.palabras || []), { n: p.pagina, ancho: p.ancho, alto: p.alto }))) };
   }
   return null;
 }

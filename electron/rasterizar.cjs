@@ -40,6 +40,14 @@ async function arrancar() {
   const base = fuera(require.resolve('pdfjs-dist/legacy/build/pdf.mjs'));
   const libreria = urlDeArchivo(base);
   const trabajador = urlDeArchivo(path.join(path.dirname(base), 'pdf.worker.mjs'));
+  /* pdf.js 6 decodifica con WebAssembly las imágenes JBIG2, JPEG 2000 y las de
+     fax CCITT, que son justo las de los escáneres de oficina. Si no se le dice
+     dónde están esos módulos, pinta la página en blanco sin dar error. */
+  const raiz = path.join(path.dirname(base), '..', '..');
+  const carpetaUrl = d => urlDeArchivo(path.join(raiz, d)) + '/';
+  const opciones = { useSystemFonts: true, wasmUrl: carpetaUrl('wasm'), iccUrl: carpetaUrl('iccs'),
+                     standardFontDataUrl: carpetaUrl('standard_fonts'),
+                     cMapUrl: carpetaUrl('cmaps'), cMapPacked: true };
 
   const html = `<!doctype html><html><head><meta charset="utf-8">
 <style>html,body{margin:0;background:#fff}</style></head><body>
@@ -51,7 +59,7 @@ let doc = null, tarea = null;
 window.__abrir = async url => {
   const r = await fetch(url);
   const buf = new Uint8Array(await r.arrayBuffer());
-  tarea = pdfjs.getDocument({ data: buf, useSystemFonts: true });
+  tarea = pdfjs.getDocument({ data: buf, ...${JSON.stringify(opciones)} });
   doc = await tarea.promise;
   return doc.numPages;
 };

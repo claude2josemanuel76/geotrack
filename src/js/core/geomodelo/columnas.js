@@ -26,8 +26,15 @@ const ROM = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x
 
 /** Clave normalizada de una unidad: «UG-III» → «3», «NG Ia» → «1a», «M 1-2» → «M1-2». */
 export function claveUnidad(txt) {
-  const t = String(txt || '').trim();
-  let m = t.match(/\b(?:U\.?\s*G\.?|N\.?\s*G\.?|nivel(?:\s+geot[eé]cnico)?|unidad(?:\s+geot[eé]cnica)?|estrato|capa|horizonte)\s*-?\s*([IVXivx]+|\d+)([a-dA-D])?\b/i);
+  /* sin la viñeta de una lista: « | QT3 – N1.- Terraza…» */
+  const t = String(txt || '').replace(/^[\s|•·➢>]+/, '').trim();
+  /* niveles de una formación de obra lineal: «QT3 - N1», «QT3 - NIVEL 2» (va
+     antes que lo demás: si no, «… nivel 1» se quedaría en un «1» a secas) */
+  const fn = t.match(/^\s*([A-Z][A-Za-z]{0,4}\d{1,3})\s*[-–]\s*N(?:IVEL)?\s?(\d{1,2})\b/i);
+  if (fn) return fn[1].toUpperCase() + '-N' + (+fn[2]);
+  let m = t.match(/\b(?:U\.?\s*G\.?|N\.?\s*G\.?|nivel(?:\s+geot[eé]cnico)?|unidad(?:\s+geot[eé]cnica)?|estrato|capa|horizonte(?:\s+H)?)\s*-?\s*([IVXivx]+|\d+)([a-dA-D])?\b/i)
+    /* «Parámetros | H1 | H2»: horizontes por su código, solos en la celda */
+    || t.match(/^\s*H\s?-?\s?(\d{1,2})()\s*$/);
   if (m) {
     const base = /^\d+$/.test(m[1]) ? String(+m[1]) : String(ROM[m[1].toLowerCase()] || m[1].toUpperCase());
     return base + (m[2] ? m[2].toLowerCase() : '');
@@ -76,8 +83,13 @@ export function tramosEscritos(pagina, enHoja = false) {
       }
     }
     /* «Cata 3 | NIVEL | Litología»: empieza la columna de otra calicata */
-    const cab = r.texto.match(/^\s*((?:cata|calicata|sondeo|pozo|s|c)\s*[-nº.]*\s*\d+[a-z]?)\s*(?:\||$)/i);
-    if (cab && r.celdas.length <= 4 && !/\d[.,]\d/.test(r.texto)) grupo = cab[1].replace(/\s+/g, ' ');
+    /* «Sondeo 1: profundidad 0,00 – 10,00 m»: lo mismo, con su profundidad */
+    const cab = r.texto.match(/^\s*((?:cata|calicata|sondeo|pozo|s|c)\s*[-nº.]*\s*\d+[a-z]?)\s*(?:\||$|:\s*prof(?:undidad|\.)?\b)/i);
+    if (cab && r.celdas.length <= 4 && (!/\d[.,]\d/.test(r.texto) || /:\s*prof/i.test(r.texto))) {
+      grupo = /:\s*prof/i.test(r.texto)
+        ? cab[1].replace(/^\s*sondeo\s*[-nº.]*\s*/i, 'S-').replace(/^\s*(?:calicata|cata)\s*[-nº.]*\s*/i, 'C-').replace(/^\s*pozo\s*[-nº.]*\s*/i, 'P-')
+        : cab[1].replace(/\s+/g, ' ');
+    }
     /* tablas de calicatas: «0,70-2,50 m | NG Ia | Arcillas limosas…» */
     const fila = r.celdas[0] && r.celdas[0].t.match(/^(\d{1,3}(?:[.,]\d{1,2})?)\s*[-–]\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*m\.?$/i);
     if (fila && r.celdas.length >= 2) {
@@ -233,14 +245,21 @@ export function columnaDibujada(pagina) {
  */
 export function columnasDelDocumento(doc) {
   const porNombre = new Map();
+  let ultimoGrupo = null;
   for (const p of doc.paginas || []) {
     const hoja = esHojaDeSondeo(p);
     const dibujada = hoja ? columnaDibujada(p) : null;
     const cols = [];
-    if (dibujada) cols.push(dibujada);
+    if (dibujada) { cols.push(dibujada); ultimoGrupo = null; }
     else {
       /* tramos escritos, separados por calicata si la página trae varias */
       const escritos = tramosEscritos(p, hoja);
+      /* los de arriba de la página que no empiezan en la superficie siguen el
+         sondeo de la página anterior («De 3,80 a 6,00 m» tras el salto) */
+      if (!hoja && ultimoGrupo && escritos.length && !escritos[0].grupo && escritos[0].desde > 0) {
+        for (const t of escritos) { if (t.grupo) break; t.grupo = ultimoGrupo; }
+      }
+      ultimoGrupo = escritos.length ? (escritos[escritos.length - 1].grupo || null) : ultimoGrupo;
       const grupos = new Map();
       escritos.forEach(t => {
         const k = t.grupo || (hoja ? nombreDeHoja(p) : 'Página ' + p.n);

@@ -36,7 +36,7 @@ const UNIDADES = {
   ],
 };
 
-export const MAGNITUD = { g: 'peso', gs: 'peso', gd: 'peso', c: 'presion', cu: 'presion',
+export const MAGNITUD = { g: 'peso', gs: 'peso', gd: 'peso', gsum: 'peso', c: 'presion', cu: 'presion',
                           qu: 'presion', phi: 'angulo', N: 'golpes' };
 
 const aNum = s => parseFloat(String(s).replace(/\s/g, '').replace(',', '.'));
@@ -61,13 +61,15 @@ export function numerosDe(texto) {
   const nulo = /^\s*(--+|—|–|-|n\.?\s*p\.?|no plástico|no se (ha )?(determinado|ensayado)|sin dato|s\/d)\s*$/i.test(String(texto || '').replace(/\|/g, ''));
   /* valor medio explícito */
   let medio = null;
-  const mm = t.match(/valor\s+medio\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i) || t.match(/\bmedi[oa]\s*[:=]\s*(\d+(?:[.,]\d+)?)/i);
+  const mm = t.match(/valor\s+medio\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i) || t.match(/\bmedi[oa]\s*[:=]\s*(\d+(?:[.,]\d+)?)/i)
+    /* «un valor medio representativo de 26 golpes», «valor característico de 30» */
+    || t.match(/valor\s+(?:medio|representativo|caracter[ií]stico)(?:\s+(?:representativo|caracter[ií]stico))?\s+(?:de|es|es de)\s+(\d+(?:[.,]\d+)?)/i);
   if (mm) { medio = aNum(mm[1]); t = t.replace(mm[0], ' '); }
   t = t
     .replace(/\b[kK][pPgG]f?\s*\/\s*cm\s*[23²³]?/g, ' ')
     .replace(/\b(?:k?[nN]|[tT]n?|gr?|kg)\s*\/\s*(?:c?m)\s*[23²³]?/g, ' ')
     .replace(/\bk?pa\b|\bmpa\b/gi, ' ')
-    .replace(/\bN\s*[-_]?\s*(?:30|20|10|60|SPT|DPSH|spt)\b/g, ' ')
+    .replace(/\bN\s*[-_]?\s*(?:30|20|10|60|SPT|DPSH|spt)\b/gi, ' ')
     .replace(/\bK\s*30\b|\(\s*30\s*x\s*30\s*cm\.?\s*\)/gi, ' ')
     .replace(/\bSO\s*4\b|\bSO4=?/gi, ' ')
     .replace(/10\s*-\s*\d+\s*a\s*10\s*-\s*\d+/g, ' ')
@@ -77,6 +79,12 @@ export function numerosDe(texto) {
     .replace(/\d+(?:[.,]\d+)?\s*%/g, ' ')
     /* «Rechazo (7 ocasiones)»: el 7 es una cuenta, no un golpeo */
     .replace(/\(?\s*\d+\s*(?:ocasiones|veces|ensayos|muestras|sondeos)\s*\)?/gi, ' ')
+    /* una cota no es un parámetro: «los ensayos realizados a 1.2 m han dado
+       1,99 gr/cm3» (las unidades con «m» ya se han quitado arriba) */
+    .replace(/\d+(?:[.,]\d+)?\s*m\b(?![\/²³23])\.?/g, ' ')
+    /* llamadas a nota: «24 – 26(1)», «0,41(2)», «30 (*)» */
+    .replace(/(\d)\s?\(\s*\d\s*\)/g, '$1 ')
+    .replace(/\(\s*\*+\s*\)|\*+/g, ' ')
     .replace(/[φϕγτσ]/g, ' ');
   const menorIgual = /[≤<]|menor\s+(de|que)|inferior\s+a/i.test(t);
   const nums = (t.match(/\d+(?:[.,]\d+)?/g) || []).map(aNum).filter(n => isFinite(n));
@@ -90,7 +98,8 @@ export function numerosDe(texto) {
 }
 
 /* límites de lo creíble, ya en unidades de la aplicación */
-const CREIBLE = { g: [11, 27], gs: [14, 28], gd: [9, 25], phi: [0, 50], c: [0, 400],
+/* gsum es el peso sumergido γ′ (γsat − γw), que algunos informes dan en lugar del saturado */
+const CREIBLE = { g: [11, 27], gs: [14, 28], gd: [9, 25], gsum: [5, 16], phi: [0, 50], c: [0, 400],
                   cu: [0, 1500], qu: [0, 3000], N: [0, 100] };
 
 /**
@@ -103,6 +112,10 @@ export function leerValor(campo, texto, etiqueta = '') {
   if (!mag) return null;
   const { nums, rango, medio, menorIgual, nulo } = numerosDe(texto);
   const rechazo = campo === 'N' && /rechazo|^\s*R\s*$/i.test(texto);
+  /* «se asume una cohesión efectiva nula»: un cero dicho con palabras */
+  if ((campo === 'c' || campo === 'cu') && !nums.length && /\b(nul[ao]|cero|despreciable)\b/i.test(texto)) {
+    return { v: 0, crudo: String(texto).trim().slice(0, 60), unidad: '', criterio: 'cohesión nula según el informe' };
+  }
   if (nulo || (!nums.length && medio === null && !rechazo)) return null;
 
   let base, criterio;
@@ -139,6 +152,14 @@ export function leerValor(campo, texto, etiqueta = '') {
   }
   if (campo === 'qu') { /* la compresión simple se queda en kPa; cu = qu/2 se hace fuera */ }
   v = Math.round(v * 100) / 100;
+  if (campo === 'phi') {
+    /* «250» o «320» en la columna de la fricción: el OCR ha leído el «º» como
+       un cero (25º, 32º). Ningún suelo tiene 250º. */
+    if (v > 50 && v <= 500 && v % 10 === 0) { v = v / 10; criterio = [criterio, 'el «º» leído como 0 por el reconocimiento óptico'].filter(Boolean).join(' · '); }
+    /* un rozamiento de 0,5º no existe: es otra cosa (el rozamiento lateral de
+       un penetrómetro, en kp/cm²). Cero sí, el φ de una arcilla sin drenaje. */
+    if (v > 0 && v < 5) return null;
+  }
   const [lo, hi] = CREIBLE[campo] || [-Infinity, Infinity];
   if (!(v >= lo && v <= hi)) return null;
   return { v, crudo: String(texto).trim(), unidad, criterio };

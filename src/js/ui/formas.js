@@ -43,7 +43,7 @@ function plantaBase(t, nPasos) {
      del ancho, simétrico y con los valles más largos que las crestas:
        0,05 cresta · 0,09 alma · 0,22 valle · 0,09 alma · 0,10 cresta ·
        0,09 alma · 0,22 valle · 0,09 alma · 0,05 cresta                 */
-  if (fam.includes('kanala') || /^kd/i.test((t && t.nom) || '')) {
+  if (fam.includes('kanala') || /^kd\b/i.test((t && t.nom) || '')) {
     const T = h / 2, F = -h / 2, lab = 0.11 * h;
     for (let k = 0; k < nPasos; k++) {
       const o = k * b;
@@ -67,7 +67,7 @@ function plantaBase(t, nPasos) {
      del catálogo SBH / Iguazuri —chapa KANALA KD, perfil ligero LP y OMEGA—,
      que solo se diferencian en lo profundo del sombrero. */
   if (fam.includes('omega') || fam.includes('kanala') || fam.includes('ligero')
-      || /^(kd|lp)/i.test(t && t.nom || '')) {
+      || /^(kd|lp)\b/i.test(t && t.nom || '')) {
     const ala = 0.10 * b, alma = 0.12 * b;        // desarrollo horizontal de cada tramo
     for (let k = 0; k < nPasos; k++) {
       const o = k * b;

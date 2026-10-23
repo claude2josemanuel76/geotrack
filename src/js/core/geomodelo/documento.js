@@ -129,6 +129,71 @@ export function fusionarFilasPartidas(renglones, ancho) {
 }
 
 /**
+ * DOS PÁGINAS EN UNA HOJA. Hay informes maquetados a dos por hoja —una A3
+ * apaisada con dos A4 de pie, con «18 | 19» al pie—, y entonces cada renglón
+ * junta una frase de la página izquierda con otra de la derecha, y la tabla
+ * de una se mezcla con el texto de la otra. Si la hoja es apaisada y tiene en
+ * el centro una calle en blanco que el texto no cruza, se parte en dos: la
+ * izquierda se queda con su número y la derecha lleva medio más (18 y 18,5).
+ * Una hoja de sondeo no se parte nunca: allí la calle separa la columna de
+ * cotas de su descripción, y van juntas.
+ */
+export function partirPaginaDoble(pagina) {
+  const W = +pagina.ancho || 0, H = +pagina.alto || 0;
+  const R = pagina.renglones || [];
+  if (!(W > H * 1.2) || R.length < 12) return [pagina];
+  const cab = R.slice(0, 30).map(r => r.texto.toLowerCase()).join(' ');
+  if (/(columna (lito|estratigr)|registro de(l)? sondeo|hoja de sondeo|parte de sondeo|log de sondeo)/.test(cab)) return [pagina];
+  const celdas = R.flatMap(r => r.celdas);
+  /* la calle: la franja vacía más ancha entre el 38 y el 62 % del ancho; se
+     tolera algún rótulo que la cruce (un título de cabecera a todo lo ancho) */
+  const N = 100, ocup = new Array(N).fill(0);
+  celdas.forEach(c => {
+    for (let i = Math.max(0, Math.floor(c.x / W * N)); i <= Math.min(N - 1, Math.floor(c.x2 / W * N)); i++) ocup[i]++;
+  });
+  const tolera = Math.max(1, Math.round(celdas.length * 0.015));
+  let mejor = null;
+  for (let i = 38; i <= 62; i++) {
+    if (ocup[i] > tolera) continue;
+    let j = i;
+    while (j + 1 <= 62 && ocup[j + 1] <= tolera) j++;
+    if (!mejor || j - i > mejor[1] - mejor[0]) mejor = [i, j];
+    i = j;
+  }
+  if (!mejor || mejor[1] - mejor[0] + 1 < 2) return [pagina];
+  const corte = (mejor[0] + mejor[1] + 1) / 2 / N * W;
+  const lados = [[], []];
+  R.forEach(r => {
+    const iz = r.celdas.filter(c => (c.x + c.x2) / 2 < corte);
+    const de = r.celdas.filter(c => (c.x + c.x2) / 2 >= corte).map(c => ({ ...c, x: c.x - corte, x2: c.x2 - corte }));
+    if (iz.length) lados[0].push({ ...r, celdas: iz, texto: iz.map(c => c.t).join(' | ') });
+    if (de.length) lados[1].push({ ...r, celdas: de, texto: de.map(c => c.t).join(' | ') });
+  });
+  /* las dos mitades tienen que ser páginas de verdad, no un margen con notas;
+     con una calle ancha basta poco texto a cada lado (una mitad puede ser casi
+     toda una foto de la tabla de ensayos) */
+  const n0 = lados[0].length, n1 = lados[1].length;
+  const ancha = mejor[1] - mejor[0] + 1 >= 5;
+  if (ancha ? Math.min(n0, n1) < 2 : (Math.min(n0, n1) < 6 || Math.min(n0, n1) < 0.25 * Math.max(n0, n1))) return [pagina];
+  const n = +pagina.n || 1;
+  return [
+    { ...pagina, n, ancho: corte, renglones: fusionarFilasPartidas(lados[0], corte), doble: 'izquierda' },
+    { ...pagina, n: n + 0.5, ancho: W - corte, renglones: fusionarFilasPartidas(lados[1], W - corte), doble: 'derecha' },
+  ];
+}
+
+/** Las páginas de un documento, con las hojas dobles ya partidas. */
+export function prepararPaginas(paginas) {
+  return (paginas || []).flatMap(partirPaginaDoble);
+}
+
+/** Cómo se nombra una página al usuario: «18», o «18 (mitad derecha)». */
+export function rotuloPagina(n) {
+  const v = +n;
+  return Number.isInteger(v) || !(v > 0) ? String(n) : `${Math.floor(v)} (mitad derecha)`;
+}
+
+/**
  * Fragmentos de pdf.js (getTextContent) a coordenadas de pantalla. Se deja
  * aquí, sin depender de pdf.js, para poder probarlo y para usarlo igual en
  * el proceso principal que en las herramientas de entrenamiento.

@@ -7,13 +7,14 @@
    herramientas/geomodelo/evaluar.mjs, que necesita los estudios en local. */
 import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();
-import { paginaDeFragmentos, fusionarFilasPartidas, fragmentosDePdfjs } from '../src/js/core/geomodelo/documento.js';
+import { paginaDeFragmentos, fusionarFilasPartidas, fragmentosDePdfjs, partirPaginaDoble, rotuloPagina } from '../src/js/core/geomodelo/documento.js';
+import { tablasDePagina, campoDeCabecera } from '../src/js/core/geomodelo/tablas.js';
 import { leerValor, numerosDe, profundidadesDe } from '../src/js/core/geomodelo/valores.js';
 import { columnaDibujada, tramosEscritos, claveUnidad, columnasDelDocumento } from '../src/js/core/geomodelo/columnas.js';
 import { Clasificador, CLASES } from '../src/js/core/geomodelo/clasificador.js';
 import { rasgosDe, indices } from '../src/js/core/geomodelo/rasgos.js';
 import { cargarModelo } from '../src/js/core/geomodelo/modelo.js';
-import { interpretarDocumento } from '../src/js/core/geomodelo/interprete.js';
+import { interpretarDocumento, contactosDeTexto } from '../src/js/core/geomodelo/interprete.js';
 import { documentoDeOrigen, ejemplosDeConfirmacion } from '../src/js/core/geomodelo/importacion.js';
 
 let fallos = 0, total = 0;
@@ -198,6 +199,134 @@ const conAprendido = cargarModelo([{ texto: 'Peso volumétrico natural | 1,90', 
 ok(conAprendido.clasificar({ texto: 'Peso volumétrico natural | 1,90', celdas: [{ t: 'Peso volumétrico natural' }, { t: '1,90' }] }, {}).clase === 'p_g',
    'con un ejemplo del usuario, el modelo aprende una forma nueva de decir la densidad');
 console.log('7 importación → documento desde el PDF, ejemplos de lo confirmado, aprendizaje local');
+
+/* 8 · formas de informe que el modelo aprendió con la segunda tanda de estudios */
+const C = (t, x, x2) => ({ t, x, x2 });
+let y8 = 0;
+const F = (...celdas) => { y8 += 18; return { y: y8, h: 10, celdas, texto: celdas.map(c => c.t).join(' | ') }; };
+
+/* hoja A3 con dos páginas: se parte por la calle del centro */
+const doble = { n: 18, ancho: 1190, alto: 842, renglones: Array.from({ length: 14 }, (_, i) =>
+  F(C('Texto de la página izquierda, renglón ' + i, 60, 520), C('Texto de la derecha ' + i, 660, 1120))) };
+const partes2 = partirPaginaDoble(doble);
+ok(partes2.length === 2 && partes2[1].n === 18.5 && !partes2[0].renglones.some(r => /derecha/.test(r.texto)),
+  'la hoja doble se parte en dos páginas: ' + partes2.map(p => p.n).join(' y '));
+ok(rotuloPagina(18.5) === '18 (mitad derecha)' && rotuloPagina(7) === '7', 'y la mitad derecha se nombra así');
+const hojaS = { ...doble, renglones: [F(C('REGISTRO DE SONDEO S-1', 60, 400)), ...doble.renglones] };
+ok(partirPaginaDoble(hojaS).length === 1, 'una hoja de sondeo apaisada no se parte');
+
+/* tabla de contención con la unidad en la ÚLTIMA columna y la cabecera en seis líneas */
+y8 = 0;
+const t48 = { n: 70, ancho: 600, alto: 840, renglones: [
+  F(C('TABLA 48. Parámetros para estructuras de contención', 60, 420)),
+  F(C('Peso', 70, 100)),
+  F(C('Cohesión', 170, 220), C('Angulo', 260, 300)),
+  F(C('Específico', 60, 115), C('rozamiento', 250, 310), C('Unidad geotécnica', 340, 430)),
+  F(C('efectiva', 175, 215), C('efectivo', 255, 300)),
+  F(C('efectivo', 65, 110)),
+  F(C('KN/m3', 70, 105), C('KPa', 180, 205), C('º', 275, 280)),
+  F(C('18.0', 75, 100), C('0', 190, 195), C('24', 270, 282), C('UG-0', 370, 400)),
+  F(C('18.0', 75, 100), C('5', 190, 195), C('32', 270, 282), C('UG-I', 372, 398)),
+] };
+const [tab48] = tablasDePagina(t48);
+ok(tab48 && tab48.tipo === 'contencion' && tab48.filas.length === 2, 'la tabla de contención se reconoce: ' + (tab48 && tab48.tipo));
+const f1 = tab48 && tab48.filas.find(f => f.clave === '1');
+ok(f1 && f1.valores.g.v === 18 && f1.valores.c.v === 5 && f1.valores.phi.v === 32,
+  'UG-I: γ 18, c′ 5, φ′ 32 leídos por la columna: ' + (f1 && JSON.stringify(Object.fromEntries(Object.entries(f1.valores).map(([k, v]) => [k, v.v])))));
+ok(campoDeCabecera('Terrenos sin cohesión') === null && campoDeCabecera('Ángulo de rozamien. (efectivas) (º)') === 'phi'
+  && campoDeCabecera('Cohesión (totales) (kPa)') === 'cu' && campoDeCabecera('específi. natural (kN/m3)') === 'g',
+  'las cabeceras: abreviadas, en totales y sin la palabra «peso»');
+
+/* ensayos de laboratorio y ejes de un gráfico: no son parámetros */
+y8 = 0;
+const lab = { n: 3, ancho: 600, alto: 840, renglones: [
+  F(C('Sondeo', 20, 60), C('Prof.', 90, 120), C('Densidad', 200, 260), C('Cohesión', 300, 360)),
+  F(C('S-1', 20, 40), C('1,20-1,80', 80, 140), C('1,99', 210, 240), C('12', 320, 335)),
+  F(C('S-2', 20, 40), C('3,40-4,00', 80, 140), C('2,05', 210, 240), C('15', 320, 335)),
+] };
+ok(tablasDePagina(lab).length === 0, 'una tabla de resultados de muestras no se lee como parámetros');
+y8 = 0;
+const graf = { n: 4, ancho: 600, alto: 840, renglones: [F(C('SPT vs Prof.', 60, 140)), F(C('N30', 60, 90)),
+  F(C('0', 100, 106), C('10', 200, 212), C('15', 300, 312)), F(C('5', 150, 156)), F(C('20', 150, 162)),
+  F(C('Figura Nº 8.- Valor N30 respecto a la profundidad de ejecución.', 60, 500))] };
+const [eje] = tablasDePagina(graf);
+ok(eje && eje.figura && eje.saltar.includes(1) && eje.saltar.includes(2), 'los ejes de un gráfico se marcan para no leerlos');
+
+/* claves, cotas y valores de las formas nuevas */
+ok(claveUnidad('QT3 - N1') === 'QT3-N1' && claveUnidad('QT3 - NIVEL 2') === 'QT3-N2' && claveUnidad('H1') === '1'
+  && claveUnidad(' | QT3 – N1.- Terraza del Guadalquivir nivel 1') === 'QT3-N1', 'claves: niveles de formación y horizontes H1');
+const ct1 = contactosDeTexto('Este nivel se ha detectado hasta profundidades que oscilan entre los 2.90 del sondeo SR-01 hasta los 3.95 del sondeo SR-04.');
+ok(ct1.muro && cerca(ct1.muro.v, 3.425, 0.01), 'el rango de cotas con el sondeo en medio: ' + (ct1.muro && ct1.muro.v));
+const ct2 = contactosDeTexto('con espesores variables entre 1 y 4 metros, con excepción del sondeo S-1 donde', 'Ocupa toda la parcela');
+const ct3 = contactosDeTexto('se alcanzan 11,5 metros de relleno vertido.', 'entre 1 y 4 metros, con excepción del sondeo S-1 donde');
+ok(ct2.espesor && cerca(ct2.espesor.v, 2.5) && !ct3.muro, 'lo excepcional de un sondeo no es la cota de la unidad');
+ok(numerosDe('24 – 26(1)').rango[1] === 26 && leerValor('phi', '30 (*)').v === 30, 'las llamadas a nota no son cifras');
+ok(cerca(leerValor('g', 'realizados a 1.2 m han mostrado valores de 10.4% y 1.99gr/cm3').v, 19.52, 0.05), 'una cota no es una densidad');
+ok(leerValor('c', 'se asume una cohesión efectiva nula').v === 0, '«cohesión nula» es un cero');
+
+/* informes enteros con esas formas */
+y8 = 0;
+const infA = { nombre: 'formacion.pdf', paginas: [{ n: 20, ancho: 600, alto: 840, renglones: [
+  F(C('Suelo aluvial (Qg)', 60, 180)),
+  F(C('Está constituida por gravas silíceas subredondeadas de color marrón, con bastante arena.', 60, 560)),
+  F(C('En la tabla que sigue se muestran los valores característicos adoptados para esta unidad:', 60, 560)),
+  F(C('Peso', 150, 175), C('Cohesión', 330, 370), C('Ángulo de', 400, 440)),
+  F(C('Clasificación', 20, 80), C('específico', 140, 185), C('rozamien.', 400, 440)),
+  F(C('NSPT', 95, 120), C('(efectivas)', 325, 375), C('(efectivas)', 395, 445)),
+  F(C('(USCS)', 30, 70), C('natural', 145, 180)),
+  F(C('(kN/m3)', 140, 185), C('(kPa)', 340, 365), C('(º)', 415, 425)),
+  F(C('GP', 40, 55), C('30', 100, 112), C('20.0', 152, 172), C('0', 345, 350), C('35', 412, 424)),
+] }] };
+const ra = interpretarDocumento(infA, base);
+const qg = ra.unidades.find(u => u.clave === 'Qg');
+ok(qg && qg.N === 30 && qg.g === 20 && qg.c === 0 && qg.phi === 35,
+  'la formación (Qg) toma su tabla de valores característicos: ' + (qg && `N ${qg.N} γ ${qg.g} c ${qg.c} φ ${qg.phi}`));
+
+y8 = 0;
+const infB = { nombre: 'seccion.pdf', paginas: [{ n: 38, ancho: 600, alto: 840, renglones: [
+  F(C('6.1.2', 60, 90), C('Unidad Geotécnica I: Aluvial', 110, 330)),
+  F(C('Bajo el nivel anterior se dispone una formación aluvial de arenas y arenas limosas.', 60, 560)),
+  F(C('Los parámetros de cálculo propuestos para caracterizar la unidad de acuerdo con la', 60, 560)),
+  F(C('información disponible son los siguientes:', 60, 330)),
+  F(C('TABLA 28. Parámetros de cálculo de la unidad UG-II', 60, 400)),
+  F(C('Parámetros', 60, 140), C('Unidades', 300, 360), C('Valor recomendado', 420, 540)),
+  F(C('Densidad natural', 60, 170), C('KN/m³', 310, 350), C('18.00', 450, 490)),
+  F(C('Cohesión efectiva', 60, 175), C('KPa', 315, 345), C('10', 460, 475)),
+  F(C('Ángulo de rozamiento efectivo (*)', 60, 260), C('º', 325, 330), C('32', 460, 475)),
+] }] };
+const rb = interpretarDocumento(infB, base);
+const u1 = rb.unidades.find(u => u.clave === '1');
+ok(u1 && u1.g === 18 && u1.c === 10 && u1.phi === 32 && !rb.unidades.some(u => u.clave === '2' && u.g !== undefined),
+  'la sección manda sobre un título de tabla copiado («UG-II» dentro de la UG-I): ' + (u1 && `γ ${u1.g} c ${u1.c} φ ${u1.phi}`));
+ok(u1 && u1.fuentes.g && u1.fuentes.g.recomendado, 'y sus valores son los recomendados');
+
+y8 = 0;
+const infC = { nombre: 'apoyo.pdf', paginas: [
+  { n: 12, ancho: 600, alto: 840, renglones: [
+    F(C('I-Relleno', 60, 140)),
+    F(C('Este nivel ha sido detectado hasta 0.50 m de profundidad, y consiste en arenas finas.', 60, 560)),
+    F(C('II-Limos arcillosos, arenas y conglomerados', 60, 360)),
+    F(C('Este nivel ha sido detectado bajo el anterior y hasta la profundidad de finalización del', 60, 560)),
+    F(C('sondeo (9.00 m), y consiste en alternancias de limos arcillosos, arenas y conglomerados.', 60, 560)),
+    F(C('Los ensayos de humedad y densidad aparente realizados a 1.2 m han mostrado', 60, 560)),
+    F(C('valores de estos parámetros de 10.4% y 1.99gr/cm3.', 60, 400)),
+    F(C('El canto de la cimentación quedará empotrado en los limos arcillosos del nivel geotécnico II.', 60, 560)),
+  ] },
+  { n: 18, ancho: 600, alto: 840, renglones: [
+    F(C('5.3', 60, 80), C('Hipótesis de cálculo', 100, 260)),
+    F(C('TABLA 14. Hipótesis de cálculo', 60, 300)),
+    F(C('Densidad del terreno bajo el plano de cimentación', 60, 380), C('T/m3', 420, 450), C('1.9', 500, 520)),
+    F(C('Ángulo de rozamiento efectivo', 60, 260), C('0', 430, 436), C('26', 500, 515)),
+    F(C('Cohesión efectiva', 60, 180), C('Kp/cm2', 415, 455), C('0', 505, 512)),
+  ] }] };
+const rc = interpretarDocumento(infC, base);
+const u2 = rc.unidades.find(u => u.clave === '2');
+ok(rc.unidades.some(u => u.clave === '1') && u2, 'encabezados «I-Relleno» y «II-Limos…» reconocidos');
+ok(u2 && cerca(u2.g, 18.63) && u2.phi === 26 && u2.c === 0,
+  'las hipótesis de cálculo van a la unidad de apoyo (el «0» del º no es el rozamiento): ' + (u2 && `γ ${u2.g} φ ${u2.phi} c ${u2.c}`));
+const e2 = rc.estratos.find(e => e.unidad === '2');
+ok(e2 && e2.desde === 0.5 && e2.hasta === 9, 'y las profundidades del texto: ' + (e2 && `${e2.desde}–${e2.hasta}`));
+console.log('8 formas nuevas → hojas dobles, tablas por columnas, formaciones (Qg), I-/II-, hipótesis de cálculo');
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

@@ -67,6 +67,8 @@ for (const [nombre, v] of Object.entries(verdad)) {
     else if (Math.abs(e.desde - a) <= 0.3 && Math.abs(e.hasta - b) <= 0.3) anota('profundidad', 'bien');
     else anota('profundidad', 'mal', `UG ${k}: esperado ${a}–${b}, sale ${e.desde}–${e.hasta}`);
   }
+  /* un documento que no es un informe —o que no da parámetros— no debe dar estratos */
+  if (v.negativo) anota('negativo', r.estratos.length ? 'mal' : 'bien', `no debería salir nada y salen ${r.estratos.length} estratos`);
   if ('freatico' in v) {
     const f = r.freatico;
     if (v.freatico === null) anota('freático', !f || f.ninguno ? 'bien' : 'mal', `esperado sin nivel, sale ${f && f.v}`);

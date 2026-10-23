@@ -12,12 +12,13 @@ import { filasDeOcr } from '../core/ocrtabla.js';
 import { cargarModelo, infoModelo } from '../core/geomodelo/modelo.js';
 import { interpretarDocumento } from '../core/geomodelo/interprete.js';
 import { documentoDeOrigen, ejemplosDeConfirmacion } from '../core/geomodelo/importacion.js';
+import { rotuloPagina } from '../core/geomodelo/documento.js';
 
 /* de dónde sale un dato, para la ayuda emergente de su celda */
 function textoFuente(f) {
   if (!f) return '';
   const partes = [];
-  if (f.pagina) partes.push('Página ' + f.pagina);
+  if (f.pagina) partes.push('Página ' + rotuloPagina(f.pagina));
   if (f.texto) partes.push('«' + String(f.texto).slice(0, 140) + '»');
   if (f.criterio) partes.push(f.criterio);
   if (f.recomendado) partes.push('valor recomendado por el informe para el cálculo');
@@ -247,7 +248,7 @@ export function abrirImportador(origen) {
         et.appendChild(cb);
         et.appendChild(document.createTextNode(f.ninguno
           ? ' El informe no detectó nivel freático: dejar el agua por debajo de la pantalla'
-          : ` Aplicar también el nivel freático: ${String(f.v).replace('.', ',')} m (página ${f.pagina})`));
+          : ` Aplicar también el nivel freático: ${String(f.v).replace('.', ',')} m (página ${rotuloPagina(f.pagina)})`));
         et.title = textoFuente(f);
         d.appendChild(et);
       }

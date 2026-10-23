@@ -5,8 +5,8 @@ const [nom, pags, filtro] = process.argv.slice(2);
 const d = documentos().find(x => x.nombre.toLowerCase().includes(nom.toLowerCase()));
 const [a, b] = String(pags).split('-').map(Number);
 const re = filtro ? new RegExp(filtro, 'i') : null;
-for (let n = a; n <= (b || a); n++) {
-  const p = d.paginas[n - 1];
-  if (!p) continue;
+/* las hojas dobles van partidas: la mitad derecha de la 18 es la 18,5 */
+for (const p of d.paginas.filter(q => q.n >= a && q.n < (b || a) + 1)) {
+  const n = p.n;
   p.renglones.forEach((r, i) => { if (!re || re.test(r.texto)) console.log(`p${n}:${i}`.padEnd(8) + r.texto.slice(0, 130)); });
 }

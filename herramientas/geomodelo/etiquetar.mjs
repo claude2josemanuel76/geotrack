@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { normalizar } from '../../src/js/core/geomodelo/rasgos.js';
-import { fusionarFilasPartidas } from '../../src/js/core/geomodelo/documento.js';
+import { fusionarFilasPartidas, prepararPaginas } from '../../src/js/core/geomodelo/documento.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const PRIVADO = path.join(RAIZ, 'entrenamiento', 'privado');
@@ -64,9 +64,16 @@ export function etiquetaExperta(p, i, r) {
   if (/^(?:[•·\-–➢]\s*\|?\s*)?nivel\s+geotecnico\s+(\d+|[ivx]+)[a-d]?\b/.test(sinApartado)) return 'unidad';
   if (/^(?:[•·\-–➢]\s*\|?\s*)?nivel\s+(\d+|[ivxl]+)[a-d]?\b\s*(?:\||:|\.|-|–|—|→)?\s*[a-z(]/.test(sinApartado) && largo < 400
       && !/^nivel\s+\d+\s+de\b/.test(sinApartado)) return 'unidad';
-  if (/^(?:[•·\-–➢]\s*\|?\s*)?(unidad(?: geotecnica)?|u\.\s*g\.|ug)\s*-?\s*([ivx]+|\d+|[a-z]{1,3}\s?-?\d+(?:-\d)?)\s*(?:\||:|\.|-|–|\(|$)/.test(n)
+  if (/^(?:[•·\-–➢]\s*\|?\s*)?(unidad(?: geotecnica)?|u\.\s*g\.|ug)\s*-?\s*([ivx]+|\d+|[a-z]{1,3}\s?-?\d+(?:-\d)?)\s*(?:\||:|\.|-|–|\(|$)/.test(sinApartado)
       && !p.__log) return 'unidad';
-  if (/^(estrato|capa|horizonte)\s+(\d+|[ivx]+)\s*(?:\||:|\.|-|–)/.test(n)) return 'unidad';
+  if (/^(estrato|capa|horizonte)\s+h?(\d+|[ivx]+)\s*(?:\||:|\.|-|–|\()/.test(n)) return 'unidad';
+  /* «Suelo aluvial (Qg)», «Terciario. Mioceno. Sano (Ts)»: la formación por su código */
+  if (largo <= 70 && /^[A-ZÁÉÍÓÚÑ][^()]{3,60}?\s*\([A-Z][a-z0-9]{0,3}\)$/.test(t.replace(/\s*\|\s*/g, ' ').trim())
+      && /(arcill|arena|grava|limo|marga|relleno|roca|caliza|suelo|aluvial|coluvial|terraza|terciari|cuaternari|mioceno|meteoriz|penuela)/.test(n)) return 'unidad';
+  /* «I-Relleno», «II-Limos arcillosos, arenas y conglomerados» */
+  if (largo <= 90 && /^(i{1,3}|iv|vi{0,3}|il|ll)\s*[-–]\s*(relleno|arcill|arena|grava|limo|marga|roca|caliza|tierra|suelo|sustrato)/.test(n)) return 'unidad';
+  /* el rótulo del eje de un gráfico («N30», «SPT vs Prof.») no da ningún valor */
+  if (/^\s*(n\s*30|n\s*spt|spt|n\s*20)\s*$/.test(n) || /\bvs\.?\s*prof/.test(n)) return 'otro';
   if (/(?:^|\|)\s*nivel\s+\d+\s*\|\s*nivel\s+\d+/.test(n)) return 'unidad';
 
   if (FORMULA.test(t) && !/densidad|cohesion|rozamiento/.test(n)) return largo < 200 ? 'otro' : null;
@@ -110,7 +117,7 @@ export function documentos() {
   return fs.readdirSync(PRIVADO).filter(f => f.endsWith('.doc.json')).sort()
     .map(f => JSON.parse(fs.readFileSync(path.join(PRIVADO, f), 'utf8')))
     /* los extraídos antes de que existiera la fusión de filas partidas, al día */
-    .map(d => { d.paginas.forEach(p => { p.renglones = fusionarFilasPartidas(p.renglones || [], p.ancho || 0); }); return d; });
+    .map(d => { d.paginas.forEach(p => { p.renglones = fusionarFilasPartidas(p.renglones || [], p.ancho || 0); }); d.paginas = prepararPaginas(d.paginas); return d; });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
