@@ -91,6 +91,9 @@ export function abrirImportador(origen) {
       const pct = Math.round(100 * res.confianza);
       avisos = [
         ...(origen.avisos || []),
+        ...(res.confianza < 0.5 ? ['Lectura pobre: el modelo apenas ha encontrado datos en este informe '
+          + '(suele pasar con escaneos de mala calidad o con informes que dan los parámetros en '
+          + 'figuras). Revisa todo con el informe delante antes de aplicar.'] : []),
         `Leído por el modelo geotécnico de HINCA a partir de ${res.origen || 'el informe'}. `
           + `Ha encontrado el ${pct} % de los datos clave (espesor, γ, φ′ y cohesión). `
           + 'Pasa el ratón por cada celda para ver de qué página y de qué texto sale.',
@@ -174,7 +177,8 @@ export function abrirImportador(origen) {
         p.className = 'ayuda';
         p.innerHTML = '';
         p.textContent = 'Revisa y corrige antes de aplicar. Las celdas en ámbar llevan un '
-          + 'valor tomado de la biblioteca de suelos porque el informe no lo daba.';
+          + 'valor tomado de la biblioteca de suelos porque el informe no lo daba'
+          + (lectura ? '; las azules, un valor leído del informe, y las verdes, uno que el informe recomienda para el cálculo.' : '.');
         caja.appendChild(p);
         caja.appendChild(tabla());
         const det = document.createElement('details');

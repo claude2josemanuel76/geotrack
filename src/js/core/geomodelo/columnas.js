@@ -163,7 +163,8 @@ export function columnaDibujada(pagina) {
     const t = c.t.trim();
     if (/^(?:U\.?\s*G\.?|N\.?\s*G\.?)\s*-?\s*([IVX]+|\d+)[a-d]?$/i.test(t) || /(^|\s)(?:UG|U\.G\.)\s*-\s*[IVX]+\b/.test(t)) {
       const k = claveUnidad(t);
-      if (k) etiquetas.push({ k, y: c.y, d: prof(c.y) });
+      /* una etiqueta rotulada un pelín por encima de la boca es del primer tramo */
+      if (k) etiquetas.push({ k, y: c.y, d: Math.max(0.01, prof(c.y)) });
     }
   });
   if (!etiquetas.length) return null;

@@ -73,6 +73,12 @@ function nombreDeEncabezado(texto, siguientes) {
   return '';
 }
 
+const SUELO = /(arcill|arena|grava|limo|marga|relleno|tierra|roca|caliza|calcare|arenisca|conglomerad|yeso|zahorra|fango|bolo|canto|terreno|suelo|aluvial|coluvial|terraza|sustrato|substrato|escoria|ceniza|costra|cubierta|depositos?|facies|lutita|argilita|limolita|pizarra|granito|esquisto)/;
+export function pareceSuelo(t) {
+  const n = normalizar(t);
+  return SUELO.test(n) && (String(t).match(/\d/g) || []).length <= 2 && !/\b(define|siendo|segun|mediante|ensayo|tabla|figura|pagina)\b/.test(n);
+}
+
 export function comportamiento(nombre, textoSeccion = '') {
   /* manda el nombre —el primer suelo que nombra—; la sección solo decide si
      el nombre no dice nada (una unidad mixta lleva «(Cohesivo)» y «(Granular)») */
@@ -246,7 +252,9 @@ export function interpretarDocumento(doc, modelo, op = {}) {
       paso++;
       /* las fórmulas nombran parámetros sin dar ninguno */
       if (/[⋅⎢⎥⎜⎟⎛⎞⎝⎠√∑∫]/.test(r.texto) || /\b(?:q\s*d|q\s*adm|q\s*h|q\s*p|q\s*b|tau\s*f)\s*=/.test(n)
-          || /\b[a-z]{1,3}\s*=\s*[\d.,]+\s*[⋅·*×]\s*[a-z]/i.test(r.texto)) continue;
+          || /\b[a-z]{1,3}\s*=\s*[\d.,]+\s*[⋅·*×]\s*[a-z]/i.test(r.texto)
+          /* «se adopta la siguiente correlación: Nspt = …, qu = Nspt/7,5» */
+          || (/correlaci[oó]n|expresi[oó]n|f[oó]rmula/.test(n) && /=/.test(n))) continue;
 
       /* títulos numerados: cierran la sección en curso… salvo que nombren un
          nivel por su material («3.2.1.- Condiciones de cimentación para el
@@ -322,7 +330,7 @@ export function interpretarDocumento(doc, modelo, op = {}) {
       const pareceContacto = actual && c.clase !== 'contacto' && !c.clase.startsWith('p_') && r.celdas.length <= 2
         && /\d\s*(?:m\b|m\.|metros)|profundidad de \d/.test(n)
         && /(alcanza|hasta|a partir de|contacto|muro|techo|espesor|potencia|oscila|se localiza)/.test(n)
-        && !/(freatic|piezom|excavaci|cimentaci|sotano|muestra|zapata|losa|pilote)/.test(n);
+        && !/(freatic|piezom|excavaci|cimentaci|sotano|muestra|zapata|losa|pilote|alcanzaron|sondeos? (que )?(alcanz|llegar)|profundidad (investigada|alcanzada|de investigacion))/.test(n);
       if ((c.clase === 'contacto' || pareceContacto) && actual) {
         const ct = contactosDeTexto(r.texto + ' ' + ((lista[j + 1] || {}).r || { texto: '' }).texto);
         if (ct.muro || ct.techo || ct.espesor) unidad(actual).contactos.push({ ...ct, pagina: pag, texto: r.texto });
@@ -417,8 +425,10 @@ export function interpretarDocumento(doc, modelo, op = {}) {
   const elegir = lista => (lista || []).slice().sort((a, b) => b.prioridad - a.prioridad || a.pagina - b.pagina)[0] || null;
   const fichas = new Map();
   for (const u of unidades.values()) {
-    const nombre = u.nombres.filter(Boolean).sort((a, b) => b.length - a.length)
-      .find(x => x.length <= 70) || u.nombres[0] || '';
+    /* un nombre tiene que parecer un suelo: con el OCR se cuelan frases de la
+       página («Define como FÁCIL…», «25- 320 1.90-2.10») que no lo son */
+    const nombre = u.nombres.filter(x => x && pareceSuelo(x)).sort((a, b) => b.length - a.length)
+      .find(x => x.length <= 70) || '';
     const f = { clave: u.clave, nombre, fuentes: {}, contactos: u.contactos };
     for (const campo of CAMPOS) {
       const e = elegir(u.cand[campo]);

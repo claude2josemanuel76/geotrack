@@ -55,11 +55,12 @@ window.__abrir = async url => {
   doc = await tarea.promise;
   return doc.numPages;
 };
-window.__pintar = async (n, ancho) => {
+window.__pintar = async (n, ancho, giro) => {
   const pag = await doc.getPage(n);
-  const base = pag.getViewport({ scale: 1, rotation: pag.rotate % 360 });
+  const rot = (pag.rotate + (giro || 0)) % 360;
+  const base = pag.getViewport({ scale: 1, rotation: rot });
   const escala = Math.min(4, Math.max(1, ancho / base.width));
-  const vp = pag.getViewport({ scale: escala, rotation: pag.rotate % 360 });
+  const vp = pag.getViewport({ scale: escala, rotation: rot });
   const c = document.getElementById('c');
   c.width = Math.round(vp.width); c.height = Math.round(vp.height);
   const ctx = c.getContext('2d');
@@ -102,24 +103,38 @@ function cerrar() {
  * @returns {Promise<{paginas: number, imagenes: string[], carpeta: string}>}
  */
 async function paginasAImagen(ruta, op = {}) {
-  const win = await arrancar();
-  const js = s => win.webContents.executeJavaScript(s);
-  const total = await js(`window.__abrir(${JSON.stringify(urlDeArchivo(ruta))})`);
-  const cuantas = Math.min(total, op.maximo || 40);
-  const carpeta = path.join(os.tmpdir(),
-    'hinca-paginas-' + crypto.randomBytes(6).toString('hex'));
-  await fs.mkdir(carpeta, { recursive: true });
-
+  const pdf = await abrirPdf(ruta);
+  const cuantas = Math.min(pdf.paginas, op.maximo || 40);
   const imagenes = [];
   for (let n = 1; n <= cuantas; n++) {
-    const datos = await js(`window.__pintar(${n}, ${op.ancho || ANCHO_OBJETIVO})`);
-    const png = path.join(carpeta, 'p' + String(n).padStart(3, '0') + '.png');
-    await fs.writeFile(png, Buffer.from(String(datos).split(',')[1], 'base64'));
-    imagenes.push(png);
+    imagenes.push(await pdf.pintar(n, 0, op.ancho));
     if (op.alCambiar) op.alCambiar(n, cuantas);
   }
-  await js('window.__cerrar()');
-  return { paginas: total, imagenes, carpeta };
+  await pdf.cerrar();
+  return { paginas: pdf.paginas, imagenes, carpeta: pdf.carpeta };
+}
+
+/**
+ * Abre un PDF para pintar sus páginas una a una, y si hace falta GIRADAS:
+ * una tabla apaisada dentro de un informe vertical solo la lee el OCR si
+ * se le enseña de pie.
+ */
+async function abrirPdf(ruta) {
+  const win = await arrancar();
+  const js = s => win.webContents.executeJavaScript(s);
+  const paginas = await js(`window.__abrir(${JSON.stringify(urlDeArchivo(ruta))})`);
+  const carpeta = path.join(os.tmpdir(), 'hinca-paginas-' + crypto.randomBytes(6).toString('hex'));
+  await fs.mkdir(carpeta, { recursive: true });
+  return {
+    paginas, carpeta,
+    async pintar(n, giro = 0, ancho = ANCHO_OBJETIVO) {
+      const datos = await js(`window.__pintar(${n}, ${ancho || ANCHO_OBJETIVO}, ${giro || 0})`);
+      const png = path.join(carpeta, 'p' + String(n).padStart(3, '0') + (giro ? '-g' + giro : '') + '.png');
+      await fs.writeFile(png, Buffer.from(String(datos).split(',')[1], 'base64'));
+      return png;
+    },
+    cerrar: () => js('window.__cerrar()'),
+  };
 }
 
 /** Borra una carpeta de páginas pintadas. */
@@ -128,4 +143,4 @@ async function limpiar(carpeta) {
   try { await fs.rm(carpeta, { recursive: true, force: true }); } catch { /* da igual */ }
 }
 
-module.exports = { paginasAImagen, limpiar, cerrar };
+module.exports = { paginasAImagen, abrirPdf, limpiar, cerrar };

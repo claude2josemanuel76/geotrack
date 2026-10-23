@@ -42,7 +42,7 @@ async function filasDePdf(ruta) {
      no el documento. */
   const tarea = lib.getDocument({
     data: new Uint8Array(await fs.readFile(ruta)),
-    useWorkerFetch: false, isEvalSupported: false, useSystemFonts: false,
+    useWorkerFetch: false, isEvalSupported: false, useSystemFonts: false, verbosity: 0,
   });
   const doc = await tarea.promise;
   const paginas = doc.numPages;
@@ -99,29 +99,43 @@ function textoAprovechable(filas) {
 }
 
 /** Lee un PDF escaneado: pinta cada página y la pasa por el OCR. */
+/* menos palabras que esto en una página es que se ha leído de lado o en blanco */
+const POCAS_PALABRAS = 25;
+
 async function reconocerPdf(ruta, aviso) {
   const idioma = await ocr.idiomaPreferido();
-  let carpeta = null;
+  let pdf = null;
   try {
-    const r = await rasterizar.paginasAImagen(ruta, {
-      maximo: MAX_PAGINAS_OCR,
-      alCambiar: (n, total) => aviso && aviso({ fase: 'pintando', n, total }),
-    });
-    carpeta = r.carpeta;
+    pdf = await rasterizar.abrirPdf(ruta);
+    const cuantas = Math.min(pdf.paginas, MAX_PAGINAS_OCR);
     const paginas = [];
-    for (let i = 0; i < r.imagenes.length; i++) {
-      if (aviso) aviso({ fase: 'leyendo', n: i + 1, total: r.imagenes.length });
+    let giradas = 0;
+    for (let n = 1; n <= cuantas; n++) {
+      if (aviso) aviso({ fase: 'leyendo', n, total: cuantas });
       try {
-        const p = await ocr.reconocer(r.imagenes[i], idioma);
-        paginas.push({ pagina: i + 1, ancho: p.ancho, alto: p.alto,
-                       idioma: p.idioma, palabras: p.palabras });
+        let p = await ocr.reconocer(await pdf.pintar(n, 0), idioma);
+        /* Una tabla apaisada en un informe vertical sale casi vacía: el OCR de
+           Windows no adivina la orientación. Se prueba la página de lado y se
+           queda la lectura con más texto. */
+        if (p.palabras.length < POCAS_PALABRAS) {
+          for (const giro of [90, 270]) {
+            const q = await ocr.reconocer(await pdf.pintar(n, giro), idioma);
+            if (q.palabras.length > Math.max(p.palabras.length * 2, POCAS_PALABRAS)) p = { ...q, giro };
+          }
+          if (p.giro) giradas++;
+        }
+        paginas.push({ pagina: n, ancho: p.ancho, alto: p.alto, idioma: p.idioma,
+                       palabras: p.palabras, giro: p.giro || 0 });
       } catch (e) {
-        paginas.push({ pagina: i + 1, palabras: [], error: String(e.message || e) });
+        paginas.push({ pagina: n, palabras: [], error: String(e.message || e) });
       }
     }
-    return { paginas, total: r.paginas, idioma, leidas: r.imagenes.length };
+    return { paginas, total: pdf.paginas, idioma, leidas: cuantas, giradas };
   } finally {
-    await rasterizar.limpiar(carpeta);
+    if (pdf) {
+      try { await pdf.cerrar(); } catch { /* da igual */ }
+      await rasterizar.limpiar(pdf.carpeta);
+    }
     rasterizar.cerrar();
   }
 }
@@ -151,6 +165,7 @@ async function reconocer(ruta, avisar, motivo) {
   }
   const fallos = r.paginas.filter(p => p.error).length;
   if (fallos) avisos.push(`No se han podido leer ${fallos} páginas.`);
+  if (r.giradas) avisos.push(`${r.giradas} página${r.giradas > 1 ? 's estaban' : ' estaba'} de lado (tablas apaisadas) y se ${r.giradas > 1 ? 'han leído' : 'ha leído'} girada${r.giradas > 1 ? 's' : ''}.`);
   return { ok: true, nombre, ruta, ext: '.pdf', filas: [], ocr: r.paginas,
            paginas: r.total, idiomaOcr: r.idioma, avisos };
 }

@@ -56,7 +56,8 @@ export function unidadEn(texto, magnitud) {
  * @returns {{nums:number[], rango:[number,number]|null, medio:number|null, menorIgual:boolean, nulo:boolean}}
  */
 export function numerosDe(texto) {
-  let t = ' ' + String(texto || '') + ' ';
+  /* el OCR lee a veces el cero como una «o»: «o - 0,5», «o» suelta en la celda */
+  let t = (' ' + String(texto || '') + ' ').replace(/(^|[\s|(:=])[oO](?=\s*(?:[-–]\s*\d|$|\|))/g, '$10');
   const nulo = /^\s*(--+|—|–|-|n\.?\s*p\.?|no plástico|no se (ha )?(determinado|ensayado)|sin dato|s\/d)\s*$/i.test(String(texto || '').replace(/\|/g, ''));
   /* valor medio explícito */
   let medio = null;
