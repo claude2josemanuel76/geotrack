@@ -172,6 +172,10 @@ else {
     }).catch(() => {});
   });
   app.whenReady().then(() => {
+    /* Hasta la 2.21.0 se podía guardar una clave de la API de Anthropic para
+       interpretar estudios. La aplicación ya no la usa —lee los estudios con su
+       propio modelo—, así que no se deja una clave olvidada en el disco. */
+    fs.unlink(path.join(app.getPath('userData'), 'ia.json')).catch(() => {});
     crearVentana();
     app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) crearVentana(); });
   });
