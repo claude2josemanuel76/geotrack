@@ -1378,9 +1378,19 @@ async function importarGeotecnico() {
   catch (e) { alert('No se ha podido abrir el estudio: ' + e.message); return; }
   finally { avisoLectura(null); }
   if (!origen) return;
-  const aceptados = await abrirImportador(origen);
+  const r = await abrirImportador(origen);
+  const aceptados = Array.isArray(r) ? r : (r && r.estratos);
   if (!aceptados || !aceptados.length) return;
   S.m.estratos = aceptados;
+  /* El nivel freático, si el usuario lo dejó marcado. En el intradós el agua
+     queda por debajo del fondo lo que le falte al nivel para llegar a él. */
+  if (r && r.freatico) {
+    if (r.freatico.ninguno) S.m.agua.nfT = Math.max(50, S.m.agua.nfT || 0);
+    else if (isFinite(r.freatico.v)) {
+      S.m.agua.nfT = Math.round(r.freatico.v * 100) / 100;
+      S.m.agua.nfI = Math.max(0, Math.round((r.freatico.v - (+S.m.geom.H || 0)) * 100) / 100);
+    }
+  }
   marcarSucio();
   pintarPaso();
   hacerCalculo();

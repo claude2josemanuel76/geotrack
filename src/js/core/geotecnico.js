@@ -394,6 +394,7 @@ export function aEstratosDeProyecto(leidos) {
     if (!(x.e > 0)) asumidos.push('espesor');
     if (e.gs < e.g) { e.gs = e.g + 1.5; asumidos.push('gsat'); }
     e.__asumidos = asumidos;
+    if (x.fuentes) e.__fuentes = x.fuentes;
     e.__refencia = ref.n || null;
     return e;
   });
@@ -421,6 +422,7 @@ export function normalizarDeIA(lista) {
     dr: x.dr === 'coh' || x.dr === 'gran' ? x.dr : null,
     phi: n(x.phi), c: n(x.c), cu: n(x.cu),
     g: n(x.g), gs: n(x.gs), N: n(x.N), kh: n(x.kh), dd: n(x.dd),
+    fuentes: x.fuentes || null,
     fila: i + 1, deducido: [],
   }));
   let prev = 0;

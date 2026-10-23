@@ -43,7 +43,7 @@ export async function extraerPdf(ruta) {
   return { nombre: path.basename(ruta), paginas };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pdfs = fs.readdirSync(ORIGEN).filter(f => /\.pdf$/i.test(f)).sort();
   for (const f of pdfs) {
     const salida = path.join(DESTINO, f.replace(/\.pdf$/i, '') + '.doc.json');

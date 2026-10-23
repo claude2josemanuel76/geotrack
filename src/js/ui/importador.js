@@ -9,6 +9,20 @@
 import { analizarTabla, filasDeTexto, aEstratosDeProyecto,
          normalizarDeIA } from '../core/geotecnico.js';
 import { filasDeOcr } from '../core/ocrtabla.js';
+import { cargarModelo, infoModelo } from '../core/geomodelo/modelo.js';
+import { interpretarDocumento } from '../core/geomodelo/interprete.js';
+import { documentoDeOrigen, ejemplosDeConfirmacion } from '../core/geomodelo/importacion.js';
+
+/* de dónde sale un dato, para la ayuda emergente de su celda */
+function textoFuente(f) {
+  if (!f) return '';
+  const partes = [];
+  if (f.pagina) partes.push('Página ' + f.pagina);
+  if (f.texto) partes.push('«' + String(f.texto).slice(0, 140) + '»');
+  if (f.criterio) partes.push(f.criterio);
+  if (f.recomendado) partes.push('valor recomendado por el informe para el cálculo');
+  return partes.join(' · ');
+}
 
 /* De las palabras que ha devuelto el OCR, página a página, a filas de celdas.
    Se hace aquí y no en el proceso principal porque esto es interpretación, y
@@ -56,8 +70,49 @@ export function abrirImportador(origen) {
     let avisos = [...(origen.avisos || [])];
     let ia = { configurada: false };
     let trabajando = false;
+    /* el modelo geotécnico propio: el documento que lee, su lectura y el
+       nivel freático que propone */
+    let doc = null, modelo = null, lectura = null, aplicarAgua = true;
 
     const cerrar = valor => { fondo.remove(); resolve(valor); };
+
+    /* Lo que ha leído el modelo entra, como todo, por la tabla de revisión.
+       Cada estrato recuerda lo que propuso el modelo y de dónde lo sacó: lo
+       primero para aprender de lo que el usuario confirme, lo segundo para
+       enseñárselo. */
+    const desdeModelo = res => {
+      lectura = res;
+      const c = aEstratosDeProyecto(normalizarDeIA(res.estratos));
+      estratos = c.estratos.map((e, i) => {
+        const x = res.estratos[i] || {};
+        e.__leido = { g: x.g, gs: x.gs, phi: x.phi, c: x.c, cu: x.cu, N: x.N };
+        return e;
+      });
+      const pct = Math.round(100 * res.confianza);
+      avisos = [
+        ...(origen.avisos || []),
+        `Leído por el modelo geotécnico de HINCA a partir de ${res.origen || 'el informe'}. `
+          + `Ha encontrado el ${pct} % de los datos clave (espesor, γ, φ′ y cohesión). `
+          + 'Pasa el ratón por cada celda para ver de qué página y de qué texto sale.',
+        ...res.avisos,
+        ...c.avisos,
+      ];
+      pintar();
+    };
+
+    /* Intenta primero el modelo; si no saca nada, el lector de tablas de siempre. */
+    const leerConModelo = async (perfil) => {
+      if (!doc) return false;
+      if (!modelo) {
+        let propios = [];
+        try { propios = await window.hinca.geoAprendido(); } catch { propios = []; }
+        modelo = cargarModelo(propios || []);
+      }
+      const res = interpretarDocumento(doc, modelo, perfil ? { perfil } : {});
+      if (!res.estratos.length) return false;
+      desdeModelo(res);
+      return true;
+    };
 
     /* el botón de OCR solo tiene sentido con un PDF que no se haya leído ya así */
     const ocrPosible = () => origen.ext === '.pdf' && origen.ruta && !origen.ocr;
@@ -107,6 +162,8 @@ export function abrirImportador(origen) {
         caja.appendChild(d);
       });
 
+      if (lectura && estratos.length) caja.appendChild(barraModelo());
+
       if (!estratos.length) {
         if (ocrPosible()) caja.appendChild(bloqueOcr());
         caja.appendChild(bloqueManual());
@@ -141,12 +198,63 @@ export function abrirImportador(origen) {
       aceptar.className = 'accion principal';
       aceptar.textContent = `Aplicar ${estratos.length} estrato${estratos.length === 1 ? '' : 's'} al proyecto`;
       aceptar.disabled = !estratos.length;
-      aceptar.onclick = () => cerrar(estratos.map(e => {
-        const { __asumidos, __refencia, ...limpio } = e;
-        return limpio;
-      }));
+      aceptar.onclick = () => {
+        const limpios = estratos.map(e => {
+          const { __asumidos, __refencia, __fuentes, __leido, ...limpio } = e;
+          return limpio;
+        });
+        /* lo confirmado enseña al modelo de este equipo (sin esperar a que acabe) */
+        if (lectura && doc) {
+          const ej = ejemplosDeConfirmacion(doc, estratos, limpios);
+          if (ej.length) window.hinca.geoAprender(ej).catch(() => {});
+        }
+        const f = lectura && lectura.freatico;
+        const freatico = f && aplicarAgua ? (f.ninguno ? { ninguno: true } : { v: f.v }) : null;
+        cerrar({ estratos: limpios, freatico });
+      };
       pie.append(cancelar, aceptar);
       caja.appendChild(pie);
+    }
+
+    /* El perfil (qué sondeo, la tabla de cálculo del informe o el texto) y el
+       nivel freático que propone el modelo. */
+    function barraModelo() {
+      const d = document.createElement('div');
+      d.className = 'barra-modelo';
+      if (lectura.perfiles && lectura.perfiles.length > 1) {
+        const et = document.createElement('label');
+        et.textContent = 'Perfil del terreno: ';
+        const sel = document.createElement('select');
+        lectura.perfiles.forEach(p => {
+          const op = document.createElement('option');
+          op.value = p.id; op.textContent = p.nombre;
+          if (p.id === lectura.perfil) op.selected = true;
+          sel.appendChild(op);
+        });
+        sel.onchange = async () => { await leerConModelo(sel.value); };
+        et.appendChild(sel);
+        d.appendChild(et);
+      }
+      const f = lectura.freatico;
+      if (f && (f.v !== null || f.ninguno)) {
+        const et = document.createElement('label');
+        et.className = 'casilla';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = aplicarAgua;
+        cb.onchange = () => { aplicarAgua = cb.checked; };
+        et.appendChild(cb);
+        et.appendChild(document.createTextNode(f.ninguno
+          ? ' El informe no detectó nivel freático: dejar el agua por debajo de la pantalla'
+          : ` Aplicar también el nivel freático: ${String(f.v).replace('.', ',')} m (página ${f.pagina})`));
+        et.title = textoFuente(f);
+        d.appendChild(et);
+      }
+      const nota = document.createElement('span');
+      nota.className = 'ayuda';
+      nota.textContent = `Modelo geotécnico de HINCA · entrenado el ${infoModelo.entrenado} con ${infoModelo.informes} informes · funciona en este equipo, sin conexión`;
+      d.appendChild(nota);
+      return d;
     }
 
     function tabla() {
@@ -169,10 +277,14 @@ export function abrirImportador(origen) {
         const tr = document.createElement('tr');
         CAMPOS.forEach(([k, , tipo]) => {
           const td = document.createElement('td');
+          const fuente = (e.__fuentes || {})[k === 'e' ? 'espesor' : k];
           if ((e.__asumidos || []).includes(k === 'e' ? 'espesor' : k)) {
             td.className = 'asumido';
             td.title = 'Valor tomado de la biblioteca de suelos'
               + (e.__refencia ? ' (' + e.__refencia + ')' : '');
+          } else if (fuente) {
+            td.className = 'leido' + (fuente.recomendado ? ' recomendado' : '');
+            td.title = textoFuente(fuente);
           }
           let ctrl;
           if (tipo === 'dr') {
@@ -239,6 +351,8 @@ export function abrirImportador(origen) {
             origen.ocr = r.ocr;
             origen.avisos = r.avisos || [];
             origen.filas = filasDelOcr(r.ocr);
+            doc = documentoDeOrigen(origen);
+            if (await leerConModelo()) return;
             interpretar(origen.filas);
             return;
           }
@@ -432,6 +546,13 @@ export function abrirImportador(origen) {
       if (origen.hgeo) { desdeEstratigrafia(origen.hgeo, origen.notas); return; }
       if (origen.ocr && origen.ocr.length) {
         origen.filas = filasDelOcr(origen.ocr);
+      }
+      /* primero el modelo geotécnico propio; si no saca nada, el lector de tablas */
+      try {
+        doc = documentoDeOrigen(origen);
+        if (await leerConModelo()) return;
+      } catch (e) {
+        console.error('Modelo geotécnico:', e);
       }
       interpretar(origen.filas || []);
     })();

@@ -48,10 +48,18 @@ async function filasDePdf(ruta) {
   const paginas = doc.numPages;
 
   const filas = [];
+  /* Para el modelo geotécnico, cada fragmento con su posición y la matriz de
+     la página: con eso la interfaz rehace renglones y celdas como hace falta
+     (superíndices en su sitio, hojas apaisadas, tablas de dos columnas). */
+  const paginasPdf = [];
   let fragmentos = 0;
   for (let n = 1; n <= paginas; n++) {
     const pag = await doc.getPage(n);
     const tc = await pag.getTextContent();
+    const vp = pag.getViewport({ scale: 1 });
+    paginasPdf.push({ n, ancho: vp.width, alto: vp.height, vista: vp.transform,
+      items: tc.items.filter(it => it.str && it.str.trim())
+        .map(it => ({ str: it.str, transform: it.transform, width: it.width })) });
     const porY = new Map();
     for (const it of tc.items) {
       if (!it.str || !it.str.trim()) continue;
@@ -69,7 +77,7 @@ async function filasDePdf(ruta) {
     pag.cleanup();
   }
   await tarea.destroy();
-  return { filas, fragmentos, paginas };
+  return { filas, fragmentos, paginas, paginasPdf };
 }
 
 /**
@@ -215,7 +223,8 @@ async function leer(ruta, avisar) {
       }
     }
     return { ok: true, nombre, ruta, ext, filas: res.filas,
-             paginas: res.paginas, avisos };
+             paginas: res.paginas, paginasPdf: res.paginasPdf || null, avisos };
+
   } catch (e) {
     return { ok: false, nombre, ruta, ext, filas: [],
              avisos: ['No se ha podido leer el archivo: ' + String(e.message || e)] };
@@ -259,3 +268,44 @@ async function exportarTexto(win, filas, nombre) {
 }
 
 module.exports = { abrir, leer, reconocer, exportarTexto };
+
+/* ------------------------------------------------------------
+   Lo que el modelo aprende en este equipo
+   ------------------------------------------------------------
+   Cuando el usuario revisa una importación y la aplica, los renglones
+   de los que salieron los datos que confirmó —y los que contienen los
+   que tecleó él— se guardan como ejemplos. El modelo se reentrena con
+   ellos al cargarse. Se guardan en la carpeta de datos del usuario:
+   nunca en el proyecto, nunca fuera del equipo.
+   ------------------------------------------------------------ */
+const MAX_EJEMPLOS = 6000;
+
+function rutaAprendido() {
+  const { app } = require('electron');
+  return path.join(app.getPath('userData'), 'geomodelo', 'ejemplos.json');
+}
+
+async function aprendido() {
+  try { return JSON.parse(await fs.readFile(rutaAprendido(), 'utf8')); }
+  catch { return []; }
+}
+
+async function aprender(nuevos) {
+  const lista = await aprendido();
+  const vistos = new Set(lista.map(e => e.clase + '|' + e.texto));
+  for (const e of nuevos || []) {
+    if (!e || !e.texto || !e.clase) continue;
+    const k = e.clase + '|' + e.texto;
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    lista.push({ texto: String(e.texto).slice(0, 400), celdas: (e.celdas || []).slice(0, 12),
+                 previo: e.previo || null, siguiente: e.siguiente || null, pos: e.pos, clase: e.clase });
+  }
+  const recorte = lista.slice(-MAX_EJEMPLOS);
+  await fs.mkdir(path.dirname(rutaAprendido()), { recursive: true });
+  await fs.writeFile(rutaAprendido(), JSON.stringify(recorte), 'utf8');
+  return { total: recorte.length };
+}
+
+module.exports.aprendido = aprendido;
+module.exports.aprender = aprender;

@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { normalizar } from '../../src/js/core/geomodelo/rasgos.js';
+import { fusionarFilasPartidas } from '../../src/js/core/geomodelo/documento.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const PRIVADO = path.join(RAIZ, 'entrenamiento', 'privado');
@@ -58,9 +59,11 @@ export function etiquetaExperta(p, i, r) {
       && /(se recomienda|recomendamos|se proponen?|se adopta|adoptar|emplear|utilizar|a considerar|de calculo|de diseno|recomendados|considerados|dimensionamiento|contencion|muros?)/.test(n)
       && !/caracteristicos de esta|ensayos? (de|realizados)|objetivo|determinar los/.test(n)) return 'recomendado';
 
-  if (/^(?:[•·\-–➢]\s*\|?\s*)?nivel\s+geotecnico\s+(\d+|[ivx]+)\b/.test(n)) return 'unidad';
-  if (/^(?:[•·\-–➢]\s*\|?\s*)?nivel\s+(\d+|[ivx]+)\b\s*(?:\||:|\.|-|–|→)?\s*[a-z(]/.test(n) && largo < 400
-      && !/^nivel\s+\d+\s+de\b/.test(n)) return 'unidad';
+  /* «4.5. NIVEL V: ARENISCAS…»: el número de apartado delante no quita que sea un encabezado */
+  const sinApartado = n.replace(/^\s*\d+(?:\.\d+)*\.?-?\s*\|?\s*/, '');
+  if (/^(?:[•·\-–➢]\s*\|?\s*)?nivel\s+geotecnico\s+(\d+|[ivx]+)[a-d]?\b/.test(sinApartado)) return 'unidad';
+  if (/^(?:[•·\-–➢]\s*\|?\s*)?nivel\s+(\d+|[ivxl]+)[a-d]?\b\s*(?:\||:|\.|-|–|—|→)?\s*[a-z(]/.test(sinApartado) && largo < 400
+      && !/^nivel\s+\d+\s+de\b/.test(sinApartado)) return 'unidad';
   if (/^(?:[•·\-–➢]\s*\|?\s*)?(unidad(?: geotecnica)?|u\.\s*g\.|ug)\s*-?\s*([ivx]+|\d+|[a-z]{1,3}\s?-?\d+(?:-\d)?)\s*(?:\||:|\.|-|–|\(|$)/.test(n)
       && !p.__log) return 'unidad';
   if (/^(estrato|capa|horizonte)\s+(\d+|[ivx]+)\s*(?:\||:|\.|-|–)/.test(n)) return 'unidad';
@@ -105,10 +108,12 @@ export function etiquetador(doc, correcciones = cargarCorrecciones()) {
 
 export function documentos() {
   return fs.readdirSync(PRIVADO).filter(f => f.endsWith('.doc.json')).sort()
-    .map(f => JSON.parse(fs.readFileSync(path.join(PRIVADO, f), 'utf8')));
+    .map(f => JSON.parse(fs.readFileSync(path.join(PRIVADO, f), 'utf8')))
+    /* los extraídos antes de que existiera la fusión de filas partidas, al día */
+    .map(d => { d.paginas.forEach(p => { p.renglones = fusionarFilasPartidas(p.renglones || [], p.ancho || 0); }); return d; });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [clase, filtro] = process.argv.slice(2);
   const corr = cargarCorrecciones();
   for (const d of documentos()) {

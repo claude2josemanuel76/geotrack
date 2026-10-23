@@ -191,6 +191,27 @@ const NEGATIVOS = [
   'Densidad seca máxima del ensayo Proctor Modificado: 2,05 t/m3',
   'Ensayo de corte directo sobre muestra remoldeada',
   'Tabla 5.7.- Parámetros adoptados para las distintas unidades geotécnicas',
+  /* lo que ha confundido al modelo en informes reales */
+  '8.1 | Terraplenes. Clasificación de materiales según PG-3................................. 30',
+  '9.2 | Estabilidad de taludes...................................................................... 42',
+  '5.1 | Estimación de carga admisible a partir de los resultados de los ensayos de',
+  '5.2.2 | Parámetros geotécnicos....................................... | 5-9',
+  'C2M1 (2,00-2,50 m) | Ensayo de carga puntual y contenido en sulfatos (NG II).',
+  'C7M1 (1,00-2,10 m) | Granulometría, Límites de Atterberg, contenido en sulfatos.',
+  'Número de referencia | N10100 | N10099 | N10097 | N10098 | N10096',
+  'Muestra | Grado de alteración | Resistencia a carga puntual | Resistencia a compresión',
+  'NSPT = golpeo en el ensayo SPT (corregido para una energía relativa del 60%)',
+  'qd = 8⋅ NSPT ⋅ (1 + D/3B)',
+  'F = coeficiente de seguridad (se ha adoptado un valor de 3).',
+  'ANEXO 3: Registro de los ensayos de penetración dinámica.',
+  'Cata 4 | NIVEL | Litología',
+  'S-1 | 20,40 | 12/03/2024 | 907,07 | 1,60 | 1,75 | 1,98 | 895,87',
+  'Sondeo | Profundidad (m) | Muestra | Tipo | Golpeo SPT | Humedad (%) | Densidad seca (g/cm3)',
+  'R.Q.D. | 15',
+  'Figura 4.4 Materiales del nivel III: arcillas arenosas',
+  'Tabla 4.2 Parámetros nivel III: arcilla limoarenosas',
+  'En la geofísica sísmica se ha obtenido un valor de Vp medio en este nivel de 2105 m/s',
+  'La resistencia por punta se ha limitado a 12 MPa.',
 ];
 
 /**

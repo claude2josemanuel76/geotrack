@@ -85,7 +85,47 @@ export function paginaDeFragmentos(fr, op = {}) {
     const limpias = celdas.filter(c => c.t);
     return { y: g.y, h: g.h, celdas: limpias, texto: limpias.map(c => c.t).join(' | ') };
   }).filter(r => r.celdas.length);
+  pagina.renglones = fusionarFilasPartidas(pagina.renglones, op.ancho || 0);
   return pagina;
+}
+
+/**
+ * En las tablas de dos columnas —etiqueta y valor— el valor va centrado en su
+ * celda y la etiqueta no siempre: salen a alturas algo distintas y acaban en
+ * renglones separados, y entonces cada valor se empareja con la etiqueta de
+ * al lado. Pasa sobre todo con el OCR. Un renglón con solo la etiqueta a la
+ * izquierda y otro con solo el valor a la derecha, casi a la misma altura, se
+ * juntan; cada valor, con la etiqueta más cercana.
+ */
+export function fusionarFilasPartidas(renglones, ancho) {
+  if (renglones.length < 2) return renglones;
+  const W = ancho || Math.max(...renglones.flatMap(r => r.celdas.map(c => c.x2)));
+  const corte = W * 0.5;
+  const izq = r => r.celdas.every(c => c.x2 < corte + W * 0.08) && r.celdas[0].x < W * 0.4;
+  const der = r => r.celdas.every(c => c.x > corte - W * 0.05);
+  const usados = new Set();
+  const pares = [];
+  renglones.forEach((r, i) => {
+    if (!der(r) || izq(r)) return;
+    let mejor = -1, d = Infinity;
+    for (let j = Math.max(0, i - 2); j <= Math.min(renglones.length - 1, i + 2); j++) {
+      if (j === i || usados.has(j)) continue;
+      const q = renglones[j];
+      if (!izq(q) || der(q)) continue;
+      const dy = Math.abs(q.y - r.y);
+      if (dy < 0.75 * Math.max(q.h, r.h) && dy < d) { d = dy; mejor = j; }
+    }
+    if (mejor >= 0) { usados.add(mejor); usados.add(i); pares.push([mejor, i]); }
+  });
+  if (!pares.length) return renglones;
+  const quitar = new Set(pares.map(p => p[1]));
+  return renglones.map((r, i) => {
+    if (quitar.has(i)) return null;
+    const p = pares.find(x => x[0] === i);
+    if (!p) return r;
+    const celdas = [...r.celdas, ...renglones[p[1]].celdas].sort((a, b) => a.x - b.x);
+    return { ...r, h: Math.max(r.h, renglones[p[1]].h), celdas, texto: celdas.map(c => c.t).join(' | ') };
+  }).filter(Boolean);
 }
 
 /**

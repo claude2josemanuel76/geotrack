@@ -95,6 +95,8 @@ ipcMain.handle('geoOcr', async (_e, ruta) => {
   const avisar = p => { if (win && !win.isDestroyed()) win.webContents.send('geoProgreso', p); };
   try { return await geotecnico.reconocer(ruta, avisar, ''); } finally { avisar(null); }
 });
+ipcMain.handle('geoAprendido', () => geotecnico.aprendido());
+ipcMain.handle('geoAprender', (_e, ejemplos) => geotecnico.aprender(ejemplos));
 ipcMain.handle('geoTexto', (_e, filas, nombre) => geotecnico.exportarTexto(win, filas, nombre));
 ipcMain.handle('iaEstado', () => ia.estado());
 ipcMain.handle('iaConfigurar', (_e, c) => ia.configurar(c || {}));

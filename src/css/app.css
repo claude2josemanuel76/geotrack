@@ -429,6 +429,17 @@ table.datos.importa { min-width: 980px; }
 table.datos.importa td.asumido { background: #fdf3e0; }
 table.datos.importa td.asumido input,
 table.datos.importa td.asumido select { color: var(--ambar); }
+/* leído del informe por el modelo: la ayuda emergente dice de dónde */
+table.datos.importa td.leido { background: #eef5fb; cursor: help; }
+table.datos.importa td.leido.recomendado { background: #e3f1e6; }
+.barra-modelo {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+  margin: 8px 0 2px; padding: 7px 10px; border: 1px solid var(--borde-suave);
+  border-radius: 4px; background: var(--panel-suave, #f6f8fa);
+}
+.barra-modelo select { margin-left: 4px; max-width: 360px; }
+.barra-modelo .casilla { display: flex; align-items: center; gap: 4px; }
+.barra-modelo .ayuda { flex-basis: 100%; margin: 0; font-size: 11px; }
 .pegar textarea {
   width: 100%; font: 12px/1.4 ui-monospace, Consolas, monospace;
   border: 1px solid var(--borde); border-radius: 3px; padding: 7px; margin-bottom: 8px;

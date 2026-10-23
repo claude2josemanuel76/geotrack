@@ -32,8 +32,14 @@ export function claveUnidad(txt) {
     const base = /^\d+$/.test(m[1]) ? String(+m[1]) : String(ROM[m[1].toLowerCase()] || m[1].toUpperCase());
     return base + (m[2] ? m[2].toLowerCase() : '');
   }
-  m = t.match(/\b([MQ])\s*([A-Z]{0,2})\s*(\d)?\s*[-.]?\s*(\d)?\b/);
-  if (m && (m[2] || m[3])) return (m[1] + (m[2] || '') + (m[3] || '') + (m[4] ? '-' + m[4] : '')).toUpperCase();
+  /* formaciones de los estudios de obra lineal: «M1-2», «M 2-1», «Fm. M1-2»,
+     «QAL», «QT». Hace falta el guion entre cifras, o que la celda sea solo el
+     código: «M1» a secas es casi siempre una muestra, y «MN/m2», una unidad */
+  m = t.match(/\b([MQ])\s?(\d)\s?-\s?(\d)\b/);
+  if (m) return (m[1] + m[2] + '-' + m[3]).toUpperCase();
+  m = t.match(/^\s*(?:(?:formaci[oó]n|fm\.?)\s+)?(Q\s?(?:AA|AL|T|CO|C|E))\s*$/i)
+    || t.match(/(?:formaci[oó]n|fm\.)\s+(Q\s?(?:AA|AL|T|CO|C|E))\b/i);
+  if (m) return m[1].replace(/\s/g, '').toUpperCase();
   return null;
 }
 
@@ -53,10 +59,34 @@ function nombreDeHoja(pagina) {
 }
 
 /** Tramos escritos en una página: «De 0,60 a 2,10 m. Arenas limosas». */
-export function tramosEscritos(pagina) {
+export function tramosEscritos(pagina, enHoja = false) {
   const out = [];
   const R = pagina.renglones || [];
+  let grupo = null;
   R.forEach((r, i) => {
+    /* en una hoja de sondeo, «A partir de 5,40 m de profundidad aparece un
+       nivel de limos…»: empieza un tramo que dura hasta el siguiente */
+    if (enHoja) {
+      const ap = r.texto.match(/^\s*a partir de (?:los\s+)?(\d{1,3}(?:[.,]\d{1,2})?)\s*m\.?\s*(?:de profundidad)?[,\s]*(?:aparece|se reconoce|se encuentra|comienza|se observa)?\s*(?:un nivel de\s+|una?\s+)?(.*)$/i);
+      if (ap) {
+        const sig = R.slice(i + 1, i + 3).map(x => x.celdas.map(c => c.t).filter(t => !/^\d+([.,]\d+)?$/.test(t)).join(' ')).join(' ');
+        const texto = ((ap[2] || '') + ' ' + sig).trim();
+        out.push({ desde: aNum(ap[1]), hasta: null, texto, unidad: claveUnidad(texto), pagina: pagina.n, fuente: r.texto.slice(0, 120), grupo });
+        return;
+      }
+    }
+    /* «Cata 3 | NIVEL | Litología»: empieza la columna de otra calicata */
+    const cab = r.texto.match(/^\s*((?:cata|calicata|sondeo|pozo|s|c)\s*[-nº.]*\s*\d+[a-z]?)\s*(?:\||$)/i);
+    if (cab && r.celdas.length <= 4 && !/\d[.,]\d/.test(r.texto)) grupo = cab[1].replace(/\s+/g, ' ');
+    /* tablas de calicatas: «0,70-2,50 m | NG Ia | Arcillas limosas…» */
+    const fila = r.celdas[0] && r.celdas[0].t.match(/^(\d{1,3}(?:[.,]\d{1,2})?)\s*[-–]\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*m\.?$/i);
+    if (fila && r.celdas.length >= 2) {
+      const k = r.celdas.slice(1, 3).map(c => claveUnidad(c.t)).find(Boolean) || null;
+      const texto = r.celdas.slice(1).map(c => c.t).filter(t => !claveUnidad(t) || t.length > 12).join(' ');
+      out.push({ desde: aNum(fila[1]), hasta: aNum(fila[2]), texto, unidad: k, pagina: pagina.n,
+                 fuente: r.texto.slice(0, 120), grupo });
+      return;
+    }
     for (const c of r.celdas) {
       const m = c.t.match(/^(?:[•·\-–]\s*)?(?:de|desde)\s+(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:m\.?\s*)?(?:a|-|hasta)\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*m\.?\s*[:.,-]?\s*(.*)$/i);
       if (!m) continue;
@@ -68,7 +98,7 @@ export function tramosEscritos(pagina) {
         texto += ' ' + R[k].celdas.map(x => x.t).filter(x => !/^\d+([.,]\d+)?$/.test(x)).join(' ');
       }
       out.push({ desde: aNum(m[1]), hasta: aNum(m[2]), texto: texto.trim(), unidad: claveUnidad(texto),
-                 pagina: pagina.n, fuente: c.t });
+                 pagina: pagina.n, fuente: c.t, grupo });
     }
   });
   return out;
@@ -93,19 +123,30 @@ export function columnaDibujada(pagina) {
   pagina.renglones.forEach(r => r.celdas.forEach(c => celdas.push({ ...c, y: r.y })));
   /* candidatos a cota de contacto: «0,30», «4,70»… */
   const cand = celdas.filter(c => /^\d{1,2}[.,]\d{2}$/.test(c.t.trim()))
-    .map(c => ({ x: (c.x + c.x2) / 2, y: c.y, d: aNum(c.t) })).filter(c => c.d > 0 && c.d < 80);
+    .map(c => ({ x: (c.x + c.x2) / 2, y: c.y, d: aNum(c.t), sep: c.t.includes(',') ? ',' : '.' }))
+    .filter(c => c.d > 0 && c.d < 80);
   if (cand.length < 2) return null;
-  /* agrupar por columna (x) y quedarse con la que crece con la altura */
+  /* agrupar por columna (x) —y por el separador decimal: la escala de
+     profundidad y las cotas de contacto a veces van en la misma columna, unas
+     con punto y otras con coma— y quedarse con la que crece con la altura */
   const grupos = [];
   cand.sort((a, b) => a.x - b.x).forEach(c => {
-    const g = grupos.find(q => Math.abs(q.x - c.x) < 22);
-    if (g) { g.ps.push(c); g.x = (g.x * (g.ps.length - 1) + c.x) / g.ps.length; } else grupos.push({ x: c.x, ps: [c] });
+    const g = grupos.find(q => Math.abs(q.x - c.x) < 22 && q.sep === c.sep);
+    if (g) { g.ps.push(c); g.x = (g.x * (g.ps.length - 1) + c.x) / g.ps.length; } else grupos.push({ x: c.x, sep: c.sep, ps: [c] });
   });
+  /* una escala (0,20 · 0,40 · 0,60…) va a paso fijo; los contactos, no */
+  const esEscala = ps => {
+    if (ps.length < 4) return false;
+    const pasos = ps.slice(1).map((p, i) => Math.round((p.d - ps[i].d) * 100) / 100);
+    /* a la escala le falta a veces algún rótulo (el «1,00» sale como «1»):
+       basta con que la mayoría de los pasos sean iguales y redondos */
+    return [0.1, 0.2, 0.25, 0.5, 1].some(s => pasos.filter(x => Math.abs(x - s) < 0.011).length >= 0.6 * pasos.length);
+  };
   let mejor = null;
   for (const g of grupos) {
     const unicos = [];
     g.ps.sort((a, b) => a.y - b.y).forEach(p => { if (!unicos.some(u => Math.abs(u.d - p.d) < 0.005)) unicos.push(p); });
-    if (unicos.length < 2) continue;
+    if (unicos.length < 2 || esEscala(unicos)) continue;
     const crece = unicos.every((p, i) => i === 0 || p.d > unicos[i - 1].d);
     if (!crece) continue;
     const f = recta(unicos.map(p => ({ x: p.y, y: p.d })));
@@ -129,18 +170,58 @@ export function columnaDibujada(pagina) {
   /* fin del sondeo: «FIN DE SONDEO» o la última cota */
   let fin = contactos[contactos.length - 1];
   const finR = pagina.renglones.find(r => /fin de (sondeo|calicata|cata)/i.test(r.texto));
-  if (finR) fin = Math.max(fin, prof(finR.y));
+  /* el rótulo va un poco por debajo de la última cota: si cae cerca, manda la cota */
+  if (finR && prof(finR.y) > fin + 0.5) fin = Math.round(prof(finR.y) * 100) / 100;
 
-  const tramos = [];
+  /* La etiqueta de cada unidad va en el CENTRO de su tramo: a menudo es una
+     celda fusionada que abarca varias subcapas de la misma unidad, y las
+     cotas de en medio separan esas subcapas, no unidades. Se eligen las
+     fronteras —entre las cotas de la hoja— que dejan cada etiqueta lo más
+     centrada posible en el suyo: programación dinámica sobre las cotas. */
+  const ets = [];
   etiquetas.sort((a, b) => a.d - b.d).forEach(e => {
-    const techo = Math.max(...contactos.filter(c => c <= e.d + 0.05));
-    const bajo = contactos.filter(c => c > e.d + 0.05);
-    const muro = bajo.length ? Math.min(...bajo) : fin;
-    if (muro <= techo) return;
-    const u = tramos[tramos.length - 1];
-    if (u && u.unidad === e.k) { u.hasta = Math.max(u.hasta, muro); return; }
-    tramos.push({ desde: techo, hasta: Math.round(muro * 100) / 100, unidad: e.k, pagina: pagina.n,
-                  fuente: `columna dibujada, contactos ${contactos.slice(1).map(c => String(c).replace('.', ',')).join(' · ')}` });
+    const u = ets[ets.length - 1];
+    if (u && u.k === e.k) return;                // la misma unidad rotulada dos veces
+    ets.push(e);
+  });
+  const C = [...new Set([...contactos, fin].map(c => Math.round(c * 100) / 100))].sort((a, b) => a - b);
+  const K = ets.length, M = C.length;
+  const coste = Array.from({ length: K + 1 }, () => new Array(M).fill(Infinity));
+  const desdeI = Array.from({ length: K + 1 }, () => new Array(M).fill(-1));
+  coste[0][0] = 0;
+  for (let j = 1; j <= K; j++) {
+    const l = ets[j - 1].d;
+    for (let b = 1; b < M; b++) {
+      if (j === K && b !== M - 1) continue;
+      for (let a = 0; a < b; a++) {
+        if (!isFinite(coste[j - 1][a])) continue;
+        if (l < C[a] - 0.15 || l > C[b] + 0.15) continue;
+        const e = coste[j - 1][a] + (l - (C[a] + C[b]) / 2) ** 2;
+        if (e < coste[j][b]) { coste[j][b] = e; desdeI[j][b] = a; }
+      }
+    }
+  }
+  let fronteras = null;
+  if (isFinite(coste[K][M - 1])) {
+    fronteras = [C[M - 1]];
+    let b = M - 1;
+    for (let j = K; j >= 1; j--) { b = desdeI[j][b]; fronteras.unshift(C[b]); }
+  } else {
+    /* etiquetas fuera de lo que cubren las cotas: cada una a su intervalo */
+    fronteras = [0];
+    for (let i = 0; i + 1 < K; i++) {
+      const sig = contactos.filter(c => c > ets[i].d && c <= ets[i + 1].d);
+      fronteras.push(sig.length ? sig[0] : (ets[i].d + ets[i + 1].d) / 2);
+    }
+    fronteras.push(Math.max(fin, fronteras[fronteras.length - 1]));
+  }
+  const lista = contactos.slice(1).map(c => String(c).replace('.', ',')).join(' · ');
+  const tramos = [];
+  ets.forEach((e, i) => {
+    const desde = fronteras[i], hasta = fronteras[i + 1];
+    if (!(hasta > desde)) return;
+    tramos.push({ desde: Math.round(desde * 100) / 100, hasta: Math.round(hasta * 100) / 100, unidad: e.k,
+                  pagina: pagina.n, fuente: `columna dibujada (cotas ${lista})` });
   });
   return tramos.length ? { nombre: nombreDeHoja(pagina), tramos, pagina: pagina.n } : null;
 }
@@ -153,15 +234,45 @@ export function columnasDelDocumento(doc) {
   const porNombre = new Map();
   for (const p of doc.paginas || []) {
     const hoja = esHojaDeSondeo(p);
-    let col = hoja ? columnaDibujada(p) : null;
-    const escritos = tramosEscritos(p);
-    if (!col && escritos.length >= 2) col = { nombre: hoja ? nombreDeHoja(p) : 'Página ' + p.n, tramos: escritos, pagina: p.n };
-    if (!col) continue;
-    const prev = porNombre.get(col.nombre);
-    if (prev) {
-      col.tramos.forEach(t => { if (!prev.tramos.some(q => Math.abs(q.desde - t.desde) < 0.02)) prev.tramos.push(t); });
-      prev.tramos.sort((a, b) => a.desde - b.desde);
-    } else porNombre.set(col.nombre, col);
+    const dibujada = hoja ? columnaDibujada(p) : null;
+    const cols = [];
+    if (dibujada) cols.push(dibujada);
+    else {
+      /* tramos escritos, separados por calicata si la página trae varias */
+      const escritos = tramosEscritos(p, hoja);
+      const grupos = new Map();
+      escritos.forEach(t => {
+        const k = t.grupo || (hoja ? nombreDeHoja(p) : 'Página ' + p.n);
+        if (!grupos.has(k)) grupos.set(k, []);
+        grupos.get(k).push(t);
+      });
+      for (const [k, ts] of grupos) {
+        const conProf = ts.length >= 2 || (ts.length === 1 && ts[0].unidad);
+        if (conProf) cols.push({ nombre: k, tramos: ts, pagina: p.n });
+      }
+    }
+    for (const col of cols) {
+      const prev = porNombre.get(col.nombre);
+      if (prev) {
+        col.tramos.forEach(t => { if (!prev.tramos.some(q => Math.abs(q.desde - t.desde) < 0.02)) prev.tramos.push(t); });
+        prev.tramos.sort((a, b) => a.desde - b.desde);
+      } else porNombre.set(col.nombre, col);
+    }
+  }
+  /* los tramos abiertos («a partir de…») acaban donde empieza el siguiente o
+     en el fondo del sondeo, si la hoja lo dice */
+  for (const col of porNombre.values()) {
+    col.tramos.sort((a, b) => a.desde - b.desde);
+    const hoja = (doc.paginas || []).find(q => q.n === col.pagina);
+    const tot = hoja && hoja.renglones.map(r => r.texto.match(/profundidad total[^\d]{0,12}(\d{1,3}(?:[.,]\d{1,2})?)\s*m/i)).find(Boolean);
+    col.tramos.forEach((t, i) => {
+      if (t.hasta !== null) return;
+      const sig = col.tramos.slice(i + 1).find(q => q.desde > t.desde);
+      t.hasta = sig ? sig.desde : (tot ? aNum(tot[1]) : null);
+    });
+    col.tramos = col.tramos.filter((t, i, ts) => !(t.hasta === null && i < ts.length - 1));
+    /* tramos repetidos o solapados por venir de dos hojas: fuera */
+    col.tramos = col.tramos.filter((t, i, ts) => i === 0 || t.desde >= ts[i - 1].desde + 0.02 || t.unidad !== ts[i - 1].unidad);
   }
   return [...porNombre.values()];
 }

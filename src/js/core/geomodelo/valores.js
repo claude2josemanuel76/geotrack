@@ -72,6 +72,10 @@ export function numerosDe(texto) {
     .replace(/10\s*-\s*\d+\s*a\s*10\s*-\s*\d+/g, ' ')
     .replace(/\b(?:UG|U\.G\.)\s*-?\s*[IVX\d]+\b/gi, ' ')
     .replace(/\bS\s*-\s*\d+\b/g, ' ')
+    /* ningún parámetro del cálculo va en tanto por ciento: «energía del 60 %» */
+    .replace(/\d+(?:[.,]\d+)?\s*%/g, ' ')
+    /* «Rechazo (7 ocasiones)»: el 7 es una cuenta, no un golpeo */
+    .replace(/\(?\s*\d+\s*(?:ocasiones|veces|ensayos|muestras|sondeos)\s*\)?/gi, ' ')
     .replace(/[φϕγτσ]/g, ' ');
   const menorIgual = /[≤<]|menor\s+(de|que)|inferior\s+a/i.test(t);
   const nums = (t.match(/\d+(?:[.,]\d+)?/g) || []).map(aNum).filter(n => isFinite(n));
@@ -97,12 +101,14 @@ export function leerValor(campo, texto, etiqueta = '') {
   const mag = MAGNITUD[campo];
   if (!mag) return null;
   const { nums, rango, medio, menorIgual, nulo } = numerosDe(texto);
-  if (nulo || (!nums.length && medio === null)) return null;
+  const rechazo = campo === 'N' && /rechazo|^\s*R\s*$/i.test(texto);
+  if (nulo || (!nums.length && medio === null && !rechazo)) return null;
 
   let base, criterio;
   if (campo === 'N') {
-    if (/rechazo|^\s*R\s*$/i.test(texto) && !nums.length) { base = 50; criterio = 'rechazo, tomado como 50'; }
+    if (rechazo && !nums.length) { base = 50; criterio = 'rechazo, tomado como 50'; }
     else if (medio !== null) { base = medio; criterio = 'valor medio del informe'; }
+    else if (nums.length > 2) { base = Math.min(...nums); criterio = 'el menor de los golpeos dados'; }
     else if (rango) { base = rango[0]; criterio = `rango ${rango[0]}–${rango[1]}: el inferior`; }
     else { base = Math.min(...nums); criterio = nums.length > 1 ? 'el menor de los dados' : ''; }
   } else if (mag === 'peso') {

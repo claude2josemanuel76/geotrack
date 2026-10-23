@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('hinca', {
   catalogos:       () => ipcRenderer.invoke('catalogos'),
   geotecnico:      () => ipcRenderer.invoke('geotecnico'),
   geoOcr:          ruta => ipcRenderer.invoke('geoOcr', ruta),
+  geoAprendido:    () => ipcRenderer.invoke('geoAprendido'),
+  geoAprender:     ejemplos => ipcRenderer.invoke('geoAprender', ejemplos),
   geoTexto:        (filas, nombre) => ipcRenderer.invoke('geoTexto', filas, nombre),
   iaEstado:        () => ipcRenderer.invoke('iaEstado'),
   iaConfigurar:    c => ipcRenderer.invoke('iaConfigurar', c),

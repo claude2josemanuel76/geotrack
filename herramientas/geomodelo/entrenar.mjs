@@ -24,7 +24,8 @@ const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const DIM = 1 << 16;
 const rapido = process.argv.includes('--rapido');
 const validar = !process.argv.includes('--sin-validacion');
-const EPOCAS = rapido ? 4 : 8;
+const EPOCAS = rapido ? 4 : 6;
+const L2 = 1e-5;          // con menos se aprende los informes de memoria
 
 /* el «otro» domina: se rebaja su peso y se submuestrea en los informes grandes */
 const PESO = { otro: 0.35 };
@@ -92,7 +93,7 @@ if (validar) {
   for (const d of reales) {
     const train = [...sint];
     for (const [n, e] of porDoc) if (n !== d.nombre) train.push(...e);
-    const m = new Clasificador({ dim: DIM }).entrenar(train, { epocas: EPOCAS });
+    const m = new Clasificador({ dim: DIM }).entrenar(train, { epocas: EPOCAS, l2: L2 });
     const conf = medir(m, d);
     const filas = resumen(conf);
     informe.push(`### ${d.nombre}`, '', '| clase | p | r | aciertos | falta | sobra |', '|---|---|---|---|---|---|');
@@ -116,10 +117,12 @@ if (validar) {
 const todo = [...sint];
 for (const e of porDoc.values()) todo.push(...e);
 const modelo = new Clasificador({ dim: DIM }).entrenar(todo, {
-  epocas: EPOCAS, alCambiar: (ep, l) => console.log(`  época ${ep}: pérdida ${l.toFixed(4)}`) });
+  epocas: EPOCAS, l2: L2, alCambiar: (ep, l) => console.log(`  época ${ep}: pérdida ${l.toFixed(4)}`) });
 const json = modelo.serializar({ entrenado: new Date().toISOString().slice(0, 10),
   informes: reales.length, ejemplos: todo.length });
-const destino = path.join(RAIZ, 'src', 'js', 'core', 'geomodelo', 'pesos.json');
-fs.writeFileSync(destino, JSON.stringify(json));
+/* como módulo: la interfaz lo importa igual que cualquier otro, sin leer archivos */
+const destino = path.join(RAIZ, 'src', 'js', 'core', 'geomodelo', 'pesos.js');
+fs.writeFileSync(destino, '/* Pesos del modelo geotécnico. Generado por herramientas/geomodelo/entrenar.mjs: no editar. */\n'
+  + 'export default ' + JSON.stringify(json) + ';\n');
 fs.writeFileSync(path.join(PRIVADO, 'informe-entrenamiento.md'), informe.join('\n'));
 console.log(`pesos: ${destino} · ${(fs.statSync(destino).size / 1024).toFixed(0)} kB · ${((Date.now() - t0) / 1000).toFixed(0)} s`);
