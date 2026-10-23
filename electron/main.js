@@ -8,7 +8,6 @@ const fs = require('node:fs/promises');
 const catalogos = require('./catalogos.cjs');
 const actualizacion = require('./actualizacion.cjs');
 const geotecnico = require('./geotecnico.cjs');
-const ia = require('./ia.cjs');
 
 let win = null;
 let rutaActual = null;
@@ -98,13 +97,6 @@ ipcMain.handle('geoOcr', async (_e, ruta) => {
 ipcMain.handle('geoAprendido', () => geotecnico.aprendido());
 ipcMain.handle('geoAprender', (_e, ejemplos) => geotecnico.aprender(ejemplos));
 ipcMain.handle('geoTexto', (_e, filas, nombre) => geotecnico.exportarTexto(win, filas, nombre));
-ipcMain.handle('iaEstado', () => ia.estado());
-ipcMain.handle('iaConfigurar', (_e, c) => ia.configurar(c || {}));
-ipcMain.handle('iaCarpeta', () => ia.abrirCarpetaConfig());
-ipcMain.handle('iaInterpretar', async (_e, filas, nombre) => {
-  if (!await ia.confirmarEnvio(win, filas, nombre)) return { ok: false, cancelado: true };
-  return ia.interpretar(filas);
-});
 
 /* ---------------- archivo ---------------- */
 ipcMain.handle('proyectoInicial', async () => {

@@ -445,19 +445,17 @@ table.datos.importa td.leido.recomendado { background: #e3f1e6; }
   border: 1px solid var(--borde); border-radius: 3px; padding: 7px; margin-bottom: 8px;
 }
 
-/* ---------- interpretación asistida ---------- */
-.bloque-ia {
+/* ---------- otras vías de importación (OCR, texto exportado) ---------- */
+.bloque-via {
   margin: 10px 0; padding: 11px 13px; border-radius: 4px;
   background: #f4f7fb; border: 1px solid var(--borde-suave);
   border-left: 3px solid var(--azul);
 }
-.bloque-ia > b { color: var(--azul-oscuro); }
-.bloque-ia .ayuda { margin: 5px 0 9px; }
-.fila-ia { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-.fila-ia .ayuda { margin: 0; }
+.bloque-via > b { color: var(--azul-oscuro); }
+.bloque-via .ayuda { margin: 5px 0 9px; }
+.fila-via { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.fila-via .ayuda { margin: 0; }
 
-.clave-ia { flex: 1 1 240px; min-width: 200px; padding: 5px 7px;
-  border: 1px solid var(--borde); border-radius: 3px; font: inherit; }
 
-.bloque-ia.manual { border-left-color: var(--verde); background: #f3f8f4; }
-.bloque-ia.manual > b { color: var(--verde); }
+.bloque-via.manual { border-left-color: var(--verde); background: #f3f8f4; }
+.bloque-via.manual > b { color: var(--verde); }

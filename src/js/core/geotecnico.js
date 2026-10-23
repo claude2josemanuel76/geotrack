@@ -409,9 +409,10 @@ export function aEstratosDeProyecto(leidos) {
 }
 
 /**
- * Normaliza la lista que devuelve un modelo de lenguaje a la misma forma que
- * produce analizarTabla, para que siga exactamente el mismo camino: revisión
- * en pantalla, completado desde la biblioteca y aprobación del usuario.
+ * Normaliza una lista de estratos ya interpretada —la del modelo geotécnico de
+ * la aplicación o la de un archivo .hgeo— a la misma forma que produce
+ * analizarTabla, para que siga exactamente el mismo camino: revisión en
+ * pantalla, completado desde la biblioteca y aprobación del usuario.
  */
 export function normalizarDeIA(lista) {
   const n = v => (v === null || v === undefined || v === '' || !isFinite(+v) ? null : +v);
