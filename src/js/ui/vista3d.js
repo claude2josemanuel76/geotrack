@@ -157,7 +157,11 @@ export function barra(secc, a, b, dirV, zc, v0, color, orden, op, trazo) {
 export function vista3D(R, cam = {}) {
   if (!R || !R.gob) return svgVacio('Calcula para ver la perspectiva.');
 
-  const { inp, gob, estratos } = R;
+  const { inp, gob } = R;
+  /* el último estrato sigue hacia abajo: se alarga hasta donde haga falta
+     dibujar (con tirantes, por debajo del bulbo) */
+  const estratos = (R.estratos || []).map(L => ({ ...L }));
+  if (estratos.length) estratos[estratos.length - 1].e = 1e3;
   const esCarril = R.elemento === 'carril' && R.mejorCarril;
   const car = esCarril ? R.mejorCarril.c : null;
   const nomEl = car && car.familia === 'perfil' ? 'perfil' : 'carril';
@@ -193,12 +197,19 @@ export function vista3D(R, cam = {}) {
     secciones = [engrosar(r.pts, Math.max((t0 && t0.e ? t0.e : 9) / 1000, 0.006))];
   }
 
-  const Zvis = Math.min(Ztot, H + Math.max(1.5, 0.6 * H));
-  const recortado = Zvis < Ztot - 0.05;
   /* Con tirantes hace falta ver el trasdós: se profundiza el bloque de
      terreno hasta donde llega una buena parte del anclaje y se gira la
      cámara, porque de frente el tirante se escorza a nada. */
   const tirantes = (R.tirantes && R.tirantes.lista) || [];
+  /* El bloque de terreno baja por debajo del extremo de los anclajes: antes
+     se cortaba poco más allá de la punta de la pantalla y el bulbo, que es
+     lo que agarra, se salía del terreno por abajo. */
+  const fondoAnclajes = tirantes.reduce((m, t) =>
+    Math.max(m, t.z + t.Ltot * Math.sin(t.beta * Math.PI / 180) + 0.8), 0);
+  const Zvis = Math.max(Math.min(Ztot, H + Math.max(1.5, 0.6 * H)), fondoAnclajes);
+  /* hasta dónde se dibuja el elemento: entero si cabe en el bloque */
+  const Zel = Math.min(Ztot, Zvis);
+  const recortado = Zel < Ztot - 0.05;
   const oblicua = tirantes.length > 0;
   const alcance = tirantes.reduce((t, x) =>
     Math.max(t, x.Ltot * Math.cos(x.beta * Math.PI / 180)), 0);
@@ -287,7 +298,7 @@ export function vista3D(R, cam = {}) {
   secciones.forEach(pol => {
     prisma(pol, 0, -H, ACERO, 6, 1, 'rgba(0,0,0,.34)').forEach(c => caras.push(c));
     /* parte enterrada: se ve a través del terreno, con su contorno marcado */
-    prisma(pol, -H, -Zvis, ACERO, 10, 0.42, 'rgba(40,56,70,.55)').forEach(c => caras.push(c));
+    prisma(pol, -H, -Zel, ACERO, 10, 0.42, 'rgba(40,56,70,.55)').forEach(c => caras.push(c));
   });
 
   /* La parte enterrada se ve a través del terreno (bloque 5). Aquí había
@@ -493,7 +504,7 @@ export function vista3D(R, cam = {}) {
        + ` fill="${TR[Math.min(iL, TR.length - 1)].col}" stroke="${ARISTA}" stroke-width=".6"/>`;
     s += `<text x="10" y="${(p[1] - 2).toFixed(1)}" font-size="10" fill="#3F3A2B">${esc(L.n)}</text>`;
     s += `<text x="10" y="${(p[1] + 9).toFixed(1)}" font-size="8.5" fill="#66716B">`
-       + `${f1(-z1)}–${f1(-z2)} m · `
+       + (iL === estratos.length - 1 ? `desde ${f1(-z1)} m · ` : `${f1(-z1)}–${f1(-z2)} m · `)
        + `${L.dr === 'coh' ? 'cu = ' + Math.round(L.cu) + ' kPa' : 'φ′ = ' + L.phi.toFixed(0) + '°'}`
        + `</text>`;
   });
@@ -512,7 +523,7 @@ export function vista3D(R, cam = {}) {
          + ` fill="${col}">${txt}</text>`;
   };
   s += cot(0, -H, 'H = ' + f2(H) + ' m', '#16211E');
-  s += cot(-H, -Zvis, 'D = ' + f2(D) + ' m' + (recortado ? ' (recortada)' : ''), '#B23A1E');
+  s += cot(-H, -Zel, 'D = ' + f2(D) + ' m' + (recortado ? ' (recortada)' : ''), '#B23A1E');
 
   if (recortado) {
     const a = pr([0, -Yex, -Zvis]), c = pr([0, Yd, -Zvis]);
