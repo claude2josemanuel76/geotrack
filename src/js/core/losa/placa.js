@@ -191,8 +191,12 @@ class Banda {
  *   q        carga repartida uniforme (kPa) sobre toda la losa
  *   puntos   [{x, y, P}] cargas puntuales (kN)
  *   apoyos   [{nodo, gdl: 0..3, k}] muelles en grados de libertad (kN/m o kN·m/rad)
+ *   vigas    [{nodos: [en orden a lo largo de la viga], giro: 1 (viga en x) ó 2 (en y), EI (kN·m²)}]:
+ *            un muro sobre la losa que la rigidiza a lo largo de su línea
  *   sinTraccion   el terreno no tira de la losa
  *   borde    con el muelle √(C1·C2) en el contorno
+ * Cada elemento puede traer frac, la parte de su superficie dentro de la losa
+ * (junto a un lado inclinado): escala su carga repartida y su terreno.
  */
 export function calcularPlaca(malla, o) {
   const { nodos, elementos } = malla;
@@ -213,7 +217,7 @@ export function calcularPlaca(malla, o) {
   const q = +o.q || 0;
   const qf = typeof o.qElemento === 'function' ? o.qElemento : null;
   elementos.forEach((e, ie) => {
-    const qe = q + (qf ? qf(e, ie) : 0);
+    const qe = (q + (qf ? qf(e, ie) : 0)) * (e.frac ?? 1);
     if (!qe) return;
     const M = matricesElemento(e.a, e.b, nu);
     for (const p of M.puntos) for (let i = 0; i < 16; i++) F[4 * e.n[i >> 2] + (i & 3)] += qe * p.N[i] * p.dA;
@@ -229,9 +233,9 @@ export function calcularPlaca(malla, o) {
   const apoyaGP = elementos.map(() => new Uint8Array(16).fill(1));
   const bordes = o.borde ? (malla.bordes || []) : [];
   const apoyaB = new Uint8Array(bordes.length).fill(1);
-  /* C1 y C2 en el centro de cada elemento */
-  const c1e = elementos.map(e => C1f(e.x0 + e.a / 2, e.y0 + e.b / 2));
-  const c2e = elementos.map(e => C2f(e.x0 + e.a / 2, e.y0 + e.b / 2));
+  /* C1 y C2 en el centro de cada elemento, por la parte que apoya */
+  const c1e = elementos.map(e => C1f(e.x0 + e.a / 2, e.y0 + e.b / 2) * (e.frac ?? 1));
+  const c2e = elementos.map(e => C2f(e.x0 + e.a / 2, e.y0 + e.b / 2) * (e.frac ?? 1));
 
   /* la placa y los apoyos no cambian de una iteración a otra: se montan una vez */
   const gdl = elementos.map(e => e.n.flatMap(nd => [4 * nd, 4 * nd + 1, 4 * nd + 2, 4 * nd + 3]));
@@ -246,6 +250,19 @@ export function calcularPlaca(malla, o) {
     }
   });
   for (const ap of o.apoyos || []) base.add(4 * ap.nodo + ap.gdl, 4 * ap.nodo + ap.gdl, ap.k);
+  /* muros rígidos: vigas de Euler-Bernoulli con la flecha y el giro a lo largo
+     de su línea (θ = ∂w/∂x en x, ∂w/∂y en y) */
+  for (const v of o.vigas || []) {
+    for (let k = 0; k + 1 < v.nodos.length; k++) {
+      const na = v.nodos[k], nb = v.nodos[k + 1];
+      const L = Math.hypot(nodos[nb].x - nodos[na].x, nodos[nb].y - nodos[na].y);
+      if (!(L > 1e-9)) continue;
+      const c = v.EI / (L * L * L), g = [4 * na, 4 * na + v.giro, 4 * nb, 4 * nb + v.giro];
+      const kv = [[12, 6 * L, -12, 6 * L], [6 * L, 4 * L * L, -6 * L, 2 * L * L],
+                  [-12, -6 * L, 12, -6 * L], [6 * L, 2 * L * L, -6 * L, 4 * L * L]];
+      for (let i = 0; i < 4; i++) for (let j = i; j < 4; j++) base.add(g[i], g[j], c * kv[i][j]);
+    }
+  }
 
   let u = null, iter = 0, cambio = true;
   while (cambio && iter < 40) {
@@ -270,7 +287,7 @@ export function calcularPlaca(malla, o) {
        el reparto consistente de una barra de cúbicas (aquí, nodal) */
     bordes.forEach((b, ib) => {
       if (!apoyaB[ib]) return;
-      const kb = Math.sqrt(Math.max(C1f(b.xm, b.ym), 0) * Math.max(C2f(b.xm, b.ym), 0)) * b.L / 2;
+      const kb = Math.sqrt(Math.max(C1f(b.xm, b.ym), 0) * Math.max(C2f(b.xm, b.ym), 0)) * b.L / 2 * (b.f ?? 1);
       if (!(kb > 0)) return;
       A.add(4 * b.n1, 4 * b.n1, kb);
       A.add(4 * b.n2, 4 * b.n2, kb);
@@ -311,15 +328,23 @@ export function calcularPlaca(malla, o) {
   });
   bordes.forEach((b, ib) => {
     if (!apoyaB[ib]) return;
-    const kb = Math.sqrt(Math.max(C1f(b.xm, b.ym), 0) * Math.max(C2f(b.xm, b.ym), 0)) * b.L / 2;
+    const kb = Math.sqrt(Math.max(C1f(b.xm, b.ym), 0) * Math.max(C2f(b.xm, b.ym), 0)) * b.L / 2 * (b.f ?? 1);
     reaccionBorde += kb * (u[4 * b.n1] + u[4 * b.n2]);
+  });
+  /* lo que toman los apoyos puntuales (pilotes) en la flecha */
+  let reaccionApoyos = 0;
+  const reaccionesApoyo = (o.apoyos || []).map(ap => {
+    const R = ap.gdl === 0 ? ap.k * u[4 * ap.nodo] : 0;
+    reaccionApoyos += R;
+    return R;
   });
   let carga = 0;
   for (let k = 0; k < nn; k++) carga += F[4 * k];
 
   return { u, iter, convergido: !cambio, apoyaGP, apoyaB, c1e, c2e,
            despegue: Atot > 0 ? Asep / Atot : 0, nu, D: o.D, F,
-           reaccion: reaccion + reaccionBorde, reaccionBorde, carga };
+           reaccion: reaccion + reaccionBorde + reaccionApoyos, reaccionBorde, reaccionApoyos, reaccionesApoyo,
+           reaccionTerreno: reaccion + reaccionBorde, carga };
 }
 
 /** Elemento y coordenadas locales de un punto de la planta. */
@@ -365,6 +390,7 @@ export function esfuerzosEn(malla, sol, ie, xi, eta) {
   const mx = -D * (wxx + nu * wyy), my = -D * (wyy + nu * wxx), mxy = -D * (1 - nu) * wxy;
   /* cortantes: qx = −D·∂(∇²w)/∂x, qy = −D·∂(∇²w)/∂y */
   const qx = -D * (val(f.Nxxx) + val(f.Nxyy)), qy = -D * (val(f.Nyyy) + val(f.Nxxy));
-  const c1 = sol.c1e[ie], c2 = sol.c2e[ie];
-  return { w, wx, wy, mx, my, mxy, qx, qy, p: c1 * w - c2 * (wxx + wyy) };
+  /* la presión en la parte que apoya: el terreno del elemento va escalado por ella */
+  const c1 = sol.c1e[ie], c2 = sol.c2e[ie], fr = e.frac ?? 1;
+  return { w, wx, wy, mx, my, mxy, qx, qy, p: fr > 0 ? (c1 * w - c2 * (wxx + wyy)) / fr : 0 };
 }

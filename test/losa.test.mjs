@@ -170,5 +170,174 @@ console.log('HINCA Suite · losas de cimentación\n');
     '· hundimiento FS', R.hund.FS.toFixed(1));
 }
 
+/* Un proyecto mínimo para las pruebas siguientes: una losa cuadrada sobre balasto. */
+const sencilla = (o = {}) => {
+  const m = modeloPorDefecto();
+  m.geom = { ...m.geom, partes: [{ x0: 0, y0: 0, x1: o.B || 10, y1: o.L || o.B || 10 }], h: o.h || 0.6, D: o.D ?? 1, malla: o.malla || 0.5 };
+  m.subsuelo = { ...m.subsuelo, modelo: 'balasto', k: o.k || 20000, sinTraccion: false, borde: false };
+  m.cargas = { pilares: o.pilares || [], lineas: o.lineas || [], zonas: [], uniforme: { G: o.qG || 0, Q: 0 } };
+  m.material.peso = o.peso ?? 25;
+  if (o.nf != null) m.agua.nf = o.nf;
+  return m;
+};
+
+/* 10 · planta con un lado inclinado: área exacta, elementos con su fracción y muelle de borde */
+{
+  const T = { partes: [], huecos: [], poligono: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 8, y: 6 }, { x: 2, y: 6 }], malla: 0.25 };
+  ok(rel(areaLosa(T), 48) < 1e-12, 'trapecio de bases 10 y 6 y altura 6: 48 m²');
+  ok(!dentroDeLosa(T, 1, 5) && dentroDeLosa(T, 5, 5) && dentroDeLosa(T, 1, 3), 'dentro y fuera de los lados inclinados');
+  const M = generarMalla(T, {});
+  const Af = M.elementos.reduce((t, e) => t + e.a * e.b * e.frac, 0);
+  ok(rel(Af, 48) < 0.01, `los elementos, con su fracción, cubren ${Af.toFixed(2)} m²`);
+  const f = 1 / (Math.cos(Math.atan(3)) + Math.sin(Math.atan(3)));
+  ok(M.bordes.some(b => Math.abs(b.f - f) < 1e-9), `el escalón junto al lado inclinado lleva el factor ${f.toFixed(3)}`);
+  console.log('10 polígono → área', areaLosa(T), '· con la malla', Af.toFixed(2), 'm² · factor de borde', f.toFixed(3));
+}
+
+/* 11 · momento de pilar en una losa rígida sobre Winkler: gira θ = M/(k·I), con I = B⁴/12 */
+{
+  const M = 600, k = 20000, B = 10;
+  const m = sencilla({ B, h: 3, k, pilares: [{ x: 5, y: 5, bx: 0.4, by: 0.4, G: 1000, Q: 0, MxG: M }] });
+  const R = calcularLosa(m);
+  const w1 = en(R.malla, R.C.CAR.sol, 9, 5).w, w0 = en(R.malla, R.C.CAR.sol, 1, 5).w;
+  const theta = M / (k * B ** 4 / 12);
+  ok(rel((w1 - w0) / 8, theta) < 0.01, `giro ${((w1 - w0) / 8 * 1e6).toFixed(2)} frente a ${(theta * 1e6).toFixed(2)} µrad, y aprieta el lado +x`);
+  ok(rel(R.C.CAR.sol.reaccion, R.C.CAR.total) < 1e-6, 'el momento no altera el equilibrio vertical');
+  console.log('11 momento de pilar → θ', ((w1 - w0) / 8 * 1e6).toFixed(2), 'µrad frente a', (theta * 1e6).toFixed(2));
+}
+
+/* 12 · agua por encima de la cara inferior: subpresión u = γw·(D − nf), presión neta y flotación */
+{
+  const m = sencilla({ B: 10, h: 0.6, D: 2, nf: 0.5, qG: 20 });
+  const R = calcularLosa(m);
+  const u = 9.81 * 1.5, G = 100 * (25 * 0.6 + 20);
+  ok(rel(R.U, u * 100) < 1e-9, `subpresión ${R.U.toFixed(1)} kN = ${u.toFixed(2)} kPa en 100 m²`);
+  ok(rel(R.presiones.pmed, (G - u * 100) / 100) < 1e-6, `presión sobre el terreno neta: ${R.presiones.pmed.toFixed(2)} kPa`);
+  ok(R.flotacion && rel(R.flotacion.FS, 0.9 * G / (u * 100)) < 1e-9 && R.flotacion.ok, `flotación 0,9·G/U = ${R.flotacion.FS.toFixed(2)}`);
+  console.log('12 subpresión → U', R.U.toFixed(1), 'kN · σ', R.presiones.pmed.toFixed(2), 'kPa · FS flotación', R.flotacion.FS.toFixed(2));
+}
+
+/* 13 · pilotes bajo una losa rígida con carga uniforme: el reparto es el de las rigideces,
+       n·K frente a k·A */
+{
+  const m = sencilla({ B: 10, h: 3, k: 5000, qG: 50 });
+  m.subsuelo.pilotes = [{ x: 3, y: 5, D: 0.6, K: 200, Radm: 2000 }, { x: 7, y: 5, D: 0.6, K: 200, Radm: 2000 }];
+  const R = calcularLosa(m);
+  const reparto = 2 * 200000 / (2 * 200000 + 5000 * 100);
+  ok(rel(R.repartoPilotes, reparto) < 0.01, `los pilotes llevan el ${(100 * R.repartoPilotes).toFixed(1)} % (rigideces: ${(100 * reparto).toFixed(1)} %)`);
+  ok(rel(R.pilotes[0].Rcar, R.pilotes[1].Rcar) < 1e-6 && rel(R.C.CAR.sol.reaccion, R.C.CAR.total) < 1e-6, 'iguales por simetría y en equilibrio');
+  console.log('13 pilotes → reparto', (100 * R.repartoPilotes).toFixed(1), '% · R', R.pilotes[0].Rcar.toFixed(0), 'kN cada uno');
+}
+
+/* 14 · muro rígido sobre una franja larga: viga flotante infinita, w0 = P·λ/(2·k·b),
+       λ = (k·b/(4·EI))^¼, con EI la del muro más la de la franja */
+{
+  const k = 20000, P = 1000, Ecm = hormigon('HA-30').Ecm * 1000;
+  const m = sencilla({ B: 40, L: 1, h: 0.3, k, peso: 0,
+    pilares: [{ x: 20, y: 0.5, bx: 0.2, by: 0.2, G: P, Q: 0 }],
+    lineas: [{ x0: 0, y0: 0.5, x1: 40, y1: 0.5, G: 0, Q: 0, t: 0.2, hw: 1.5 }] });
+  const R = calcularLosa(m);
+  const EI = Ecm * 0.2 * 1.5 ** 3 / 12 + Ecm * 0.3 ** 3 / 12;
+  const lam = Math.pow(k / (4 * EI), 0.25), w0 = P * lam / (2 * k);
+  const w = en(R.malla, R.C.CAR.sol, 20, 0.5).w;
+  ok(R.vigas.length === 1 && rel(w, w0) < 0.03, `bajo la carga ${(w * 1000).toFixed(3)} mm frente a ${(w0 * 1000).toFixed(3)} mm`);
+  const sin = calcularLosa({ ...m, cargas: { ...m.cargas, lineas: [] } });
+  const lam0 = Math.pow(k / (4 * Ecm * 0.3 ** 3 / 12), 0.25), ws = en(sin.malla, sin.C.CAR.sol, 20, 0.5).w;
+  ok(rel(ws, P * lam0 / (2 * k)) < 0.03, `sin el muro, ${(ws * 1000).toFixed(2)} mm frente a ${(P * lam0 / (2 * k) * 1000).toFixed(2)} mm de la franja sola`);
+  console.log('14 muro rígido → w', (w * 1000).toFixed(3), 'mm frente a', (w0 * 1000).toFixed(3));
+}
+
+/* 15 · momento de la cara bajo los pilares: dentro de la huella nada pasa del valor de la cara */
+{
+  const m = modeloPorDefecto();
+  const Rc = calcularLosa(m);
+  const Rp = calcularLosa({ ...m, normativa: { ...m.normativa, picos: 'pico' } });
+  const xbC = Rc.arm.capas.find(c => c.id === 'xb'), xbP = Rp.arm.capas.find(c => c.id === 'xb');
+  ok(Rc.picos.length === 6 && Rc.picos.every(p => p.cara <= p.pico + 1e-9) && xbC.AsMax < xbP.AsMax,
+     `con el de la cara, As inferior ${xbC.AsMax.toFixed(0)} frente a ${xbP.AsMax.toFixed(0)} mm²/m con el de pico`);
+  console.log('15 picos → P2', Rc.picos[1].pico.toFixed(0), '→', Rc.picos[1].cara.toFixed(0), 'kN·m/m');
+}
+
+/* 16 · β con momentos en un pilar interior (6.38, 6.41): pilar 0,4 × 0,4, d 0,55, M/V = 0,1 m
+       u1 = 1,6 + 4π·0,55 = 8,512; W1 = 0,08 + 0,16 + 0,88 + 4,84 + 1,382 = 7,342; k = 0,6 */
+{
+  const H = hormigon('HA-30'), p = { x: 0, y: 0, bx: 0.4, by: 0.4 };
+  const r = punzonamiento({ p, VEd: 2000, M: { x: 200, y: 0 }, presion: () => 0, pesoLosa: 0, dentro: () => true, d: 0.55, rho: 0.006, H });
+  const u1 = 1.6 + 4 * Math.PI * 0.55, W1 = 0.08 + 0.16 + 4 * 0.4 * 0.55 + 16 * 0.55 ** 2 + 2 * Math.PI * 0.55 * 0.4;
+  ok(r.betaMomentos && rel(r.beta, 1 + 0.6 * 0.1 * u1 / W1) < 0.005, `β ${r.beta.toFixed(4)} frente a ${(1 + 0.6 * 0.1 * u1 / W1).toFixed(4)}`);
+  console.log('16 β con momentos →', r.beta.toFixed(4));
+}
+
+/* 17 · armadura de punzonamiento (6.52): Asw = (vEd − 0,75·vRd,c)·u1·d/(1,5·(d/sr)·fywd,ef),
+       fywd,ef = 250 + 0,25·d; el hormigón solo basta en u_out */
+{
+  const H = hormigon('HA-30'), p = { x: 0, y: 0, bx: 0.4, by: 0.4 }, d = 0.55;
+  const r = punzonamiento({ p, VEd: 2800, presion: () => 0, pesoLosa: 0, dentro: () => true, d, h: 0.62, rho: 0.008, H, phiCerco: 12, fyk: 500 });
+  const A = r.armadura, fyw = 250 + 0.25 * 550;
+  const Asw = (A.vEd1 - 0.75 * r.vbase) * A.u1 * 1000 * 550 / (1.5 * (d / (0.75 * d)) * fyw);
+  ok(!r.sinArmadura && A && r.ok && rel(A.Asw, Asw) < 1e-9 && A.ramas * Math.PI * 36 >= Asw - 1e-6 && A.vRdcs >= A.vEd1 - 1e-9,
+     `${A.ramas} ramas Ø12 por perímetro (Asw ${A.Asw.toFixed(0)} mm²), vRd,cs ${A.vRdcs.toFixed(3)} ≥ vEd ${A.vEd1.toFixed(3)} MPa`);
+  const uOut = 1.6 + 2 * Math.PI * A.aOut;
+  ok(r.beta * 2800 / (uOut * d) / 1000 <= r.vbase + 1e-6 && A.aFin <= A.aOut - 1.5 * d + 1e-9,
+     `u_out a ${A.aOut.toFixed(2)} m de la cara; el último perímetro, 1,5d antes`);
+  console.log('17 cercos →', A.ramas, 'ramas ×', A.perimetros, 'perímetros a', A.sr.toFixed(3), 'm ·', A.kg.toFixed(1), 'kg');
+}
+
+/* 18 · consolidación de una arcilla normalmente consolidada bajo una losa muy ancha:
+       Δσ ≈ q, s = Σ Cc/(1+e0)·Δz·log((σ′0 + q)/σ′0) */
+{
+  const { consolidacion } = await import('../src/js/core/losa/consolidacion.js');
+  const arcilla = [{ n: 'Arena', dr: 'gran', e: 1, g: 18, gs: 20, phi: 30, c: 0, cu: 0 },
+                   { n: 'Arcilla', dr: 'coh', e: 4, g: 19, gs: 19, phi: 25, c: 10, cu: 50, Cc: 0.3, e0: 0.9, OCR: 1, E: 6, nu: 0.3 },
+                   { n: 'Grava', dr: 'gran', e: 20, g: 21, gs: 21, phi: 38, c: 0, cu: 0, E: 200 }];
+  const malla = { elementos: [{ x0: -50, y0: -50, a: 100, b: 100, frac: 1 }] };
+  const q = 18 + 80;                                                   // contacto con 80 kPa netos a 1 m
+  const r = consolidacion({ malla, presion: Float64Array.from([q]), estratos: arcilla, nf: 50, D: 1, puntos: [{ x: 0, y: 0, w: 0 }] });
+  let s = 0;
+  for (let k = 0; k < 400; k++) { const z = 1 + (k + 0.5) * 0.01, s0 = 18 + 19 * (z - 1); s += 0.3 / 1.9 * 0.01 * Math.log10((s0 + 80) / s0); }
+  ok(rel(r.puntos[0].sOed, s) < 0.02, `asiento edométrico ${(r.puntos[0].sOed * 1000).toFixed(1)} mm frente a ${(s * 1000).toFixed(1)} mm`);
+  ok(r.superaSigmaP.includes('Arcilla'), 'normalmente consolidada: la carga supera la preconsolidación y se avisa');
+  console.log('18 consolidación →', (r.puntos[0].sOed * 1000).toFixed(1), 'mm frente a', (s * 1000).toFixed(1));
+}
+
+/* 19 · plano de armado y cortes: cada nodo que necesita refuerzo queda dentro de una
+       zona de su capa; el corte por un pilar da su mismo asiento */
+{
+  const { corte } = await import('../src/js/core/losa/cortes.js');
+  const R = calcularLosa(modeloPorDefecto());
+  let fuera = 0, nec = 0;
+  R.arm.capas.forEach(c => c.req.forEach((As, k) => {
+    if (!(As > R.arm.base.As + 1e-6)) return;
+    nec++;
+    const nd = R.malla.nodos[k];
+    if (!R.plano.zonas.some(z => z.capa === c.id && nd.x >= z.x0 - 1e-6 && nd.x <= z.x1 + 1e-6 && nd.y >= z.y0 - 1e-6 && nd.y <= z.y1 + 1e-6)) fuera++;
+  }));
+  ok(nec > 0 && fuera === 0, `los ${nec} nodos con refuerzo caen dentro de sus ${R.plano.zonas.length} zonas`);
+  const z = R.plano.zonas[0];
+  ok(z.barras === Math.floor(((z.dir === 'x' ? z.y1 - z.y0 : z.x1 - z.x0)) / (z.s / 100) + 1e-9) + 1, 'barras de una zona: su ancho entre la separación, más una');
+  const c = corte(R, 'x', 2);
+  const i = c.s.findIndex(s => Math.abs(s - 7) < 1e-9);
+  ok(i >= 0 && Math.abs(c.w[i] - R.tablaPilares[1].w * 1000) < 1e-6, 'el corte por y = 2 pasa por P2 con su asiento');
+  console.log('19 plano →', R.plano.zonas.length, 'zonas ·', R.plano.kg.toFixed(0), 'kg de refuerzo');
+}
+
+/* 20 · deslizamiento con cortantes en los pilares: FS = N·tan(¾·φ′)/H (CTE 4.2.3.1) */
+{
+  const m = sencilla({ B: 10, h: 0.6, qG: 10, pilares: [{ x: 5, y: 5, bx: 0.4, by: 0.4, G: 800, Q: 0, HxG: 150, HyQ: 80 }] });
+  m.estratos = [{ n: 'Arena', dr: 'gran', e: 30, g: 18, gs: 20, phi: 32, c: 0, cu: 0, N: 25, E: 40, nu: 0.3 }];
+  const R = calcularLosa(m);
+  const N = 800 + 100 * (25 * 0.6 + 10), FS = N * Math.tan(0.75 * 32 * Math.PI / 180) / Math.hypot(150, 80);
+  ok(R.desliz && rel(R.desliz.FS, FS) < 1e-9, `FS ${R.desliz.FS.toFixed(3)} frente a ${FS.toFixed(3)}`);
+  console.log('20 deslizamiento → FS', R.desliz.FS.toFixed(2));
+}
+
+/* 21 · un proyecto del esquema 1 se abre con lo nuevo vacío */
+{
+  const mig = migrar({ modulo: 'losa', esquema: 1, geom: { h: 0.7, partes: [{ x0: 0, y0: 0, x1: 8, y1: 6 }] }, estratos: modeloPorDefecto().estratos });
+  ok(mig.esquema === 2 && Array.isArray(mig.geom.poligono) && Array.isArray(mig.geom.zonas) && Array.isArray(mig.subsuelo.pilotes)
+     && mig.normativa.picos === 'cara' && mig.material.phiPunz === 10, 'esquema 1 → 2: polígono, zonas, pilotes y criterios nuevos');
+  console.log('21 migración → esquema', mig.esquema);
+}
+
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

@@ -22,9 +22,14 @@ export const COLUMNAS_ESTRATOS = [
   ['N SPT', 'N', 'num', 62],
   ['δ/φ′', 'dd', 'num', 60],
   ['kh (kN/m³)', 'kh', 'num', 86],
-  /* optativas: solo salen si el módulo las pide (la deformabilidad, para las losas) */
+  /* optativas: solo salen si el módulo las pide (la deformabilidad y la
+     consolidación, para las losas) */
   ['E (MPa)', 'E', 'num', 68, true],
   ['ν', 'nu', 'num', 54, true],
+  ['Cc', 'Cc', 'num', 56, true],
+  ['Cs', 'Cs', 'num', 56, true],
+  ['e0', 'e0', 'num', 56, true],
+  ['OCR', 'OCR', 'num', 56, true],
 ];
 
 /**

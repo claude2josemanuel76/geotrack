@@ -8,12 +8,13 @@
    interfaz es la de la hinca: lo común vive en ui/comun.js.
    ============================================================ */
 import { SUELOS } from '../core/catalogos.js';
-import { modeloPorDefecto, migrar, validar, ESQUEMA } from '../core/losa/modelo.js';
+import { modeloPorDefecto, migrar, validar, ESQUEMA, pilar } from '../core/losa/modelo.js';
 import { calcularLosa, exigenciasLosa } from '../core/losa/calculo.js';
 import { generarMalla } from '../core/losa/malla.js';
 import { HORMIGONES, ACEROS_ARMAR, AMBIENTES, DIAMETROS, hormigon, acero, ambiente } from '../core/muro/materiales.js';
 import { textoBarras } from '../core/muro/seccion.js';
-import { plantaLosa, mapaLosa } from '../ui/losa/dibujos.js';
+import { plantaLosa, mapaLosa, planoArmadoLosa, corteLosa } from '../ui/losa/dibujos.js';
+import { corte, cortesPropuestos } from '../core/losa/cortes.js';
 import { informeLosa } from '../ui/losa/informe.js';
 import { S, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, ayuda, seccion, cuerpo,
          comprobaciones, dato, aviso, marcarSucio, pintarPaso, alCambiar } from '../ui/comun.js';
@@ -47,25 +48,28 @@ function pasoObra(c) {
 }
 
 /* Una tabla editable de filas (rectángulos, pilares, muros, zonas): cada celda
-   escribe en su objeto y cada fila se puede quitar. */
-function tablaFilas(c, filas, columnas, nueva, textoAñadir) {
-  const bt = document.createElement('button');
-  bt.className = 'accion'; bt.textContent = textoAñadir;
-  bt.style.marginBottom = '6px';
-  bt.onclick = () => { filas.push(nueva(filas)); marcarSucio(); pintarPaso(); alCambiar(); };
-  c.appendChild(bt);
+   escribe en su objeto y cada fila se puede quitar. Sin «nueva», la tabla no
+   añade ni quita filas: edita otros datos de filas que viven en otra tabla. */
+function tablaFilas(c, filas, columnas, nueva, textoAñadir, o = {}) {
+  if (nueva) {
+    const bt = document.createElement('button');
+    bt.className = 'accion'; bt.textContent = textoAñadir;
+    bt.style.marginBottom = '6px';
+    bt.onclick = () => { filas.push(nueva(filas)); marcarSucio(); pintarPaso(); alCambiar(); };
+    c.appendChild(bt);
+  }
   if (!filas.length) return;
   const tab = document.createElement('table');
   tab.className = 'datos';
   const trh = document.createElement('tr');
-  [['Nº', 34], ...columnas.map(([t, , w]) => [t, w]), ['', 30]].forEach(([t, w]) => {
+  [['Nº', 34], ...columnas.map(([t, , w]) => [t, w]), ...(nueva ? [['', 30]] : [])].forEach(([t, w]) => {
     const th = document.createElement('th'); th.textContent = t; th.style.width = w + 'px'; trh.appendChild(th);
   });
   const thead = document.createElement('thead'); thead.appendChild(trh); tab.appendChild(thead);
   const tb = document.createElement('tbody');
   filas.forEach((f, i) => {
     const tr = document.createElement('tr');
-    const td0 = document.createElement('td'); td0.textContent = String(i + 1); tr.appendChild(td0);
+    const td0 = document.createElement('td'); td0.textContent = o.rotulo ? o.rotulo(i) : String(i + 1); tr.appendChild(td0);
     columnas.forEach(([, k]) => {
       const td = document.createElement('td');
       const inp = document.createElement('input');
@@ -73,11 +77,13 @@ function tablaFilas(c, filas, columnas, nueva, textoAñadir) {
       inp.addEventListener('input', () => { f[k] = inp.value === '' ? null : +inp.value; marcarSucio(); alCambiar(); });
       td.appendChild(inp); tr.appendChild(td);
     });
-    const tdx = document.createElement('td');
-    const x = document.createElement('button');
-    x.className = 'quitar'; x.textContent = '×'; x.title = 'Quitar';
-    x.onclick = () => { filas.splice(i, 1); marcarSucio(); pintarPaso(); alCambiar(); };
-    tdx.appendChild(x); tr.appendChild(tdx);
+    if (nueva) {
+      const tdx = document.createElement('td');
+      const x = document.createElement('button');
+      x.className = 'quitar'; x.textContent = '×'; x.title = 'Quitar';
+      x.onclick = () => { filas.splice(i, 1); marcarSucio(); pintarPaso(); alCambiar(); };
+      tdx.appendChild(x); tr.appendChild(tdx);
+    }
     tb.appendChild(tr);
   });
   tab.appendChild(tb);
@@ -97,20 +103,34 @@ function pasoGeometria(c) {
   campo(r, 'Tamaño de la malla (m)', g, 'malla', { tipo: 'number', paso: '0.05' });
   subtitulo(c, 'Rectángulos de la losa');
   tablaFilas(c, g.partes, RECT, () => ({ x0: 0, y0: 0, x1: 4, y1: 4 }), 'Añadir rectángulo');
+  subtitulo(c, 'Contorno con lados inclinados');
+  g.poligono = g.poligono || [];
+  tablaFilas(c, g.poligono, [['x (m)', 'x', 80], ['y (m)', 'y', 80]],
+    f => (f.length ? { x: +f[f.length - 1].x + 2, y: +f[f.length - 1].y } : { x: 0, y: 0 }), 'Añadir vértice');
+  ayuda(c, 'Vértices de un polígono, en orden, que se suma a los rectángulos. La malla escalona los lados inclinados '
+    + 'a su paso, con el terreno y las cargas de cada elemento en la parte que queda dentro.');
   subtitulo(c, 'Huecos');
   tablaFilas(c, g.huecos, RECT, () => ({ x0: 1, y0: 1, x1: 2, y1: 2 }), 'Añadir hueco');
-  ayuda(c, 'La malla se afina sola alrededor de los pilares, a la mitad del tamaño elegido.').style.marginTop = '8px';
+  subtitulo(c, 'Zonas de canto distinto');
+  g.zonas = g.zonas || [];
+  tablaFilas(c, g.zonas, [...RECT, ['h (m)', 'h', 64]], () => ({ x0: 1, y0: 1, x1: 3, y1: 3, h: +g.h + 0.3 }), 'Añadir zona');
+  ayuda(c, 'Recrecidos bajo pilares, bandas bajo muros o fosos de ascensor: la cara superior sigue a la cota general y la '
+    + 'inferior baja lo que crece el canto. Un recrecido bajo pilares se comprueba también a punzonamiento por fuera.');
+  ayuda(c, 'La malla se afina sola alrededor de pilares y pilotes, a la mitad del tamaño elegido.').style.marginTop = '8px';
 }
 
 function pasoTerreno(c) {
   tablaEstratos(c, {
-    columnas: ['n', 'e', 'dr', 'g', 'gs', 'phi', 'c', 'cu', 'N', 'E', 'nu'],
+    columnas: ['n', 'e', 'dr', 'g', 'gs', 'phi', 'c', 'cu', 'N', 'E', 'nu', 'Cc', 'Cs', 'e0', 'OCR'],
     ayuda: 'De arriba abajo, desde la superficie del terreno. φ′, c′ y cu dan el hundimiento; E (módulo de '
-      + 'deformación) y ν, los parámetros C1 y C2 del perfil, y sin ellos se estiman del golpeo o de cu. '
+      + 'deformación) y ν, los parámetros C1 y C2 del perfil, y sin ellos se estiman del golpeo o de cu. En las '
+      + 'arcillas, Cc, e0 y OCR (y Cs, que si falta se toma Cc/6) dan el asiento de consolidación a largo plazo. '
       + 'Un ensayo de carga con placa se introduce en el paso Subsuelo.',
   });
   const r = rejilla(c);
   campo(r, 'Nivel freático bajo la superficie (m)', S.m.agua, 'nf', { tipo: 'number', paso: '0.1' });
+  ayuda(c, 'Si el agua queda por encima de la cara inferior de la losa, empuja hacia arriba (subpresión): se descuenta '
+    + 'de la presión sobre el terreno, carga la losa y se comprueba el equilibrio, 0,9·G ≥ U (CTE 7.4.3).').style.marginTop = '8px';
 }
 
 function pasoSubsuelo(c) {
@@ -137,6 +157,7 @@ function pasoSubsuelo(c) {
   casilla(d, 'El terreno no trabaja a tracción', s, 'sinTraccion');
   if (s.modelo !== 'balasto') casilla(d, 'Contar el terreno de fuera de la losa', s, 'borde');
   c.appendChild(d);
+  pasoPilotes(c, s);
   if (s.modelo === 'perfil') {
     ayuda(c, 'La profundidad de influencia H llega hasta donde el incremento de tensión bajo el centro de la losa '
       + 'iguala m veces la tensión efectiva previa (resistencia estructural). Con ella, C1 = Eoed/H y '
@@ -172,6 +193,7 @@ function pasoPlaca(c, r, s) {
   d.style.cssText = 'display:flex;gap:18px;flex-wrap:wrap;margin-top:10px';
   casilla(d, 'El terreno no trabaja a tracción', s, 'sinTraccion');
   c.appendChild(d);
+  pasoPilotes(c, s);
   ayuda(c, 'Del ensayo sale el balasto de la placa, kp = Ev/(1,5·r), y de él el de la losa con las conversiones '
     + 'del CTE (E.6 a E.10 y la corrección de forma E.8). La tensión admisible es la que produce el asiento admitido '
     + '(σ = ks·s, el asiento se fija en Criterios), sin pasar de la de hundimiento del estrato de apoyo con factor 3. '
@@ -186,6 +208,17 @@ function pasoPlaca(c, r, s) {
   ]);
 }
 
+/* Pilotes bajo la losa: muelles con la rigidez de su cabeza */
+function pasoPilotes(c, s) {
+  subtitulo(c, 'Pilotes bajo la losa');
+  s.pilotes = s.pilotes || [];
+  tablaFilas(c, s.pilotes, [['x (m)', 'x', 62], ['y (m)', 'y', 62], ['D (m)', 'D', 58], ['K (MN/m)', 'K', 72],
+    ['Radm (kN)', 'Radm', 76]], () => ({ x: 1, y: 1, D: 0.6, K: 150, Radm: 0 }), 'Añadir pilote');
+  ayuda(c, 'K es la rigidez de la cabeza del pilote (carga entre asiento, de su cálculo o de una prueba de carga). La '
+    + 'losa y el terreno se reparten la carga con los pilotes según sus rigideces; con Radm se comprueba la carga de '
+    + 'cada pilote en servicio, y la reacción de cálculo punzona la losa hacia arriba.');
+}
+
 const CARGA = [['x0 (m)', 'x0', 62], ['y0 (m)', 'y0', 62], ['x1 (m)', 'x1', 62], ['y1 (m)', 'y1', 62],
                ['G', 'G', 66], ['Q', 'Q', 66]];
 
@@ -197,9 +230,20 @@ function pasoCargas(c) {
   campo(r, 'Repartida en toda la losa Q (kPa)', k.uniforme, 'Q', { tipo: 'number', paso: '1' });
   subtitulo(c, 'Pilares · axil en kN');
   tablaFilas(c, k.pilares, [['x (m)', 'x', 62], ['y (m)', 'y', 62], ['bx (m)', 'bx', 58], ['by (m)', 'by', 58],
-    ['G (kN)', 'G', 68], ['Q (kN)', 'Q', 68]], f => ({ x: 1, y: 1, bx: 0.4, by: 0.4, G: 500, Q: 150 }), 'Añadir pilar');
+    ['G (kN)', 'G', 68], ['Q (kN)', 'Q', 68]], f => pilar(1, 1, 500, 150), 'Añadir pilar');
+  if (k.pilares.length) {
+    subtitulo(c, 'Momentos y cortantes en la base de los pilares');
+    tablaFilas(c, k.pilares, [['Mx G', 'MxG', 60], ['My G', 'MyG', 60], ['Mx Q', 'MxQ', 60], ['My Q', 'MyQ', 60],
+      ['Hx G', 'HxG', 58], ['Hy G', 'HyG', 58], ['Hx Q', 'HxQ', 58], ['Hy Q', 'HyQ', 58]], null, '', { rotulo: i => 'P' + (i + 1) });
+    ayuda(c, 'Momentos en kN·m: Mx el del plano xz, positivo cuando aprieta la cara +x del pilar; My el del plano yz, '
+      + 'positivo cuando aprieta la cara +y. Cortantes en kN, en el sentido de los ejes: suman su momento por el '
+      + 'semicanto y entran en el deslizamiento de la losa.');
+  }
   subtitulo(c, 'Muros · carga lineal en kN/m');
-  tablaFilas(c, k.lineas, CARGA, () => ({ x0: 0, y0: 0, x1: 4, y1: 0, G: 80, Q: 20 }), 'Añadir muro');
+  tablaFilas(c, k.lineas, [...CARGA, ['t (m)', 't', 54], ['hw (m)', 'hw', 58]],
+    () => ({ x0: 0, y0: 0, x1: 4, y1: 0, G: 80, Q: 20, t: 0, hw: 0 }), 'Añadir muro');
+  ayuda(c, 'Con espesor t y altura hw, un muro paralelo a los ejes rigidiza la losa a lo largo de su línea, como una viga '
+    + 'de inercia t·hw³/12; con hw = 0 solo es carga.');
   subtitulo(c, 'Zonas cargadas · kPa');
   tablaFilas(c, k.zonas, CARGA, () => ({ x0: 0, y0: 0, x1: 2, y1: 2, G: 10, Q: 5 }), 'Añadir zona');
 }
@@ -215,6 +259,7 @@ function pasoMaterial(c) {
   campo(r, 'Recubrimiento inferior (mm)', M, 'recInf', { tipo: 'number', paso: '5' });
   campo(r, 'Recubrimiento superior (mm)', M, 'recSup', { tipo: 'number', paso: '5' });
   campo(r, 'Peso del hormigón armado (kN/m³)', M, 'peso', { tipo: 'number', paso: '0.5' });
+  campo(r, 'Cercos de punzonamiento, si hacen falta', M, 'phiPunz', { numerico: true, opciones: [8, 10, 12, 16].map(p => [p, 'Ø' + p]) });
   ayuda(c, 'La cara inferior, hormigonada sobre hormigón de limpieza, necesita 40 mm de recubrimiento o más.')
     .style.marginTop = '10px';
   subtitulo(c, 'Diámetros que se pueden emplear');
@@ -264,6 +309,10 @@ function pasoNormativa(c) {
     [2000, '1/2000 · muros de carga con flexión hacia abajo'],
   ]});
   campo(r, 'ψ2 de las cargas variables', n, 'psi2', { tipo: 'number', paso: '0.1' });
+  campo(r, 'Momentos bajo pilares y pilotes', n, 'picos', { ancho: true, opciones: [
+    ['cara', 'Los de la cara del apoyo (EC2 5.3.2.2)'],
+    ['pico', 'Los de pico, sin recortar'],
+  ]});
   const EX = exigenciasLosa(n);
   if (conPlaca) ayuda(c, 'La tensión admisible sale del ensayo de placa: la del asiento máximo de aquí arriba, sin pasar de '
     + 'la de hundimiento.').style.marginTop = '8px';
@@ -298,12 +347,14 @@ const VISTAS = [
   { id: 'asientos',  t: 'Asientos' },
   { id: 'momentos',  t: 'Momentos' },
   { id: 'presiones', t: 'Presiones' },
+  { id: 'cortes',    t: 'Cortes' },
   { id: 'armado',    t: 'Armado' },
+  { id: 'plano',     t: 'Plano de armado' },
   { id: 'informe',   t: 'Nota de cálculo' },
 ];
 
 const vacio = t => `<div class="informe"><p class="ayuda perfil-aviso">${t}</p></div>`;
-let campoMomento = 'mx', capaArmado = 'xb';
+let campoMomento = 'mx', capaArmado = 'xb', caraPlano = 'inf', corteElegido = 0;
 
 function selector(opciones, actual, atributo) {
   return `<div class="selector-mapa">${opciones.map(([id, t]) =>
@@ -316,7 +367,7 @@ function pintarVista(c) {
   if (S.vista === 'informe') { c.innerHTML = informeLosa(R, S.m, S.version); return; }
   if (S.vista === 'planta') {
     let malla = null;
-    try { malla = R && !S.caducado ? R.malla : generarMalla(S.m.geom, S.m.cargas); } catch { malla = null; }
+    try { malla = R && !S.caducado ? R.malla : generarMalla(S.m.geom, S.m.cargas, { pilotes: S.m.subsuelo.pilotes || [] }); } catch { malla = null; }
     c.innerHTML = plantaLosa(S.m, malla);
     return;
   }
@@ -340,6 +391,18 @@ function pintarVista(c) {
       + mapaLosa(S.m, R, v, { unidad: 'mm²/m', rampa: 'verde', umbral: R.arm.base.As, rotuloUmbral: 'base',
         titulo: `Armadura necesaria · ${capa.nom} (malla base ${textoBarras(R.arm.base)} = ${f0(R.arm.base.As)} mm²/m)` }) + '</div>';
     c.querySelectorAll('[data-capa]').forEach(b => { b.onclick = () => { capaArmado = b.dataset.capa; pintarVista(c); }; });
+  } else if (S.vista === 'plano') {
+    c.innerHTML = `<div class="esfuerzos">${selector([['inf', 'Cara inferior'], ['sup', 'Cara superior']], caraPlano, 'cara')}`
+      + planoArmadoLosa(S.m, R, caraPlano) + '</div>';
+    c.querySelectorAll('[data-cara]').forEach(b => { b.onclick = () => { caraPlano = b.dataset.cara; pintarVista(c); }; });
+  } else if (S.vista === 'cortes') {
+    const L = cortesPropuestos(S.m);
+    if (!L.length) { c.innerHTML = vacio('No hay ejes que cortar.'); return; }
+    corteElegido = Math.min(corteElegido, L.length - 1);
+    const k = L[corteElegido];
+    c.innerHTML = `<div class="esfuerzos">${selector(L.map((x, i) => [String(i), x.nombre]), String(corteElegido), 'corte')}`
+      + corteLosa(S.m, R, corte(R, k.dir, k.pos)) + '</div>';
+    c.querySelectorAll('[data-corte]').forEach(b => { b.onclick = () => { corteElegido = +b.dataset.corte; pintarVista(c); }; });
   }
 }
 
@@ -374,6 +437,9 @@ function pintarResultados(p) {
     : R.sub.modelo === 'balasto' ? `k = ${f0(R.sub.C1)} kN/m³`
     : `C1 ${f0(R.sub.C1)} kN/m³ · C2 ${f0(R.sub.C2)} kN/m`);
   if (R.sub.modelo === 'perfil') dato(b1, 'Profundidad de influencia', f2(R.sub.H) + ' m');
+  if ((S.m.geom.zonas || []).length) dato(b1, 'Zonas de canto', (S.m.geom.zonas || []).map(z => f2(+z.h)).join(' · ') + ' m');
+  if (R.pilotes.length) dato(b1, 'Pilotes', `${R.pilotes.length} · llevan el ${f0(100 * R.repartoPilotes)} % de la carga`);
+  if (R.vigas.length) dato(b1, 'Muros rígidos', R.vigas.map(v => 'M' + (v.muro + 1)).join(', '));
   dato(b1, 'Malla', `${R.malla.nodos.length} nodos · ${R.malla.elementos.length} elementos`);
 
   seccion(p, 'El terreno', terreno.every(x => x.ok));
@@ -382,27 +448,36 @@ function pintarResultados(p) {
     asiento: 'ensayo de placa, por asiento', hundimiento: 'por hundimiento' }[R.presiones.origenSadm]}`);
   dato(b2, 'Tensión media · máxima', `${f1(R.presiones.pmed)} · ${f1(R.presiones.pmax)} kPa`);
   dato(b2, 'Hundimiento', `FS = ${f2(R.hund.FS)}`);
+  if (R.desliz) dato(b2, 'Deslizamiento', `FS = ${f2(R.desliz.FS)}`);
+  if (R.flotacion) dato(b2, 'Subpresión', `U = ${f0(R.flotacion.U)} kN · 0,9·G/U = ${f2(R.flotacion.FS)}`);
   if (R.asientos.dist) dato(b2, 'Distorsión angular', `1/${f0(1 / Math.max(R.asientos.dist.beta, 1e-9))}`);
-  dato(b2, 'Reacción en el borde', `${f0(100 * R.C.CAR.sol.reaccionBorde / R.C.CAR.total)} % de la carga`);
+  if (R.cons) dato(b2, 'Asiento a largo plazo', `${f1(R.cons.wmax * 1000)} mm, con la consolidación`);
+  if (R.C.CAR.sol.reaccionBorde > 0) dato(b2, 'Reacción en el borde', `${f0(100 * R.C.CAR.sol.reaccionBorde / R.C.CAR.total)} % de la carga`);
   if (R.despegue.CAR > 0) dato(b2, 'Superficie despegada', f1(100 * R.despegue.CAR) + ' %');
+  R.pilotes.forEach(q => dato(b2, `Pilote ${q.i + 1}`, `${f0(q.Rcar)} kN en servicio` + (q.Radm > 0 ? ` · ${f0(100 * q.util)} %` : '')));
   comprobaciones(b2, terreno);
 
   seccion(p, 'El armado', armado.every(x => x.ok));
   const b3 = cuerpo(p);
   dato(b3, 'Malla base, cuatro capas', textoBarras(R.arm.base), true);
   R.arm.capas.forEach(cp => dato(b3, cp.nom, cp.refuerzo
-    ? `+ ${textoBarras(cp.refuerzo)} en ${f1(cp.Arefuerzo)} m²` : 'solo la base'));
+    ? `+ ${textoBarras(cp.refuerzo)} en ${R.plano.zonas.filter(z => z.capa === cp.id).length} zonas` : 'solo la base'));
+  if (R.picos.length) dato(b3, 'Bajo los pilares', 'momento de la cara del pilar');
   comprobaciones(b3, armado);
 
   seccion(p, 'Punzonamiento', punz.every(x => x.ok));
   const b4 = cuerpo(p);
-  R.punz.forEach(z => dato(b4, `P${z.i + 1} · ${z.posicion}`, `${f0(100 * z.vEd / z.vRd)} % · VEd ${f0(z.VEd)} kN`));
+  R.punz.forEach(z => dato(b4, `P${z.i + 1} · ${z.posicion}`, z.armadura
+    ? `cercos ${z.armadura.ramas} × ${z.armadura.perimetros} Ø${z.armadura.phi}` : `${f0(100 * z.vEd / z.vRd)} % · VEd ${f0(z.VEd)} kN`));
+  R.punzPilotes.forEach(z => dato(b4, `Pilote ${z.i + 1}`, z.armadura
+    ? `cercos ${z.armadura.ramas} × ${z.armadura.perimetros} Ø${z.armadura.phi}` : `${f0(100 * z.vEd / z.vRd)} % · VEd ${f0(z.VEd)} kN`));
   comprobaciones(b4, punz.filter(x => !x.ok));
 
   cabecera(p, 'Mediciones');
   const b5 = cuerpo(p);
   dato(b5, 'Hormigón', `${f1(R.med.hormigon)} m³`, true);
   dato(b5, 'Acero, con solapes', `${f0(R.med.acero)} kg · ${f0(R.med.cuantia)} kg/m³`);
+  if (R.med.acePunz > 0) dato(b5, 'Cercos de punzonamiento', `${f0(R.med.acePunz)} kg`);
   dato(b5, 'Hormigón de limpieza', `${f1(R.med.limpieza)} m³`);
 
   (R.avisos || []).forEach(a => aviso(p, a));
@@ -416,7 +491,7 @@ export default {
   nombre: 'Losas de cimentación',
   corto: 'Losas',
   descripcion: 'Losas de cimentación sobre terreno elástico, por elementos finitos: asientos, presiones, '
-    + 'esfuerzos, armado y punzonamiento.',
+    + 'esfuerzos, armado, punzonamiento y plano de armado; con recrecidos, pilotes y muros rígidos.',
   ESQUEMA,
   modeloPorDefecto,
   migrar,

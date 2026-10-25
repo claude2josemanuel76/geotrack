@@ -1,11 +1,15 @@
 /* ============================================================
    HINCA Suite · Losas · Modelo del proyecto
    ------------------------------------------------------------
-   Losa de cimentación de canto constante sobre terreno elástico.
-   La planta es una unión de rectángulos (formas en L, T o U) con
-   huecos rectangulares. Las cargas, en dos grupos —permanentes y
-   variables—: pilares con su sección, muros como cargas lineales,
-   zonas cargadas y una carga repartida en toda la losa.
+   Losa de cimentación sobre terreno elástico, con zonas de canto
+   distinto (recrecidos, bandas, fosos de ascensor). La planta es
+   una unión de rectángulos (formas en L, T o U) y, si hace falta,
+   de un polígono con lados inclinados, menos huecos rectangulares.
+   Las cargas, en dos grupos —permanentes y variables—: pilares con
+   su sección, su axil, sus momentos y sus cortantes; muros como
+   cargas lineales, rígidos si se da su altura; zonas cargadas y una
+   carga repartida en toda la losa. Bajo la losa, el terreno y, si
+   los hay, pilotes.
 
    Coordenadas en planta en metros; los estratos se miden desde la
    superficie del terreno, y la cara inferior de la losa queda a D
@@ -13,7 +17,7 @@
    ============================================================ */
 import { SUELOS } from '../catalogos.js';
 
-export const ESQUEMA = 1;
+export const ESQUEMA = 2;
 
 const SUELOS_INICIALES = [
   ['Relleno antrópico suelto', 1.0],
@@ -27,8 +31,12 @@ function sueloInicial(nombre, e, i) {
   return { ...s, e };
 }
 
-/* Una planta de tres por dos pilares: lo corriente bajo un edificio pequeño. */
-const pilar = (x, y, G, Q) => ({ x, y, bx: 0.40, by: 0.40, G, Q });
+/* Una planta de tres por dos pilares: lo corriente bajo un edificio pequeño.
+   Momentos en la base del pilar (kN·m): Mx el del plano xz, positivo cuando
+   aprieta la cara +x; My el del plano yz, positivo cuando aprieta la cara +y.
+   Cortantes (kN) en el sentido de los ejes. */
+export const pilar = (x, y, G, Q) => ({ x, y, bx: 0.40, by: 0.40, G, Q,
+  MxG: 0, MyG: 0, MxQ: 0, MyQ: 0, HxG: 0, HyG: 0, HxQ: 0, HyQ: 0 });
 
 export function modeloPorDefecto() {
   return {
@@ -38,10 +46,15 @@ export function modeloPorDefecto() {
             elem: 'Losa de cimentación', redactor: '',
             fecha: new Date().toISOString().slice(0, 10) },
     /* h canto (m), D profundidad de la cara inferior bajo la superficie (m),
-       malla tamaño objetivo de los elementos (m) */
+       malla tamaño objetivo de los elementos (m); poligono: vértices {x, y}
+       de un contorno con lados inclinados que se suma a los rectángulos;
+       zonas: rectángulos con su propio canto h (recrecidos, bandas bajo
+       muros, fosos de ascensor), con la cara superior a la cota general */
     geom: {
       partes: [{ x0: 0, y0: 0, x1: 14, y1: 10 }],
       huecos: [],
+      poligono: [],
+      zonas: [],
       h: 0.60, D: 1.0, malla: 0.50,
     },
     estratos: SUELOS_INICIALES.map(([n, e], i) => sueloInicial(n, e, i)),
@@ -52,11 +65,16 @@ export function modeloPorDefecto() {
        placa: Dp diámetro (mm); entrada 'modulos' (Ev1 y Ev2, MPa) o
        'categoria' (explanada E1, E2 o E3 de la 6.1-IC); ciclo con que se
        calcula ('Ev1' o 'Ev2'); terreno 'auto', 'granular' o 'cohesivo'. */
+    /* pilotes: {x, y, D diámetro (m), K rigidez de la cabeza (MN/m), Radm
+       carga admisible (kN, 0 = sin comprobar)} */
     subsuelo: { modelo: 'perfil', m: 0.2, C1: 10000, C2: 5000, k: 20000,
                 sinTraccion: true, borde: true,
                 placa: { Dp: 300, entrada: 'modulos', Ev1: 40, Ev2: 100, categoria: 'E2',
-                         ciclo: 'Ev1', terreno: 'auto' } },
-    /* G y Q: kN en pilares, kN/m en líneas, kPa en zonas y en la uniforme */
+                         ciclo: 'Ev1', terreno: 'auto' },
+                pilotes: [] },
+    /* G y Q: kN en pilares, kN/m en líneas, kPa en zonas y en la uniforme.
+       En los muros, t y hw (m), espesor y altura: con altura, el muro
+       rigidiza la losa a lo largo de su línea. */
     cargas: {
       pilares: [pilar(2, 2, 600, 200), pilar(7, 2, 1000, 400), pilar(12, 2, 600, 200),
                 pilar(2, 8, 600, 200), pilar(7, 8, 1000, 400), pilar(12, 8, 600, 200)],
@@ -64,16 +82,23 @@ export function modeloPorDefecto() {
       zonas: [],
       uniforme: { G: 0, Q: 5 },
     },
+    /* phiPunz: diámetro de los cercos de punzonamiento, si hacen falta */
     material: { hormigon: 'HA-30', acero: 'B500S', ambiente: 'XC2',
-                recInf: 50, recSup: 35, diametros: [12, 16, 20, 25], peso: 25, nu: 0.2 },
+                recInf: 50, recSup: 35, diametros: [12, 16, 20, 25], peso: 25, nu: 0.2, phiPunz: 10 },
     /* armado: 'cte' γE 1,6 · 'cteReducido' 1,8 · 'ce' 1,35·G + 1,5·Q.
        sadm: tensión admisible (kPa); distorsion: límite de distorsión angular,
-       como denominador (500 = 1/500); asiento: asiento máximo admitido (mm). */
-    normativa: { armado: 'cte', sadm: 200, psi2: 0.3, distorsion: 500, asiento: 50 },
+       como denominador (500 = 1/500); asiento: asiento máximo admitido (mm).
+       picos: 'cara', bajo pilares y pilotes se arma con el momento de la cara
+       (EC2 5.3.2.2); 'pico', con el de pico. */
+    normativa: { armado: 'cte', sadm: 200, psi2: 0.3, distorsion: 500, asiento: 50, picos: 'cara' },
   };
 }
 
-const MIGRACIONES = {};
+/* 1 → 2: zonas de canto, polígono, pilotes, momentos y cortantes de los
+   pilares, muros rígidos y armadura de punzonamiento. Lo que falte lo pone
+   la fusión con los valores por defecto, y lo que va dentro de las filas
+   (momentos, rigidez de los muros) vale cero si no está. */
+const MIGRACIONES = { 1: p => p };
 
 export function migrar(p) {
   let v = p.esquema || 1;
@@ -97,13 +122,28 @@ export function migrar(p) {
 }
 
 const rect = r => [r.x0, r.y0, r.x1, r.y1].every(v => isFinite(+v)) && +r.x1 > +r.x0 && +r.y1 > +r.y0;
+const finito = v => v !== null && v !== '' && isFinite(+v);
 
 export function validar(m) {
   const err = [];
   const g = m.geom;
-  if (!(g.partes || []).length) err.push('La losa necesita al menos un rectángulo en planta.');
+  const pol = (g.poligono || []).filter(v => finito(v.x) || finito(v.y));
+  if (!(g.partes || []).length && pol.length < 3) err.push('La losa necesita al menos un rectángulo o un polígono en planta.');
   (g.partes || []).forEach((r, i) => { if (!rect(r)) err.push(`Rectángulo ${i + 1} de la losa: x1 > x0 e y1 > y0.`); });
   (g.huecos || []).forEach((r, i) => { if (!rect(r)) err.push(`Hueco ${i + 1}: x1 > x0 e y1 > y0.`); });
+  if (pol.length) {
+    if (pol.length < 3) err.push('El polígono de la planta necesita al menos tres vértices.');
+    if (!pol.every(v => finito(v.x) && finito(v.y))) err.push('Al polígono de la planta le faltan coordenadas.');
+    else if (pol.length >= 3) {
+      let A = 0;
+      pol.forEach((v, i) => { const w = pol[(i + 1) % pol.length]; A += +v.x * +w.y - +w.x * +v.y; });
+      if (Math.abs(A) < 1e-6) err.push('El polígono de la planta no encierra superficie.');
+    }
+  }
+  (g.zonas || []).forEach((z, i) => {
+    if (!rect(z)) err.push(`Zona de canto ${i + 1}: x1 > x0 e y1 > y0.`);
+    if (!(+z.h >= 0.25)) err.push(`Zona de canto ${i + 1}: el canto debe ser de 25 cm o más.`);
+  });
   if (!(+g.h >= 0.25)) err.push('El canto de la losa debe ser de 25 cm o más.');
   if (!(+g.D >= 0)) err.push('La profundidad de la cara inferior no puede ser negativa.');
   if (!(+g.malla >= 0.1 && +g.malla <= 2)) err.push('El tamaño de la malla debe estar entre 0,1 y 2 m.');
@@ -112,6 +152,8 @@ export function validar(m) {
     if (!(+s.e > 0)) err.push(`Estrato ${i + 1}: el espesor debe ser mayor que cero.`);
     if (!(+s.g > 0)) err.push(`Estrato ${i + 1}: falta el peso específico.`);
     if (s.E != null && s.E !== '' && !(+s.E > 0)) err.push(`Estrato ${i + 1}: el módulo E debe ser positivo.`);
+    if (finito(s.Cc) && +s.Cc > 0 && !(+s.e0 > 0)) err.push(`Estrato ${i + 1}: con Cc hace falta el índice de huecos e0.`);
+    if (finito(s.OCR) && +s.OCR < 1) err.push(`Estrato ${i + 1}: la razón de sobreconsolidación OCR no puede ser menor que 1.`);
   });
   const S = m.subsuelo;
   if (S.modelo === 'c1c2' && !(+S.C1 > 0)) err.push('Falta C1 del terreno.');
@@ -133,8 +175,14 @@ export function validar(m) {
   });
   (c.lineas || []).forEach((l, i) => {
     if (![l.x0, l.y0, l.x1, l.y1].every(v => isFinite(+v))) err.push(`Muro ${i + 1}: faltan sus extremos.`);
+    if (+l.hw > 0 && !(+l.t > 0)) err.push(`Muro ${i + 1}: para que rigidice la losa le falta el espesor.`);
   });
   (c.zonas || []).forEach((z, i) => { if (!rect(z)) err.push(`Zona cargada ${i + 1}: x1 > x0 e y1 > y0.`); });
+  (S.pilotes || []).forEach((p, i) => {
+    if (![p.x, p.y].every(v => isFinite(+v))) err.push(`Pilote ${i + 1}: faltan sus coordenadas.`);
+    if (!(+p.K > 0)) err.push(`Pilote ${i + 1}: falta la rigidez de su cabeza.`);
+    if (!(+p.D > 0)) err.push(`Pilote ${i + 1}: falta su diámetro.`);
+  });
   /* con el ensayo de placa la admisible sale de él */
   if (S.modelo !== 'placa' && !(+m.normativa.sadm > 0)) err.push('Falta la tensión admisible del terreno.');
   return err;
