@@ -48,6 +48,8 @@ function tituloVentana() {
 function construirMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Archivo', submenu: [
+      { label: 'Módulos…', accelerator: 'CmdOrCtrl+M', click: () => enviar('inicio') },
+      { type: 'separator' },
       { label: 'Nuevo proyecto', accelerator: 'CmdOrCtrl+N', click: () => enviar('nuevo') },
       { label: 'Abrir…', accelerator: 'CmdOrCtrl+O', click: () => enviar('abrir') },
       { label: 'Importar estudio geotécnico…', click: () => enviar('geotecnico') },
@@ -112,7 +114,7 @@ ipcMain.handle('proyectoInicial', async () => {
 ipcMain.handle('abrir', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Abrir proyecto',
-    filters: [{ name: 'Proyecto HINCA', extensions: ['hinca', 'json'] }],
+    filters: [{ name: 'Proyecto HINCA Suite', extensions: ['hinca', 'json'] }],
     properties: ['openFile'],
   });
   if (r.canceled || !r.filePaths.length) return null;
@@ -126,7 +128,7 @@ ipcMain.handle('guardar', async (_e, datos, comoNuevo) => {
   if (!destino) {
     const r = await dialog.showSaveDialog(win, {
       title: 'Guardar proyecto', defaultPath: rutaActual || 'proyecto.hinca',
-      filters: [{ name: 'Proyecto HINCA', extensions: ['hinca'] }],
+      filters: [{ name: 'Proyecto HINCA Suite', extensions: ['hinca'] }],
     });
     if (r.canceled || !r.filePath) return null;
     destino = r.filePath;

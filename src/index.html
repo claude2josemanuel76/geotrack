@@ -10,9 +10,23 @@
 <body>
   <header id="barra">
     <div class="marca">HINCA Suite<span id="version"></span></div>
+    <button id="btModulos" class="modulos" type="button" title="Volver a la pantalla de módulos">Módulos</button>
+    <div class="nombre-modulo" id="nombreModulo"></div>
     <div class="nombre-obra" id="nombreObra">Proyecto sin título</div>
     <button id="btCalcular" class="calcular pendiente" type="button">Calcular · F9</button>
   </header>
+
+  <section id="inicio" aria-label="Elegir módulo">
+    <div class="inicio-caja">
+      <h1>¿Con qué vas a trabajar?</h1>
+      <p class="inicio-sub">Cada módulo tiene sus pasos y su nota de cálculo, con la misma forma de trabajar.</p>
+      <div id="tarjetasModulos" class="tarjetas"></div>
+      <div class="inicio-pie">
+        <button id="btAbrirInicio" class="accion" type="button">Abrir un proyecto…</button>
+        <button id="btVolver" class="accion" type="button" hidden>Volver al proyecto abierto</button>
+      </div>
+    </div>
+  </section>
 
   <div id="armazon">
     <nav id="pasos" aria-label="Pasos del cálculo"></nav>

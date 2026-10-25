@@ -1,0 +1,415 @@
+/* ============================================================
+   HINCA Suite · Lo común a todos los módulos
+   ------------------------------------------------------------
+   La interfaz es la misma en todos los módulos —el raíl de pasos
+   a la izquierda, el lienzo con sus pestañas y el formulario en el
+   centro, el resultado a la derecha—, y es la de la hinca de
+   muros pantalla, que es la que manda. Aquí vive todo lo que no
+   depende del módulo:
+
+   · el estado S, con el módulo activo en S.mod;
+   · los campos del formulario y los bloques del panel de resultados;
+   · el ciclo teclear → redibujar → calcular, que pregunta al
+     módulo activo qué pasos, qué vistas y qué resultado pintar.
+
+   Un módulo es un objeto con: id, nombre, modeloPorDefecto,
+   migrar, validar, ESQUEMA, pasos(), vistas(), calcular(),
+   pintarVista(c), pintarResultados(p) y, si los necesita,
+   trasCalcular(), aplicarEstudio(r) y textoCatalogos().
+   ============================================================ */
+
+export const $ = s => document.querySelector(s);
+export const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
+export const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
+export const f0 = x => (x === null || x === undefined || !isFinite(x) ? '—' : String(Math.round(x)));
+
+export const S = {
+  mod: null,        // módulo activo
+  m: null,          // modelo del proyecto
+  R: null,          // último resultado válido
+  F: null,          // resultado del foso, cuando el proyecto de hinca es un foso
+  cam: { az: 0.72, el: 0.62, zoom: 1 },      // punto de vista del foso
+  camMuro: { az: null, alto: 1, zoom: 1 },   // y el de la pantalla corrida
+  errores: [],
+  avisos: [],
+  paso: 'proyecto',
+  vista: 'seccion',
+  version: '',
+  sucio: false,
+  caducado: true,   // hay cambios sin calcular
+  ruta: null,
+};
+
+/* ============================================================
+   Utilidades de formulario
+   ============================================================ */
+export function campo(cont, etiqueta, obj, clave, o = {}) {
+  const lab = document.createElement('label');
+  lab.className = 'campo' + (o.ancho ? ' ancho' : '');
+  const sp = document.createElement('span');
+  sp.textContent = etiqueta;
+  lab.appendChild(sp);
+
+  let ctrl;
+  if (o.opciones) {
+    ctrl = document.createElement('select');
+    o.opciones.forEach(([v, txt]) => {
+      const op = document.createElement('option');
+      op.value = v; op.textContent = txt;
+      if (String(obj[clave] ?? '') === String(v)) op.selected = true;
+      ctrl.appendChild(op);
+    });
+  } else {
+    ctrl = document.createElement('input');
+    ctrl.type = o.tipo || 'text';
+    if (o.paso) ctrl.step = o.paso;
+    if (o.marcador) ctrl.placeholder = o.marcador;
+    ctrl.value = obj[clave] ?? '';
+  }
+  ctrl.addEventListener('input', () => {
+    let v = ctrl.value;
+    if (o.tipo === 'number') v = v === '' ? null : +v;
+    else if (o.numerico) v = v === '' ? null : +v;
+    obj[clave] = o.texto === false ? v : (o.tipo === 'number' || o.numerico ? v : ctrl.value);
+    marcarSucio();
+    alCambiar();
+  });
+  lab.appendChild(ctrl);
+  cont.appendChild(lab);
+  return ctrl;
+}
+
+export function casilla(cont, etiqueta, obj, clave) {
+  const lab = document.createElement('label');
+  lab.className = 'casilla';
+  const i = document.createElement('input');
+  i.type = 'checkbox'; i.checked = !!obj[clave];
+  i.addEventListener('change', () => { obj[clave] = i.checked; marcarSucio(); alCambiar(); });
+  lab.appendChild(i);
+  lab.appendChild(document.createTextNode(etiqueta));
+  cont.appendChild(lab);
+  return i;
+}
+
+export const rejilla = cont => {
+  const d = document.createElement('div');
+  d.className = 'rejilla';
+  cont.appendChild(d);
+  return d;
+};
+
+export const titulo = (cont, t, ayuda) => {
+  const h = document.createElement('h2');
+  h.textContent = t;
+  cont.appendChild(h);
+  if (ayuda) {
+    const p = document.createElement('p');
+    p.className = 'ayuda'; p.textContent = ayuda;
+    cont.appendChild(p);
+  }
+};
+
+export function subtitulo(c, t) {
+  const h = document.createElement('h3');
+  h.className = 'subtitulo';
+  h.textContent = t;
+  c.appendChild(h);
+}
+
+/* Mete un control ya construido en una etiqueta ancha de la rejilla. */
+export function envolver(r, etiqueta, ctrl) {
+  const l = document.createElement('label');
+  l.className = 'campo ancho';
+  const s = document.createElement('span');
+  s.textContent = etiqueta;
+  l.append(s, ctrl);
+  r.appendChild(l);
+  return l;
+}
+
+/* Un párrafo de ayuda bajo los campos. */
+export function ayuda(c, texto) {
+  const p = document.createElement('p');
+  p.className = 'ayuda';
+  p.textContent = texto;
+  c.appendChild(p);
+  return p;
+}
+
+/* ============================================================
+   Bloques del panel de resultados
+   ============================================================ */
+/* Cabecera de bloque con su propio veredicto. */
+export function seccion(p, t, ok) {
+  const h = document.createElement('div');
+  h.className = 'seccion ' + (ok ? 'ok' : 'mal');
+  const n = document.createElement('span');
+  n.className = 'nombre'; n.textContent = t;
+  const v = document.createElement('span');
+  v.className = 'sello'; v.textContent = ok ? '✔ Cumple' : '✖ No cumple';
+  h.append(n, v);
+  p.appendChild(h);
+  return h;
+}
+
+export function cuerpo(p) {
+  const d = document.createElement('div');
+  d.className = 'bloque';
+  p.appendChild(d);
+  return d;
+}
+
+export function comprobaciones(cont, lista) {
+  if (!lista.length) return;
+  const h = document.createElement('h3');
+  h.textContent = 'Comprobaciones';
+  h.style.marginTop = '10px';
+  cont.appendChild(h);
+  lista.forEach(x => {
+    const d = document.createElement('div');
+    d.className = 'comprob ' + (x.ok ? 'ok' : 'mal');
+    const cab = document.createElement('div');
+    cab.className = 'cab';
+    const mk = document.createElement('span');
+    mk.className = 'marca'; mk.textContent = x.ok ? '✔' : '✖';
+    const cc = document.createElement('span');
+    cc.className = 'c'; cc.textContent = x.c + (x.els ? ' (servicio)' : '');
+    cab.append(mk, cc);
+    const vv = document.createElement('div');
+    vv.className = 'v';
+    vv.textContent = x.v + (x.e && x.e !== '—' ? ' · exigido ' + x.e : '');
+    d.append(cab, vv);
+    cont.appendChild(d);
+  });
+}
+
+export function dato(cont, etiqueta, valor, grande) {
+  const d = document.createElement('div');
+  d.className = 'dato' + (grande ? ' grande' : '');
+  const s = document.createElement('span');
+  s.textContent = etiqueta;
+  const b = document.createElement('b');
+  b.textContent = valor;
+  d.append(s, b);
+  cont.appendChild(d);
+  return d;
+}
+
+export function aviso(cont, texto, clase = 'aviso') {
+  const d = document.createElement('div');
+  d.className = clase;
+  d.textContent = texto;
+  cont.appendChild(d);
+  return d;
+}
+
+/* ============================================================
+   Ciclo de cálculo
+   ------------------------------------------------------------
+   Al teclear solo se redibuja la vista y el resultado queda
+   marcado como caducado: el cálculo lo lanza el usuario.
+   ============================================================ */
+let pendiente = null;
+
+export function alCambiar() {
+  S.caducado = true;
+  clearTimeout(pendiente);
+  pendiente = setTimeout(() => {
+    pintarVista();
+    $('#nombreObra').textContent = S.m.obra.obra || 'Proyecto sin título';
+    pintarResultados();
+    pintarBotonCalcular();
+  }, 120);
+}
+
+export function hacerCalculo() {
+  if (!S.mod || !S.m) return;
+  clearTimeout(pendiente);
+  S.errores = S.mod.validar(S.m);
+  if (!S.errores.length) {
+    try {
+      S.mod.calcular();
+    } catch (e) {
+      S.R = null; S.F = null;
+      S.errores = ['Error en el cálculo: ' + e.message];
+      console.error(e);
+    }
+  } else {
+    S.R = null; S.F = null;
+  }
+  S.caducado = false;
+  pintarVista();
+  pintarResultados();
+  pintarBotonCalcular();
+  if (S.mod.trasCalcular) S.mod.trasCalcular();
+  $('#nombreObra').textContent = S.m.obra.obra || 'Proyecto sin título';
+}
+
+export function pintarBotonCalcular() {
+  const b = $('#btCalcular');
+  if (!b) return;
+  b.classList.toggle('pendiente', S.caducado);
+  b.textContent = S.caducado ? 'Calcular · F9' : 'Calculado';
+  b.disabled = !S.caducado;
+}
+
+/* El panel de resultados: lo común —caducado, errores— y luego el módulo. */
+export function pintarResultados() {
+  const p = $('#panelResultados');
+  if (!p || !S.mod) return;
+  p.textContent = '';
+
+  if (S.caducado) aviso(p, 'Has cambiado datos. Pulsa Calcular para actualizar el resultado.', 'caducado');
+
+  if (S.errores.length) {
+    const d = document.createElement('div');
+    d.className = 'error-lista';
+    const b = document.createElement('b');
+    b.textContent = 'Faltan datos o hay incoherencias:';
+    d.appendChild(b);
+    const ul = document.createElement('ul');
+    S.errores.forEach(e => {
+      const li = document.createElement('li');
+      li.textContent = e;
+      ul.appendChild(li);
+    });
+    d.appendChild(ul);
+    p.appendChild(d);
+    return;
+  }
+  S.mod.pintarResultados(p);
+}
+
+/* ============================================================
+   Pasos, pestañas y vista
+   ============================================================ */
+export function pintarPestanas() {
+  const nav = $('#vistas');
+  if (!nav || !S.mod) return;
+  nav.textContent = '';
+  S.mod.vistas().forEach(v => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pestana' + (v.id === S.vista ? ' activa' : '');
+    b.textContent = v.t;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', v.id === S.vista ? 'true' : 'false');
+    b.onclick = () => { S.vista = v.id; pintarPestanas(); pintarVista(); };
+    nav.appendChild(b);
+  });
+}
+
+/* Cada vista se dibuja entera al mostrarse: no hay estado que mantener. */
+export function pintarVista() {
+  const c = $('#lienzoContenido');
+  if (!c || !S.mod) return;
+  S.mod.pintarVista(c);
+}
+
+export function pintarRail() {
+  const nav = $('#pasos');
+  if (!nav || !S.mod) return;
+  nav.textContent = '';
+  S.mod.pasos().forEach((p, i) => {
+    const b = document.createElement('button');
+    b.className = p.id === S.paso ? 'activo' : '';
+    const n = document.createElement('span');
+    n.className = 'n'; n.textContent = p.n || i + 1;
+    b.append(n, document.createTextNode(p.t));
+    b.onclick = () => { S.paso = p.id; pintarRail(); pintarPaso(); };
+    nav.appendChild(b);
+  });
+}
+
+export function pintarPaso() {
+  const c = $('#entrada');
+  if (!c || !S.mod) return;
+  c.textContent = '';
+  const pasos = S.mod.pasos();
+  (pasos.find(p => p.id === S.paso) || pasos[0]).pinta(c);
+}
+
+/* Al cambiar de modo (o de módulo) cambian el raíl y las pestañas: hay que
+   recolocarse en un paso y una vista que sigan existiendo. */
+export function ajustarModo() {
+  if (!S.mod) return;
+  if (!S.mod.pasos().some(p => p.id === S.paso)) S.paso = S.mod.pasos()[0].id;
+  const vs = S.mod.vistas();
+  if (!vs.some(v => v.id === S.vista)) S.vista = vs[0].id;
+  pintarRail(); pintarPaso(); pintarPestanas();
+}
+
+export function marcarSucio() {
+  S.sucio = true;
+  $('#estadoArchivo').textContent = (S.ruta ? S.ruta : 'Sin guardar') + ' •';
+  alCambiar();                       // el resultado deja de valer hasta recalcular
+}
+
+/* ============================================================
+   Nota de cálculo a PDF
+   ------------------------------------------------------------
+   Para imprimir se cambia a la nota de cálculo y se oculta todo lo
+   demás: printToPDF captura la ventana entera, así que la página
+   ha de ser el informe.
+   ============================================================ */
+export async function exportarPDF() {
+  if (!S.mod) return;
+  if (S.caducado || !S.R) hacerCalculo();
+  const vistaPrevia = S.vista;
+  S.vista = S.mod.vistaInforme || 'informe';
+  pintarPestanas(); pintarVista();
+  document.body.classList.add('imprimiendo');
+  await new Promise(r => setTimeout(r, 350));
+  try { await window.hinca.pdf((S.m.obra.nnc || 'nota-de-calculo') + '.pdf'); }
+  finally {
+    document.body.classList.remove('imprimiendo');
+    S.vista = vistaPrevia;
+    pintarPestanas(); pintarVista();
+  }
+}
+
+/* ============================================================
+   Estudio geotécnico
+   ------------------------------------------------------------
+   Reconocer un estudio escaneado lleva su tiempo —una página por
+   segundo, más o menos—, así que mientras tanto hay que decir en
+   qué va. Lo leído se revisa y solo entonces entra en el proyecto:
+   nada de volcar en silencio lo que diga un PDF.
+   ============================================================ */
+export function avisoLectura(p) {
+  let caja = $('#avisoLectura');
+  if (!p) { if (caja) caja.remove(); return; }
+  if (!caja) {
+    caja = document.createElement('div');
+    caja.id = 'avisoLectura';
+    caja.className = 'modal-fondo';
+    caja.innerHTML = '<div class="modal estrecho"><h2>Leyendo el estudio</h2>'
+      + '<p class="ayuda" id="avisoLecturaTexto"></p></div>';
+    document.body.appendChild(caja);
+  }
+  const verbo = p.fase === 'pintando' ? 'Pintando la página' : 'Reconociendo el texto de la página';
+  $('#avisoLecturaTexto').textContent = `${verbo} ${p.n} de ${p.total}…`;
+}
+
+let abrirImportadorFn = null;
+/* El importador se carga aparte (pesa: lleva el modelo geotécnico). */
+export function registrarImportador(fn) { abrirImportadorFn = fn; }
+
+export async function importarGeotecnico() {
+  if (!S.mod || !abrirImportadorFn) return;
+  let origen = null;
+  try { origen = await window.hinca.geotecnico(); }
+  catch (e) { alert('No se ha podido abrir el estudio: ' + e.message); return; }
+  finally { avisoLectura(null); }
+  if (!origen) return;
+  const r = await abrirImportadorFn(origen);
+  const aceptados = Array.isArray(r) ? r : (r && r.estratos);
+  if (!aceptados || !aceptados.length) return;
+  S.m.estratos = aceptados;
+  /* El nivel freático, si el usuario lo dejó marcado: cada módulo sabe a qué
+     campos de su proyecto corresponde. */
+  if (r && r.freatico && S.mod.aplicarFreatico) S.mod.aplicarFreatico(r.freatico);
+  marcarSucio();
+  pintarPaso();
+  hacerCalculo();
+}
