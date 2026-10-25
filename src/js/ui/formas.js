@@ -62,6 +62,23 @@ function plantaBase(t, nPasos) {
     };
   }
 
+  /* KL de Ischebeck: sombrero de cresta estrecha y almas a 60º, con alas
+     anchas a cada lado (KL III: 700 de ancho, 150 de canto) */
+  if (fam.includes('kl ')) {
+    const alma = h / Math.tan(60 * Math.PI / 180), cresta = 0.23 * b;
+    const ala = (b - cresta - 2 * alma) / 2;
+    for (let k = 0; k < nPasos; k++) {
+      const o = k * b;
+      add(o, -h / 2);
+      add(o + ala, -h / 2);
+      add(o + ala + alma, h / 2);
+      add(o + ala + alma + cresta, h / 2);
+      add(o + b - ala, -h / 2);
+    }
+    add(nPasos * b, -h / 2);
+    return { pts: p, tipo: 'Sombrero trapecial · KL Ischebeck', nudos: nudos(nPasos, b, () => -h / 2) };
+  }
+
   /* Sombrero trapecial: cara ancha plana, dos almas inclinadas y dos alas
      cortas con el enclavamiento en la punta. Es la forma de las tres familias
      del catálogo SBH / Iguazuri —chapa KANALA KD, perfil ligero LP y OMEGA—,

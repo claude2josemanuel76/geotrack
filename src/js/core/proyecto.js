@@ -9,7 +9,7 @@
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
 
-export const ESQUEMA = 13;
+export const ESQUEMA = 14;
 
 /* Suelos de arranque, referenciados por nombre y no por posición. */
 const SUELOS_INICIALES = [
@@ -32,7 +32,9 @@ export function modeloPorDefecto() {
     obra: { obra:'', cliente:'', ubic:'', expte:'', nnc:'NC-01',
             elem:'Pantalla provisional de contención', redactor:'',
             fecha: new Date().toISOString().slice(0, 10) },
-    geom: { H:3.0, Lm:20, apoyos:[] },
+    /* terreno: forma del trasdós (ver calculo.js · FORMAS_TERRENO): β en grados,
+       ht altura del talud y b ancho de la berma, en metros */
+    geom: { H:3.0, Lm:20, apoyos:[], terreno: { forma:'horizontal', beta:20, ht:2.0, b:1.0 } },
     estratos: SUELOS_INICIALES.map(([n, e], i) => sueloInicial(n, e, i === 0 ? 0 : i === 1 ? 3 : 7)),
     agua: { nfT:2.0, nfI:0.5 },
     cargas: { q:10 },
@@ -105,6 +107,11 @@ const MIGRACIONES = {
   7: p => {                       // 7 → 8: orientación del perfil frente al empuje
     p.acero = p.acero || {};
     if (!p.acero.orientacion) p.acero.orientacion = 'intrados';
+    return p;
+  },
+  13: p => {                      // 13 → 14: forma del terreno del trasdós
+    p.geom = p.geom || {};
+    p.geom.terreno = { forma:'horizontal', beta:20, ht:2.0, b:1.0, ...(p.geom.terreno || {}) };
     return p;
   },
   12: p => {                      // 12 → 13: viga de atado en los apoyos
@@ -202,6 +209,13 @@ export function validar(m) {
       if (!(a.z >= 0)) err.push(`Apoyo ${i + 1}: la cota debe ser positiva.`);
       if (a.z >= m.geom.H) err.push(`Apoyo ${i + 1}: está por debajo del fondo de excavación (${a.z} ≥ ${m.geom.H} m).`);
     });
+    const T = m.geom.terreno || {};
+    if (T.forma && T.forma !== 'horizontal') {
+      if (!(+T.beta > 0) || +T.beta > 60) err.push('Terreno del trasdós: el ángulo del talud β debe estar entre 0 y 60°.');
+      if ((T.forma === 'talud-meseta' || T.forma === 'berma-talud') && !(+T.ht > 0))
+        err.push('Terreno del trasdós: falta la altura del talud.');
+      if (T.forma === 'berma-talud' && !(+T.b > 0)) err.push('Terreno del trasdós: falta el ancho de la berma.');
+    }
     const zs = (m.geom.apoyos || []).map(a => +a.z).sort((x, y) => x - y);
     for (let i = 1; i < zs.length; i++) if (zs[i] - zs[i - 1] < 0.2)
       err.push('Hay dos apoyos a menos de 20 cm de separación.');

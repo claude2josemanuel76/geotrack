@@ -14,6 +14,7 @@
    Ejes del modelo: x recorre el muro, y entra hacia el terreno
    retenido, z hacia arriba (coronación en z = 0).
    ============================================================ */
+import { alturaTerreno } from '../core/calculo.js';
 import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe, tono,
          CAPAS, ARISTA, tramaSuelo } from './formas.js';
 
@@ -225,7 +226,10 @@ export function vista3D(R, cam = {}) {
   const az = num(cam.az, oblicua ? 0.95 : 0.60);
   const alto = Math.min(Math.max(num(cam.alto, 1), 0.15), 3);
   const zoom = Math.min(Math.max(num(cam.zoom, 1), 0.35), 4);
-  const C = crearCamara(B, Zvis, az, alto);
+  /* el terreno que sube por detrás también tiene que entrar en el encuadre:
+     la cámara se aleja y se eleva lo que asoma sobre la coronación */
+  const hAsoma = alturaTerreno(inp.terreno, Yd);
+  const C = crearCamara(B, Zvis + hAsoma, az, alto);
   const caras = [];
   const add = (pts, fill, orden, nor, op = 1, trazo = ARISTA) =>
     caras.push({ pts, fill, orden, nor, op, trazo });
@@ -239,10 +243,38 @@ export function vista3D(R, cam = {}) {
      huecos blancos. Con tablestaca se sigue la planta del perfil; con
      carriles, el terreno llega hasta la cara de excavación y cada carril
      tapa después su propia huella. */
+  /* Con talud, berma o meseta el terreno sube detrás de la pantalla: la
+     franja plana llega solo hasta la cara del trasdós y desde ahí la
+     superficie sigue el perfil, en tiras paralelas al muro. */
+  const Tt = inp.terreno || { forma: 'horizontal' };
+  const conTalud = Tt.forma !== 'horizontal' && Tt.beta > 0;
+  const hT = y => alturaTerreno(Tt, y - yT);
+  const yPlano = conTalud ? yT + 0.002 : Yd;
   const borde = coronacion
-    ? [...coronacion.map(([u, v]) => [u, v, 0]), [B, Yd, 0], [0, Yd, 0]]
-    : [[0, yI, 0], [B, yI, 0], [B, Yd, 0], [0, Yd, 0]];
+    ? [...coronacion.map(([u, v]) => [u, v, 0]), [B, yPlano, 0], [0, yPlano, 0]]
+    : [[0, yI, 0], [B, yI, 0], [B, yPlano, 0], [0, yPlano, 0]];
   add(borde, relleno(0), 0, [0, 0, 1], OPACO);
+  if (conTalud) {
+    const N = 40, ys = Array.from({ length: N + 1 }, (_, k) => yPlano + (Yd - yPlano) * k / N);
+    /* puntos donde el perfil quiebra, para que las esquinas salgan vivas */
+    const tb = Math.tan(Tt.beta * Math.PI / 180);
+    const x0 = Tt.forma === 'berma-talud' ? Tt.b : 0;
+    [x0, x0 + (Tt.ht || 0) / tb].forEach(d => { if (yT + d > yPlano && yT + d < Yd) ys.push(yT + d); });
+    ys.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < ys.length; k++) {
+      const ya = ys[k], yb = ys[k + 1], ha = hT(ya), hb = hT(yb);
+      const nz = yb - ya, ny = -(hb - ha), nn = Math.hypot(ny, nz) || 1;
+      /* sin arista entre tiras: solo se ve la superficie, y el perfil lo
+         marcan los lados del bloque */
+      add([[0, ya, ha], [B, ya, ha], [B, yb, hb], [0, yb, hb]], relleno(0), 0, [0, ny / nn, nz / nn], OPACO, 'none');
+    }
+    /* los lados y el fondo del terreno que asoma por encima de la coronación */
+    const perfil = ys.map(y => [y, hT(y)]);
+    add([[0, yPlano, 0], ...perfil.map(([y, h]) => [0, y, h]), [0, Yd, 0]], relleno(0), 1, [-1, 0, 0], OPACO);
+    add([[B, yPlano, 0], ...perfil.map(([y, h]) => [B, y, h]), [B, Yd, 0]], relleno(0), 1, [1, 0, 0], OPACO);
+    const hD = hT(Yd);
+    if (hD > 0) add([[0, Yd, 0], [B, Yd, 0], [B, Yd, hD], [0, Yd, hD]], relleno(0), 1, [0, 1, 0], OPACO);
+  }
 
   /* Borde cercano del bloque en el plano de corte. Tiene que coincidir con el
      de la superficie: si la cara de corte arrancaba más atrás, entre las dos
@@ -329,7 +361,7 @@ export function vista3D(R, cam = {}) {
   const Q_ALTO = 0.95, Q_Y = Yd * 0.70, Q_N = 7;
   if (inp.q > 0) {
     for (let k = 0; k < Q_N; k++) {
-      todos.push(proyectar(C, [(k + 0.5) * B / Q_N, Q_Y, Q_ALTO]));
+      todos.push(proyectar(C, [(k + 0.5) * B / Q_N, Q_Y, hT(Q_Y) + Q_ALTO]));
     }
   }
   const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
@@ -392,7 +424,7 @@ export function vista3D(R, cam = {}) {
     const haz = [];
     for (let k = 0; k < Q_N; k++) {
       const x = (k + 0.5) * B / Q_N;
-      haz.push({ a: pr([x, Q_Y, Q_ALTO]), b: pr([x, Q_Y, 0.02]) });
+      haz.push({ a: pr([x, Q_Y, hT(Q_Y) + Q_ALTO]), b: pr([x, Q_Y, hT(Q_Y) + 0.02]) });
     }
     haz.forEach(({ a, b }) => {
       s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}"`

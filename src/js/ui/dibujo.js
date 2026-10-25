@@ -5,6 +5,8 @@
    lo tecleado es lo que se quiere calcular.
    ============================================================ */
 
+import { terrenoDe, alturaTerreno } from '../core/calculo.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 
 /* Tonos de relleno según el comportamiento del estrato. */
@@ -46,9 +48,21 @@ export function dibujarSeccion(svg, m, R) {
   const espesores = (m.estratos || []).reduce((s, e) => s + (+e.e || 0), 0);
   const zMax = Math.max(H + D + Math.max(0.6, 0.12 * H), espesores, H + 1.2);
 
-  const y0 = arr;                                  // coronación del terreno retenido
   const alto = A - arr - aba;
-  const yz = z => y0 + (z / zMax) * alto;          // profundidad (m) → pixel
+  /* Terreno del trasdós: si sube por encima de la coronación hace falta sitio
+     arriba. Se busca la escala con la que cabe lo que asoma en el ancho del
+     dibujo (dos pasadas: la altura depende del ancho, y el ancho de la escala). */
+  const T = m.tipo === 'foso' ? terrenoDe({}) : terrenoDe(m.geom);
+  let hTop = 0;
+  for (let k = 0; k < 2; k++) {
+    const e = alto / (zMax + hTop);
+    hTop = Math.min(alturaTerreno(T, anchoIzq / e), 0.6 * zMax);
+  }
+  const escV = alto / (zMax + hTop);                // px por metro
+  const y0 = arr + hTop * escV;                    // coronación del terreno retenido
+  const yz = z => y0 + z * escV;                   // profundidad (m) → pixel
+  /* la superficie del trasdós, de la pantalla hacia fuera */
+  const ySup = x => y0 - Math.min(alturaTerreno(T, (xMuro - x) / escV), hTop) * escV;
 
   const yFondo = yz(H);
   const yPunta = yz(H + D);
@@ -87,6 +101,14 @@ export function dibujarSeccion(svg, m, R) {
     }
   });
 
+  /* lo que asoma por encima de la coronación: talud, berma, meseta */
+  if (hTop > 0 && capas.length) {
+    const pts = [];
+    for (let x = xMuro; x >= izq - 0.1; x -= 4) pts.push(`${x.toFixed(1)},${ySup(x).toFixed(1)}`);
+    pts.push(`${izq},${y0}`, `${xMuro},${y0}`);
+    el('polygon', { points: pts.join(' '), fill: capas[0].color, stroke: '#9c8f76', 'stroke-width': .6 }, gSuelo);
+  }
+
   /* hueco de la excavación */
   el('rect', { x: xMuro, y: y0, width: anchoDer, height: yFondo - y0, fill: '#f6f8fa' }, svg);
 
@@ -107,14 +129,17 @@ export function dibujarSeccion(svg, m, R) {
   /* ---------- sobrecarga ---------- */
   const q = +m.cargas.q || 0;
   if (q > 0) {
+    /* las flechas siguen la superficie del terreno */
     const g = el('g', {}, svg);
+    const tope = [];
     for (let x = izq + 10; x < xMuro - 8; x += 26) {
-      el('line', { x1: x, y1: y0 - 20, x2: x, y2: y0 - 3, stroke: '#4a5c70', 'stroke-width': 1.1 }, g);
-      el('path', { d: `M${x - 3} ${y0 - 8} L${x} ${y0 - 2} L${x + 3} ${y0 - 8} z`, fill: '#4a5c70' }, g);
+      const ys = ySup(x);
+      el('line', { x1: x, y1: ys - 20, x2: x, y2: ys - 3, stroke: '#4a5c70', 'stroke-width': 1.1 }, g);
+      el('path', { d: `M${x - 3} ${ys - 8} L${x} ${ys - 2} L${x + 3} ${ys - 8} z`, fill: '#4a5c70' }, g);
+      tope.push(`${x},${ys - 20}`);
     }
-    el('line', { x1: izq, y1: y0 - 20, x2: xMuro - 8, y2: y0 - 20,
-                 stroke: '#4a5c70', 'stroke-width': 1.1 }, g);
-    texto(g, izq, y0 - 26, `q = ${q} kPa`, { tam: 11, peso: 600, color: '#3b4a5c' });
+    if (tope.length > 1) el('polyline', { points: tope.join(' '), fill: 'none', stroke: '#4a5c70', 'stroke-width': 1.1 }, g);
+    texto(g, izq, ySup(izq + 10) - 26, `q = ${q} kPa`, { tam: 11, peso: 600, color: '#3b4a5c' });
   }
 
   /* ---------- pantalla ---------- */
@@ -128,7 +153,7 @@ export function dibujarSeccion(svg, m, R) {
      El plano por el que el terreno rompería: arranca en la punta y sube con
      45° + φ′/2. Es la referencia de la longitud libre de los tirantes, así
      que se dibuja siempre que haya alguno. */
-  const esc = alto / zMax;                       // px por metro, igual que en vertical
+  const esc = escV;                              // px por metro, igual que en vertical
   const hayTirante = (m.geom.apoyos || []).some(a => a.tipo === 'anclaje');
   if (hayTirante && R && R.tirantes && R.tirantes.lista.length) {
     const th = R.tirantes.lista[0].theta * Math.PI / 180;
@@ -229,7 +254,18 @@ export function dibujarSeccion(svg, m, R) {
   });
 
   /* ---------- líneas de terreno ---------- */
-  el('line', { x1: izq, y1: y0, x2: xMuro, y2: y0, stroke: '#6b5f49', 'stroke-width': 1.6 }, svg);
+  {
+    const pts = [];
+    for (let x = xMuro; x >= izq - 0.1; x -= 4) pts.push(`${x.toFixed(1)},${ySup(x).toFixed(1)}`);
+    el('polyline', { points: pts.join(' '), fill: 'none', stroke: '#6b5f49', 'stroke-width': 1.6 }, svg);
+  }
+  /* ángulo y altura del talud, rotulados sobre él */
+  if (T.forma !== 'horizontal' && T.beta > 0 && hTop > 0) {
+    const x0t = xMuro - (T.forma === 'berma-talud' ? T.b : 0) * escV;
+    const tx = T.forma === 'talud' ? `β = ${T.beta}°`
+      : `β = ${T.beta}° · h = ${String(T.ht).replace('.', ',')} m` + (T.forma === 'berma-talud' ? ` · berma ${String(T.b).replace('.', ',')} m` : '');
+    texto(svg, Math.max(izq + 4, x0t - 150), ySup(Math.max(izq + 4, x0t - 60)) + 16, tx, { tam: 10.5, peso: 600, color: '#6b5f49' });
+  }
   el('line', { x1: xMuro, y1: yFondo, x2: W - der, y2: yFondo, stroke: '#6b5f49', 'stroke-width': 1.6 }, svg);
 
   /* ---------- acotaciones ---------- */

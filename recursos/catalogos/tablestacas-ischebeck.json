@@ -1,0 +1,29 @@
+{
+  "id": "ischebeck",
+  "nombre": "Tablestacas Ischebeck Ibérica",
+  "fuente": "Ficha del fabricante · laminadas en frío",
+  "tipo": "tablestacas",
+  "propio": false,
+  "gM": 1.5,
+  "notaM": "Los momentos M son admisibles, W·fy/1,5. La ficha no da la inercia: se toma I = W·h/2. Solo se fabrica en S275 JR.",
+  "perfiles": [
+    {
+      "serie": "Ischebeck",
+      "nom": "KL III",
+      "fam": "KL Ischebeck",
+      "b": 700,
+      "h": 150,
+      "e": 8,
+      "I": 4050,
+      "W": 540,
+      "A": 78.3,
+      "kgm": 61.5,
+      "peso": 87.9,
+      "M": {
+        "37": null,
+        "45": 97.2,
+        "S": null
+      }
+    }
+  ]
+}

@@ -18,12 +18,68 @@ const rad = g => g * Math.PI / 180;
 export const KaR = p => Math.pow(Math.tan(Math.PI/4 - rad(p)/2), 2);
 export const KpR = p => Math.pow(Math.tan(Math.PI/4 + rad(p)/2), 2);
 
-/** Coulomb activo, muro vertical y terreno horizontal. */
-export function KaCo(phi, delta) {
+/** Coulomb activo, muro vertical; terreno horizontal o en talud indefinido de
+ *  ángulo beta (Müller-Breslau). Un talud no puede ser más empinado que el
+ *  rozamiento del suelo: se limita a φ − 1º y el cálculo avisa aparte. */
+export function KaCo(phi, delta, beta = 0) {
   if (phi <= 0) return 1;
-  const r = rad(phi), d = rad(Math.min(delta, phi));
-  const s = Math.sqrt(Math.sin(r + d) * Math.sin(r) / Math.cos(d));
+  const r = rad(phi), d = rad(Math.min(delta, phi)), b = rad(Math.min(Math.max(beta, 0), Math.max(phi - 1, 0)));
+  const s = Math.sqrt(Math.sin(r + d) * Math.sin(r - b) / (Math.cos(d) * Math.cos(b)));
   return Math.cos(r) ** 2 / (Math.cos(d) * Math.pow(1 + s, 2));
+}
+
+/* ---------- forma del terreno del trasdós ----------
+   1 horizontal      · como hasta ahora
+   2 talud           · sube desde la coronación con ángulo β, sin fin
+   3 talud-meseta    · sube con β hasta una altura ht y luego es horizontal
+   4 berma-talud     · una berma horizontal de ancho b, luego el talud
+                       hasta ht y después horizontal
+   El intradós —el fondo de la excavación— es siempre horizontal. */
+export const FORMAS_TERRENO = ['horizontal', 'talud', 'talud-meseta', 'berma-talud'];
+
+export function terrenoDe(geom) {
+  const t = (geom && geom.terreno) || {};
+  const forma = FORMAS_TERRENO.includes(t.forma) ? t.forma : 'horizontal';
+  return { forma, beta: Math.min(Math.max(+t.beta || 0, 0), 60),
+           ht: Math.max(+t.ht || 0, 0), b: Math.max(+t.b || 0, 0) };
+}
+
+/** Altura del terreno sobre la coronación a una distancia d detrás del muro. */
+export function alturaTerreno(T, d) {
+  if (!T || T.forma === 'horizontal' || !(d > 0) || !(T.beta > 0)) return 0;
+  const tb = Math.tan(rad(T.beta));
+  if (T.forma === 'talud') return d * tb;
+  const x = T.forma === 'berma-talud' ? d - T.b : d;
+  return x <= 0 ? 0 : Math.min(x * tb, T.ht);
+}
+
+/**
+ * Sobrecarga equivalente que el terreno por encima de la coronación —un talud
+ * limitado, con o sin berma— transmite a la profundidad z. Es el método de
+ * las bandas de sobrecarga (el de GEO5, de la ČSN 73 0037): cada escalón de
+ * carga que empieza a una distancia x actúa sobre el muro por debajo de la
+ * línea trazada desde su borde con el ángulo φ y entero por debajo de la
+ * trazada con el de la cuña activa, 45 + φ/2; entre las dos, en proporción.
+ * Una carga uniforme pegada al muro da exactamente q; un talud muy alto da
+ * del orden de Coulomb con su β (algo menos junto a la coronación, porque
+ * Coulomb mayora también la sobrecarga q; casi igual en profundidad). Con
+ * φ = 0 (corto plazo) las dos líneas se juntan en la de 45º.
+ * @returns {number} kPa, a multiplicar por el coeficiente de empuje
+ */
+export function sobrecargaTerreno(T, gT, z, phi) {
+  if (!T || (T.forma !== 'talud-meseta' && T.forma !== 'berma-talud') || !(T.beta > 0) || !(T.ht > 0) || !(z > 0)) return 0;
+  const tb = Math.tan(rad(T.beta));
+  const x0 = T.forma === 'berma-talud' ? T.b : 0, x1 = x0 + T.ht / tb;
+  const tTh = Math.tan(rad(45 + phi / 2)), tPh = phi > 0 ? Math.tan(rad(phi)) : tTh;
+  const N = 120, dx = (x1 - x0) / N;
+  let s = 0;
+  for (let k = 0; k < N; k++) {
+    const x = x0 + (k + 0.5) * dx;
+    const za = x * tPh, zb = x * tTh;            // empieza a notarse · se nota entero
+    const f = z >= zb ? 1 : z <= za ? 0 : (z - za) / (zb - za);
+    s += f * dx;
+  }
+  return gT * tb * s;
 }
 /** Coulomb pasivo con δ limitado a φ/3 y tope en 1,5·Kp(Rankine). */
 export function KpCo(phi, delta) {
@@ -67,16 +123,22 @@ export function perfilEmpujes(inp, estratos, fase) {
 
     const L = estratoEn(estratos, z);
     const und = (fase === 'CP' && L.dr === 'coh' && L.cu > 0);
+    /* el terreno por encima de la coronación (talud limitado o con berma) */
+    const T = inp.terreno, gT = inp.gT || 0;
     if (und) {
       const K = 2 * L.cu * Math.sqrt(1 + inp.alfa);       // adherencia a = α·cu
-      pa[i] = Math.max(sigT - K, 0);
-      if (inp.optMin) pa[i] = Math.max(pa[i], 0.25 * sigT);
+      /* un talud indefinido, sin drenaje: el terreno de encima dentro de la
+         cuña de 45º pesa entero, γ·z·tanβ */
+      const dq = T && T.forma === 'talud' ? gT * z * Math.tan(rad(T.beta)) : sobrecargaTerreno(T, gT, z, 0);
+      pa[i] = Math.max(sigT + dq - K, 0);
+      if (inp.optMin) pa[i] = Math.max(pa[i], 0.25 * (sigT + dq));
       pp[i] = i >= iH ? sigE + K : 0;
       uw[i] = 0;                                          // tensiones totales
     } else {
-      const ka = KaCo(L.phi, L.phi * L.dd), kp = KpCo(L.phi, L.phi * L.dd);
-      pa[i] = Math.max(ka * svR[i] - 2 * L.c * Math.sqrt(ka), 0);
-      if (inp.optMin && L.dr === 'coh') pa[i] = Math.max(pa[i], 0.25 * svR[i]);
+      const ka = KaCo(L.phi, L.phi * L.dd, T && T.forma === 'talud' ? T.beta : 0), kp = KpCo(L.phi, L.phi * L.dd);
+      const dq = sobrecargaTerreno(T, gT, z, L.phi);
+      pa[i] = Math.max(ka * (svR[i] + dq) - 2 * L.c * Math.sqrt(ka), 0);
+      if (inp.optMin && L.dr === 'coh') pa[i] = Math.max(pa[i], 0.25 * (svR[i] + dq));
       pp[i] = i >= iH ? kp * svE[i] + 2 * L.c * Math.sqrt(kp) : 0;
       uw[i] = Math.max(uR - uI, 0);
     }
@@ -354,7 +416,9 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns) {
     const yb = yc - Math.sqrt(s2), ysup = x < 0 ? 0 : -H, zb = -yb;
     if (ysup - yb <= 0.01) continue;
     const idx = Math.min(Math.max(Math.round(zb / DZ), 0), P.n - 1);
-    const W = bw * (x < 0 ? P.stR[idx] : P.stE[idx]);
+    /* detrás del muro, el terreno por encima de la coronación pesa sobre la
+       rebanada (su resistencia no se cuenta: del lado de la seguridad) */
+    const W = bw * (x < 0 ? P.stR[idx] + (inp.gT || 0) * alturaTerreno(inp.terreno, -x) : P.stE[idx]);
     const Lz = estratoEn(estratos, zb);
     const und = (P.fase === 'CP' && Lz.dr === 'coh' && Lz.cu > 0);
     const c = und ? Lz.cu : Lz.c, ph = und ? 0 : Lz.phi;
@@ -887,6 +951,10 @@ export function calcular(modelo, opciones = {}) {
 
   /* Valores de cálculo del terreno según el marco elegido. */
   const estratos = estratosDeCalculo(m.estratos, EX);
+  /* forma del terreno del trasdós; lo que queda por encima de la coronación
+     pesa como el primer estrato y es acción permanente */
+  inp.terreno = m.tipo === 'foso' ? terrenoDe({}) : terrenoDe(m.geom);   // el foso, con terreno horizontal
+  inp.gT = estratos.length ? +estratos[0].g || 0 : 0;
   const sadmT = inp.fyT / inp.gM, sadmC = inp.fyC / inp.gM;
   const hayCoh = estratos.some(s => s.dr === 'coh' && s.cu > 0);
   const fases = hayCoh ? ['CP', 'LP'] : ['LP'];
@@ -897,6 +965,16 @@ export function calcular(modelo, opciones = {}) {
 
   const R = { modelo: m, inp, estratos, estratosCar: m.estratos, A, gob,
               sadmT, sadmC, hayCoh, EX, avisos: [] };
+  const T = inp.terreno;
+  if (T.forma !== 'horizontal' && T.beta > 0) {
+    const flojos = estratos.filter(s => s.phi > 0 && s.phi <= T.beta);
+    if (flojos.length) {
+      R.avisos.push(`El talud del trasdós (${T.beta}º) es más empinado que el rozamiento de `
+        + `${flojos.map(s => s.n).join(', ')}: no se sostiene solo. Se ha calculado con β = φ − 1º; `
+        + 'revisa la estabilidad del talud aparte.');
+    }
+    if (T.forma !== 'talud' && !(T.ht > 0)) R.avisos.push('El talud del trasdós no tiene altura: se ha calculado como terreno horizontal.');
+  }
   if (!gob) return R;
 
   /* Perfil adoptado. La referencia guardada en el proyecto es el NOMBRE, nunca un

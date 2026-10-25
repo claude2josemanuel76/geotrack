@@ -179,8 +179,26 @@ function terrenoYExcavacion(R, m) {
   }
 
   s += `<h3>Excavación</h3>`;
+  const T = R.inp.terreno || { forma: 'horizontal' };
+  const conTalud = T.forma !== 'horizontal' && T.beta > 0;
+  const formaTxt = !conTalud ? 'Detrás de la estructura el terreno es horizontal.'
+    : T.forma === 'talud'
+      ? `Detrás de la estructura el terreno sube desde la coronación en talud indefinido de β = <b>${f0(T.beta)}°</b>.`
+      : T.forma === 'talud-meseta'
+        ? `Detrás de la estructura el terreno sube desde la coronación en talud de β = <b>${f0(T.beta)}°</b> `
+          + `hasta <b>${f2(T.ht)} m</b> de altura y sigue horizontal.`
+        : `Detrás de la estructura hay una berma horizontal de <b>${f2(T.b)} m</b>; después el terreno sube en `
+          + `talud de β = <b>${f0(T.beta)}°</b> hasta <b>${f2(T.ht)} m</b> de altura y sigue horizontal.`;
   s += `<p>El suelo del lado de la excavación está rebajado <b>${f2(R.inp.H)} m</b> `
-     + `respecto de la coronación. Detrás de la estructura el terreno es horizontal.</p>`;
+     + `respecto de la coronación. ${formaTxt}</p>`;
+  if (conTalud) {
+    s += `<p class="nota">` + (T.forma === 'talud'
+      ? 'Empuje activo de Coulomb (Müller-Breslau) con el ángulo del talud, estrato a estrato.'
+      : 'El terreno por encima de la coronación se trata como bandas de sobrecarga de peso γ·h (γ del '
+        + 'primer estrato): cada escalón actúa sobre la pantalla entre las líneas trazadas desde su borde '
+        + 'con φ′ y con 45° + φ′/2 (ČSN 73 0037, el método de GEO5).')
+      + ' En la estabilidad global ese terreno pesa sobre las rebanadas del trasdós sin aportar resistencia.</p>';
+  }
 
   s += `<h3>Influencia del agua</h3>`;
   const nfT = R.inp.nfT, H = R.inp.H;

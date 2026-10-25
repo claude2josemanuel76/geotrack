@@ -147,7 +147,7 @@ cargarFabrica([{ id:'usuario', nombre:'Catálogo de la oficina', tipo:'tablestac
     { nom:'AAA 100', serie:'AAA', fam:'Nueva', b:600, h:300, e:8, I:9000, W:600, peso:70 },
     { nom:'ZN 31/6', serie:'SBH', fam:'Zeta', b:825, h:305, e:6, I:11499, W:999, peso:61.7 },
   ]}]);
-ok(PERFILES.length === 46, `se esperaban 46 perfiles y hay ${PERFILES.length}`);
+ok(PERFILES.length === 47, `se esperaban 47 perfiles y hay ${PERFILES.length}`);
 ok(perfilPorNombre('AAA 100') !== null, 'el perfil de usuario no se ha añadido');
 ok(perfilPorNombre('ZN 31/6').W === 999, 'el perfil de usuario no sustituye al de fábrica');
 console.log('15 catálogo de usuario → 45 + 1 perfiles y ZN 31/6 corregido a W 999');
