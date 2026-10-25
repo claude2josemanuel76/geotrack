@@ -372,6 +372,14 @@ table.ficha tr:nth-child(even) th, table.ficha tr:nth-child(even) td { backgroun
 /* ---------- leyes de esfuerzos ---------- */
 .esfuerzos { height: 100%; overflow: auto; padding: 8px 10px; background: #fff; }
 .esfuerzos > svg { width: 100%; height: auto; max-height: 100%; display: block; }
+/* botones para elegir qué campo enseña un mapa (losas) */
+.selector-mapa { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
+.selector-mapa button {
+  font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; border-radius: 3px;
+  border: 1px solid var(--borde); background: linear-gradient(#fff, #f1f4f8); color: var(--texto);
+}
+.selector-mapa button.activo { border-color: var(--azul); background: var(--azul-claro); color: var(--azul-oscuro); font-weight: 600; }
+.esfuerzos > .selector-mapa + svg { max-height: calc(100% - 34px); }
 
 #estado #copyright { color: var(--texto-tenue); }
 

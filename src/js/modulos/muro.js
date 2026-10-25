@@ -17,7 +17,7 @@ import { calcularMuro, exigenciasMuro, fasesDe } from '../core/muro/calculo.js';
 import { HORMIGONES, ACEROS_ARMAR, AMBIENTES, DIAMETROS, GAMMA_C, GAMMA_S,
          hormigon, acero, ambiente } from '../core/muro/materiales.js';
 import { textoBarras } from '../core/muro/seccion.js';
-import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida } from '../ui/muro/dibujos.js';
+import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida, fuerzasMuroSVG, circuloMuroSVG } from '../ui/muro/dibujos.js';
 import { informeMuro } from '../ui/muro/informe.js';
 import { S, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, ayuda, seccion, cuerpo,
          comprobaciones, dato, aviso, marcarSucio, pintarPaso, hacerCalculo } from '../ui/comun.js';
@@ -137,8 +137,9 @@ function pasoGeometria(c) {
       ['talon', 'En el extremo del talón'],
       ['alzado', 'Bajo el alzado'],
     ]});
-    ayuda(c, 'Delante del diente se cuenta el empuje pasivo reducido en su altura, aunque no se cuente '
-      + 'la resistencia de las tierras de delante (la fracción se fija en Criterios).');
+    ayuda(c, 'El deslizamiento se comprueba por la superficie de la figura 6.15 del CTE DB SE-C: de la arista '
+      + 'de la puntera al pie del diente, con las cuñas de terreno bajo la zapata deslizando con el muro. El '
+      + 'pasivo delante del diente no se cuenta. Rinde más en el extremo del talón.');
   }
 
   selectorFormaTerreno(c, g, {
@@ -340,7 +341,7 @@ function pasoNormativa(c) {
     ['reducido', 'Pasivo reducido'],
     ['pasivo', 'Pasivo completo'],
   ]}).addEventListener('input', () => pintarPaso());
-  if (h.frente === 'reducido' || (S.m.geom.diente && S.m.geom.diente.usar)) {
+  if (h.frente === 'reducido') {
     campo(r2, 'Fracción del pasivo que se cuenta', h, 'redPasivo', { tipo: 'number', paso: '0.05' });
   }
   campo(r2, 'Rozamiento en la base δ/φ′', h, 'deltaBase', { tipo: 'number', paso: '0.05' });
@@ -404,10 +405,11 @@ function resumen(c, cab, pares) {
    Vistas
    ============================================================ */
 const VISTAS = [
-  { id: 'seccion',   t: 'Sección del muro' },
-  { id: 'armado',    t: 'Plano de armado' },
-  { id: 'esfuerzos', t: 'Esfuerzos' },
-  { id: 'informe',   t: 'Nota de cálculo' },
+  { id: 'seccion',     t: 'Sección del muro' },
+  { id: 'estabilidad', t: 'Fuerzas y estabilidad' },
+  { id: 'armado',      t: 'Plano de armado' },
+  { id: 'esfuerzos',   t: 'Esfuerzos' },
+  { id: 'informe',     t: 'Nota de cálculo' },
 ];
 
 /* La geometría que se dibuja: la del cálculo si está al día; si no, la de los
@@ -424,6 +426,7 @@ function geometriaVista() {
 }
 
 const vacio = t => `<div class="informe"><p class="ayuda perfil-aviso">${t}</p></div>`;
+let laminaEstabilidad = 'fuerzas';
 
 function pintarVista(c) {
   c.style.cursor = '';
@@ -431,6 +434,14 @@ function pintarVista(c) {
   const R = S.R && S.R.G ? S.R : null;
   if (S.vista === 'informe') {
     c.innerHTML = informeMuro(R, S.m, S.version);
+  } else if (S.vista === 'estabilidad') {
+    if (!R || !R.V) { c.innerHTML = vacio('Calcula el muro para ver sus fuerzas y su estabilidad global.'); return; }
+    if (!R.glob) laminaEstabilidad = 'fuerzas';
+    const opciones = [['fuerzas', 'Fuerzas y resultante'], ...(R.glob ? [['circulo', 'Círculo pésimo']] : [])];
+    c.innerHTML = `<div class="esfuerzos"><div class="selector-mapa">${opciones.map(([id, t]) =>
+      `<button type="button" data-lamina="${id}" class="${id === laminaEstabilidad ? 'activo' : ''}">${t}</button>`).join('')}</div>`
+      + (laminaEstabilidad === 'circulo' ? circuloMuroSVG(S.m, R) : fuerzasMuroSVG(S.m, R)) + '</div>';
+    c.querySelectorAll('[data-lamina]').forEach(b => { b.onclick = () => { laminaEstabilidad = b.dataset.lamina; pintarVista(c); }; });
   } else if (S.vista === 'armado') {
     c.innerHTML = R && R.arm ? planoArmado(S.m, R) : vacio('Calcula el muro para ver su armado.');
   } else if (S.vista === 'esfuerzos') {

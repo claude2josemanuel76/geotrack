@@ -116,7 +116,7 @@ function cargarTexto(texto, ruta) {
     const datos = JSON.parse(texto);
     const mod = moduloPorId(datos.modulo || 'hinca');
     if (!mod || mod.proximamente) {
-      throw new Error(`es de un módulo que esta versión no tiene («${datos.modulo}»). Actualiza HINCA Suite.`);
+      throw new Error(`es de un módulo que esta versión no tiene («${datos.modulo}»). Actualiza GeoTrack.`);
     }
     activarModulo(mod, mod.migrar(datos), ruta);
   } catch (e) {

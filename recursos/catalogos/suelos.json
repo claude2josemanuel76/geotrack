@@ -1,7 +1,7 @@
 {
   "id": "suelos",
   "nombre": "Biblioteca de suelos",
-  "fuente": "kh = módulo de balasto horizontal (kN/m³)",
+  "fuente": "kh = módulo de balasto horizontal (kN/m³); E = módulo de deformación (MPa) y nu = coeficiente de Poisson, valores típicos para predimensionar",
   "tipo": "suelos",
   "suelos": [
     {
@@ -14,7 +14,9 @@
       "cu": 0,
       "N": 5,
       "dd": 0.4,
-      "kh": 5000
+      "kh": 5000,
+      "E": 5,
+      "nu": 0.3
     },
     {
       "n": "Relleno compactado",
@@ -26,7 +28,9 @@
       "cu": 0,
       "N": 20,
       "dd": 0.5,
-      "kh": 20000
+      "kh": 20000,
+      "E": 20,
+      "nu": 0.3
     },
     {
       "n": "Arena floja (SP)",
@@ -38,7 +42,9 @@
       "cu": 0,
       "N": 8,
       "dd": 0.5,
-      "kh": 8000
+      "kh": 8000,
+      "E": 10,
+      "nu": 0.3
     },
     {
       "n": "Arena media densa (SP/SW)",
@@ -50,7 +56,9 @@
       "cu": 0,
       "N": 20,
       "dd": 0.5,
-      "kh": 25000
+      "kh": 25000,
+      "E": 30,
+      "nu": 0.3
     },
     {
       "n": "Arena densa (SW)",
@@ -62,7 +70,9 @@
       "cu": 0,
       "N": 40,
       "dd": 0.5,
-      "kh": 60000
+      "kh": 60000,
+      "E": 60,
+      "nu": 0.3
     },
     {
       "n": "Arena limosa (SM)",
@@ -74,7 +84,9 @@
       "cu": 0,
       "N": 15,
       "dd": 0.5,
-      "kh": 15000
+      "kh": 15000,
+      "E": 15,
+      "nu": 0.3
     },
     {
       "n": "Arena arcillosa (SC)",
@@ -86,7 +98,9 @@
       "cu": 60,
       "N": 15,
       "dd": 0.5,
-      "kh": 15000
+      "kh": 15000,
+      "E": 15,
+      "nu": 0.32
     },
     {
       "n": "Grava arenosa (GW)",
@@ -98,7 +112,9 @@
       "cu": 0,
       "N": 50,
       "dd": 0.5,
-      "kh": 80000
+      "kh": 80000,
+      "E": 80,
+      "nu": 0.25
     },
     {
       "n": "Grava con bolos (GP)",
@@ -110,7 +126,9 @@
       "cu": 0,
       "N": 60,
       "dd": 0.5,
-      "kh": 100000
+      "kh": 100000,
+      "E": 100,
+      "nu": 0.25
     },
     {
       "n": "Limo (ML)",
@@ -122,7 +140,9 @@
       "cu": 50,
       "N": 10,
       "dd": 0.5,
-      "kh": 10000
+      "kh": 10000,
+      "E": 8,
+      "nu": 0.35
     },
     {
       "n": "Arcilla blanda (CL)",
@@ -134,7 +154,9 @@
       "cu": 25,
       "N": 3,
       "dd": 0.5,
-      "kh": 4000
+      "kh": 4000,
+      "E": 4,
+      "nu": 0.4
     },
     {
       "n": "Arcilla media (CL)",
@@ -146,7 +168,9 @@
       "cu": 60,
       "N": 8,
       "dd": 0.5,
-      "kh": 12000
+      "kh": 12000,
+      "E": 10,
+      "nu": 0.35
     },
     {
       "n": "Arcilla firme (CL/CH)",
@@ -158,7 +182,9 @@
       "cu": 120,
       "N": 15,
       "dd": 0.5,
-      "kh": 30000
+      "kh": 30000,
+      "E": 25,
+      "nu": 0.35
     },
     {
       "n": "Arcilla dura / marga (CH)",
@@ -170,7 +196,9 @@
       "cu": 200,
       "N": 30,
       "dd": 0.5,
-      "kh": 60000
+      "kh": 60000,
+      "E": 50,
+      "nu": 0.3
     },
     {
       "n": "Marga / roca blanda",
@@ -182,7 +210,9 @@
       "cu": 300,
       "N": 60,
       "dd": 0.5,
-      "kh": 150000
+      "kh": 150000,
+      "E": 150,
+      "nu": 0.25
     },
     {
       "n": "Turba / fango (Pt-OL)",
@@ -194,7 +224,9 @@
       "cu": 10,
       "N": 1,
       "dd": 0.3,
-      "kh": 1500
+      "kh": 1500,
+      "E": 1,
+      "nu": 0.4
     }
   ]
 }

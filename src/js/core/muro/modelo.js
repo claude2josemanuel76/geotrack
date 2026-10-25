@@ -83,7 +83,7 @@ export function migrar(p) {
   let v = p.esquema || 1;
   if (v > ESQUEMA) throw new Error(
     `El proyecto es de una versión más moderna del módulo de muros (esquema ${v}, esta lee hasta el `
-    + `${ESQUEMA}). Actualiza HINCA Suite para abrirlo.`);
+    + `${ESQUEMA}). Actualiza GeoTrack para abrirlo.`);
   while (v < ESQUEMA) { p = MIGRACIONES[v](p); v++; }
   /* lo que falte se completa con los valores por defecto */
   const d = modeloPorDefecto();

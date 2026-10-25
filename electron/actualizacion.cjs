@@ -49,7 +49,7 @@ async function aplicarDesdeArchivo(win, ruta) {
     const r = await dialog.showMessageBox(win, {
       type: 'question', buttons: ['Actualizar ahora', 'Ahora no'], defaultId: 0, cancelId: 1,
       title: 'Actualización disponible',
-      message: `HINCA Suite ${manifiesto.version}`,
+      message: `GeoTrack ${manifiesto.version}`,
       detail: (manifiesto.notas ? manifiesto.notas + '\n\n' : '')
             + `Tienes la ${actual}. Se cerrará la aplicación para instalar; `
             + 'los catálogos propios y los proyectos no se tocan.',
@@ -78,7 +78,7 @@ async function aplicarDesdeArchivo(win, ruta) {
 async function elegirYAplicar(win) {
   const r = await dialog.showOpenDialog(win, {
     title: 'Elegir el paquete de actualización',
-    filters: [{ name: 'Actualización de HINCA Suite', extensions: ['hiu'] }],
+    filters: [{ name: 'Actualización de GeoTrack', extensions: ['hiu'] }],
     properties: ['openFile'],
   });
   if (r.canceled || !r.filePaths.length) return;
@@ -88,9 +88,9 @@ async function elegirYAplicar(win) {
 /** Informa de la versión instalada y de dónde buscar actualizaciones. */
 function acercaDe(win) {
   return dialog.showMessageBox(win, {
-    type: 'info', title: 'HINCA Suite',
-    message: 'HINCA Suite ' + app.getVersion(),
-    detail: 'Cálculo de hinca de tablestacas y carriles.\n'
+    type: 'info', title: 'GeoTrack',
+    message: 'GeoTrack ' + app.getVersion(),
+    detail: 'Cálculo geotécnico: hinca de muros pantalla y muros de hormigón en voladizo.\n'
           + '© 2026 José Manuel Arnaiz Clemente\n'
           + 'Excavaciones y Obras Alpesa S.L.\n\n'
           + 'Las actualizaciones se reparten como un archivo .hiu firmado y se '

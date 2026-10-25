@@ -15,6 +15,7 @@ import { dibujarSeccion } from '../ui/dibujo.js';
 import { vista3D } from '../ui/vista3d.js';
 import { vistaPerfil } from '../ui/vistaperfil.js';
 import { vistaEsfuerzos } from '../ui/esfuerzos.js';
+import { circuloPantalla } from '../ui/circulo.js';
 import { generarInforme } from '../ui/informe.js';
 import { vistaPlanta, vistaFoso3D, seccionFoso } from '../ui/fosovista.js';
 import { S, $, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, envolver,
@@ -864,6 +865,7 @@ const vistasDe = () => (esFoso()
       { id: '3d',        t: 'Perspectiva 3D' },
       { id: 'seccion',   t: 'Sección transversal' },
       { id: 'esfuerzos', t: 'Esfuerzos y deformada' },
+      { id: 'global',    t: 'Estabilidad global' },
       { id: 'perfil',    t: 'Sección del perfil' },
       { id: 'informe',   t: 'Nota de cálculo' },
     ]
@@ -871,6 +873,7 @@ const vistasDe = () => (esFoso()
       { id: 'seccion',   t: 'Sección transversal' },
       { id: '3d',        t: 'Perspectiva 3D' },
       { id: 'esfuerzos', t: 'Esfuerzos y deformada' },
+      { id: 'global',    t: 'Estabilidad global' },
       { id: 'perfil',    t: 'Sección del perfil' },
       { id: 'informe',   t: 'Nota de cálculo' },
     ]);
@@ -886,6 +889,9 @@ function pintarVista(c) {
     c.innerHTML = esFoso() ? vistaFoso3D(S.F, S.m, S.cam) : vista3D(S.R, S.camMuro);
   } else if (S.vista === 'esfuerzos') {
     c.innerHTML = vistaEsfuerzos(S.R);
+  } else if (S.vista === 'global') {
+    c.innerHTML = circuloPantalla(S.m, S.R)
+      || '<div class="esfuerzos"><p class="ayuda perfil-aviso">Calcula para ver el círculo pésimo de la estabilidad global.</p></div>';
   } else if (S.vista === 'perfil') {
     c.innerHTML = vistaPerfil(S.R);
   } else if (S.vista === 'informe') {

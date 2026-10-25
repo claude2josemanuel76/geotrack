@@ -107,8 +107,18 @@ export function calcularMuro(m) {
   const comp = [];
   comp.push({ g: 'estabilidad', c: 'Vuelco alrededor de la puntera', ok: V.vuelco.ok,
     v: `FS = ${f2(V.vuelco.FS)} · Mest ${f1(V.vuelco.Mstb)} / Mvol ${f1(V.vuelco.Mdst)} kN·m/m`, e: '≥ ' + f2(EX.vuelco) });
-  comp.push({ g: 'estabilidad', c: 'Deslizamiento por la base', ok: V.desliz.ok,
-    v: `FS = ${f2(V.desliz.FS)} · resiste ${f1(V.desliz.R)} frente a ${f1(V.desliz.H)} kN/m`, e: '≥ ' + f2(EX.desliz) });
+  const Dd = V.desliz.diente;
+  comp.push({ g: 'estabilidad', ok: V.desliz.ok, e: '≥ ' + f2(EX.desliz),
+    c: Dd ? 'Deslizamiento con diente (CTE, figura 6.15)' : 'Deslizamiento por la base',
+    v: Dd && !isFinite(V.desliz.FS)
+      ? `el muro no puede subir por el plano de la puntera al pie del diente (α = ${f1(Dd.alfa)}°)`
+      : `FS = ${f2(V.desliz.FS)} · resiste ${f1(V.desliz.R)} frente a ${f1(V.desliz.H)} kN/m`
+        + (Dd && !Dd.enPunta ? ` · plano a ${f1(Dd.alfa)}°` : '') });
+  if (Dd && !isFinite(V.desliz.FS)) {
+    avisos.push(`El plano de la puntera al pie del diente sale a ${f1(Dd.alfa)}° y el muro no puede deslizar `
+      + 'subiendo por él, así que el CTE (figura 6.15) da el deslizamiento por resuelto. Sin contar el diente, '
+      + `por la cara inferior de la zapata, el coeficiente sería ${f2(V.desliz.sinDiente.FS)}.`);
+  }
   comp.push({ g: 'estabilidad', c: 'Excentricidad de la resultante', ok: V.base.okExc,
     v: `e = ${f2(Math.abs(V.base.e))} m · límite B/${EX.excentricidad} = ${f2(V.base.eLim)} m`, e: 'dentro del límite' });
   if (V.hund.modo === 'admisible') {

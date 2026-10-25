@@ -65,6 +65,56 @@ function contorno(G, T) {
   return p.map(([x, y]) => [T.X(x), T.Y(y)]);
 }
 
+/* Estratos con su rótulo, el terreno que asoma sobre la coronación, el aire de
+   delante y los niveles de agua: el fondo de todas las láminas del muro. */
+function terreno(m, G, T, x0, x1, yMinT, y1, col) {
+  let s = '';
+  /* estratos, de la coronación hacia abajo */
+  let z = 0;
+  const XL = T.X(x1), XR = T.X(x0);
+  const estr = m.estratos || [];
+  estr.forEach((L, i) => {
+    const ya = G.Htot - z, yb = i === estr.length - 1 ? yMinT : Math.max(G.Htot - z - L.e, yMinT);
+    z += +L.e || 0;
+    if (ya <= yMinT) return;
+    s += `<rect x="${n1(XL)}" y="${n1(T.Y(ya))}" width="${n1(XR - XL)}" height="${n1(T.Y(yb) - T.Y(ya))}" fill="${col[i]}" stroke="#9c8f76" stroke-width=".5"/>`;
+    const yt = (T.Y(ya) + T.Y(Math.max(yb, yMinT))) / 2 + 4;
+    s += texto(XL - 8, yt, L.n || 'Estrato ' + (i + 1), { tam: 10, anc: 'end', color: '#5b5141' });
+    s += texto(XL - 8, yt + 12, `φ′ ${f1(L.phi)}° · γ ${f1(L.g)}` + (L.dr === 'coh' ? ` · cu ${f1(L.cu)}` : ''), { tam: 8.5, anc: 'end', color: '#7b7462' });
+  });
+  /* el terreno que asoma sobre la coronación, detrás */
+  if (alturaTerreno(G.terreno, x1 - G.xB1) > 0) {
+    const pts = [[T.X(G.xB1), T.Y(G.Htot)]];
+    for (let x = G.xB1; x <= x1 + 1e-9; x += (x1 - G.xB1) / 60) pts.push([T.X(x), T.Y(G.Htot + alturaTerreno(G.terreno, x - G.xB1))]);
+    pts.push([T.X(x1), T.Y(G.Htot)]);
+    s += poli(pts, col[0] || '#efe0b4', '#9c8f76', 0.5);
+  }
+  /* delante: el terreno llega a yF; por encima, aire */
+  const xc = xIntrados(G, G.yF);
+  s += poli([[T.X(x0), T.Y(G.yF)], [T.X(xc), T.Y(G.yF)], [T.X(G.xF1), T.Y(G.Htot)], [T.X(x0), T.Y(G.Htot)], [T.X(x0), T.Y(G.yF)]], '#ffffff');
+  /* agua */
+  const ywT = G.Htot - m.agua.nfT, ywF = G.yF - m.agua.nfI;
+  const marcaAgua = (xa, xb, y) => {
+    if (!(y > yMinT && y < y1)) return '';
+    const yy = T.Y(y);
+    return linea(T.X(xa), yy, T.X(xb), yy, AGUA, 1.3, 'stroke-dasharray="7 4"')
+      + `<path d="M${n1(T.X(xa) + 16)} ${n1(yy - 8)} l10 0 l-5 8 z" fill="${AGUA}"/>`;
+  };
+  if (ywT < G.Htot + alturaTerreno(G.terreno, x1 - G.xB1)) s += marcaAgua(x1, G.B, Math.min(ywT, G.Htot));
+  if (ywF <= G.yF) s += marcaAgua(0, x0, ywF);
+  return s;
+}
+
+/* el muro encima del terreno y las líneas de la superficie a los dos lados */
+function muroYTerreno(G, T, x0, x1) {
+  let s = poli(contorno(G, T), HORMIGON, ARISTA, 1.3);
+  const pts = [];
+  for (let x = G.xB1; x <= x1 + 1e-9; x += (x1 - G.xB1) / 60) pts.push(`${n1(T.X(x))},${n1(T.Y(G.Htot + alturaTerreno(G.terreno, x - G.xB1)))}`);
+  s += `<polyline points="${pts.join(' ')}" fill="none" stroke="${TIERRA}" stroke-width="1.6"/>`;
+  s += linea(T.X(x0), T.Y(G.yF), T.X(xIntrados(G, G.yF)), T.Y(G.yF), TIERRA, 1.6);
+  return s;
+}
+
 /**
  * Sección del muro con el terreno, el agua, las cargas y las cotas; con un
  * resultado, también los empujes sobre el trasdós virtual y las tensiones bajo la zapata.
@@ -84,39 +134,7 @@ export function seccionMuro(m, G, R, o = {}) {
   const T = marco(x0, x1, yMinT, y1, W, A, { izq: 150, der: 120, arr: 24, aba: 34 });
   let s = `<svg viewBox="0 0 ${W} ${A}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, sans-serif">`;
   s += `<rect width="${W}" height="${A}" fill="#ffffff"/>`;
-
-  /* estratos, de la coronación hacia abajo */
-  let z = 0;
-  const XL = T.X(x1), XR = T.X(x0);
-  estr.forEach((L, i) => {
-    const ya = G.Htot - z, yb = i === estr.length - 1 ? yMinT : Math.max(G.Htot - z - L.e, yMinT);
-    z += +L.e || 0;
-    if (ya <= yMinT) return;
-    s += `<rect x="${n1(XL)}" y="${n1(T.Y(ya))}" width="${n1(XR - XL)}" height="${n1(T.Y(yb) - T.Y(ya))}" fill="${col[i]}" stroke="#9c8f76" stroke-width=".5"/>`;
-    const yt = (T.Y(ya) + T.Y(Math.max(yb, yMinT))) / 2 + 4;
-    s += texto(XL - 8, yt, L.n || 'Estrato ' + (i + 1), { tam: 10, anc: 'end', color: '#5b5141' });
-    s += texto(XL - 8, yt + 12, `φ′ ${f1(L.phi)}° · γ ${f1(L.g)}` + (L.dr === 'coh' ? ` · cu ${f1(L.cu)}` : ''), { tam: 8.5, anc: 'end', color: '#7b7462' });
-  });
-  /* el terreno que asoma sobre la coronación, detrás */
-  if (asoma > 0) {
-    const pts = [[T.X(G.xB1), T.Y(G.Htot)]];
-    for (let x = G.xB1; x <= x1 + 1e-9; x += (x1 - G.xB1) / 60) pts.push([T.X(x), T.Y(G.Htot + alturaTerreno(G.terreno, x - G.xB1))]);
-    pts.push([T.X(x1), T.Y(G.Htot)]);
-    s += poli(pts, col[0] || '#efe0b4', '#9c8f76', 0.5);
-  }
-  /* delante: el terreno llega a yF; por encima, aire */
-  const xc = xIntrados(G, G.yF);
-  s += poli([[T.X(x0), T.Y(G.yF)], [T.X(xc), T.Y(G.yF)], [T.X(G.xF1), T.Y(G.Htot)], [T.X(x0), T.Y(G.Htot)], [T.X(x0), T.Y(G.yF)]], '#ffffff');
-  /* agua */
-  const ywT = G.Htot - m.agua.nfT, ywF = G.yF - m.agua.nfI;
-  const marcaAgua = (xa, xb, y) => {
-    if (!(y > yMinT && y < y1)) return '';
-    const yy = T.Y(y);
-    return linea(T.X(xa), yy, T.X(xb), yy, AGUA, 1.3, 'stroke-dasharray="7 4"')
-      + `<path d="M${n1(T.X(xa) + 16)} ${n1(yy - 8)} l10 0 l-5 8 z" fill="${AGUA}"/>`;
-  };
-  if (ywT < G.Htot + asoma) s += marcaAgua(x1, G.B, Math.min(ywT, G.Htot));
-  if (ywF <= G.yF) s += marcaAgua(0, x0, ywF);
+  s += terreno(m, G, T, x0, x1, yMinT, y1, col);
 
   /* empujes sobre el trasdós virtual y tensiones bajo la zapata */
   if (R && R.V && o.empujes !== false) {
@@ -153,15 +171,7 @@ export function seccionMuro(m, G, R, o = {}) {
     s += texto(T.X(G.B) + 4, T.Y(yb0) + sig(G.B) * kb + 12, `${f1(sig(G.B))} kPa`, { tam: 9.5, color: '#2f5f96' });
   }
 
-  /* el muro */
-  s += poli(contorno(G, T), HORMIGON, ARISTA, 1.3);
-  /* líneas de terreno */
-  {
-    const pts = [];
-    for (let x = G.xB1; x <= x1 + 1e-9; x += (x1 - G.xB1) / 60) pts.push(`${n1(T.X(x))},${n1(T.Y(G.Htot + alturaTerreno(G.terreno, x - G.xB1)))}`);
-    s += `<polyline points="${pts.join(' ')}" fill="none" stroke="${TIERRA}" stroke-width="1.6"/>`;
-    s += linea(T.X(x0), T.Y(G.yF), T.X(xc), T.Y(G.yF), TIERRA, 1.6);
-  }
+  s += muroYTerreno(G, T, x0, x1);
   /* sobrecargas */
   if (q > 0) {
     const tope = [];
@@ -206,6 +216,155 @@ export function seccionMuro(m, G, R, o = {}) {
   /* el espesor de coronación, junto a la cara vista para no pisar las cargas */
   s += texto(T.X(G.xF1) + 5, T.Y(G.Htot) + (+m.cargas.Hc ? 15 : 12), `tc ${f2(G.tc)}`, { tam: 9.5, color: '#2f5f96' });
   if (G.tb > G.tc + 1e-9) s += texto((T.X(G.xF0) + T.X(G.xB0)) / 2, yZ, f2(G.tb), { tam: 9.5, anc: 'middle', color: '#2f5f96' });
+  s += '</svg>';
+  return s;
+}
+
+/* punta de flecha en (x2, y2) para una flecha que viene de (x1, y1) */
+function punta(x1, y1, x2, y2, color, t = 8) {
+  const a = Math.atan2(y2 - y1, x2 - x1), c = Math.cos(a), s = Math.sin(a);
+  const p = [[x2, y2], [x2 - t * c + t * 0.45 * s, y2 - t * s - t * 0.45 * c], [x2 - t * c - t * 0.45 * s, y2 - t * s + t * 0.45 * c]];
+  return poli(p, color);
+}
+const flecha = (x1, y1, x2, y2, color, w = 2) => linea(x1, y1, x2, y2, color, w) + punta(x1, y1, x2, y2, color);
+
+/* ======================= fuerzas sobre el muro ======================= */
+/**
+ * Las fuerzas de la estabilidad como vectores con su valor (kN/m), y la
+ * resultante sobre la base con su excentricidad, al modo de la verificación de
+ * equilibrio de GEO5. Con diente, también la superficie de deslizamiento de la
+ * figura 6.15 del CTE. Es la fase que manda en el vuelco, la de la tabla.
+ */
+export function fuerzasMuroSVG(m, R, o = {}) {
+  const W = o.ancho || 900, A = o.alto || 520;
+  const G = R.G, V = R.V;
+  const pf = V.porFase.find(f => f.fase === V.vuelco.fase) || V.porFase[0];
+  const col = colores(m.estratos || []);
+  const a = Math.max(1.4, 0.5 * G.Htot), b = Math.max(1.8, 0.7 * G.Htot);
+  const x0 = -a, x1 = G.B + b;
+  const yb0 = G.diente ? -G.diente.h : 0;
+  const yMinT = -Math.max(0.7, -yb0 + 0.45, 0.16 * G.Htot);
+  const asoma = alturaTerreno(G.terreno, x1 - G.xB1);
+  const y1 = G.Htot + asoma + 0.2 * G.Htot + 0.2;
+  const T = marco(x0, x1, yMinT, y1, W, A, { izq: 150, der: 40, arr: 18, aba: 18 });
+  let s = `<svg viewBox="0 0 ${W} ${A}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, sans-serif">`;
+  s += `<rect width="${W}" height="${A}" fill="#ffffff"/>`;
+  s += terreno(m, G, T, x0, x1, yMinT, y1, col);
+  /* un velo sobre el terreno para que se lean las flechas */
+  s += `<rect width="${W}" height="${A}" fill="#ffffff" fill-opacity=".5"/>`;
+  s += muroYTerreno(G, T, x0, x1);
+  /* el trasdós virtual: lo que queda entre él y el alzado desliza con el muro */
+  if (G.Lt > 0.01) {
+    s += linea(T.X(G.B), T.Y(G.Htot + alturaTerreno(G.terreno, G.B - G.xB1)), T.X(G.B), T.Y(0), '#7b8694', 1, 'stroke-dasharray="6 3"');
+  }
+
+  const L = pf.fuerzas;
+  const Fmax = Math.max(1, ...L.map(f => Math.abs(f.V || 0)), ...L.map(f => Math.abs(f.H || 0)));
+  const Lmax = 0.3 * G.Htot * T.esc;
+  const largo = F => Math.max(18, Math.abs(F) / Fmax * Lmax);
+  const COLOR = { peso: '#33404f', tierras: '#5b5141', carga: '#9c3d2e', sobrecarga: '#4a5c70',
+                  empuje: '#9c3d2e', agua: AGUA, frente: '#1f6f4a' };
+  for (const f of L) {
+    const c = COLOR[f.tipo] || '#33404f';
+    if (f.V) {
+      const X = T.X(f.x), Y = T.Y(f.yc !== undefined ? f.yc : G.hz / 2), l = largo(f.V);
+      if (f.V > 0) {
+        s += flecha(X, Y - l, X, Y, c, 2) + `<circle cx="${n1(X)}" cy="${n1(Y)}" r="2" fill="${c}"/>`;
+        s += texto(X + 4, Y - l + 4, f1(f.V), { tam: 10, peso: 600, color: c });
+      } else {
+        /* la subpresión, desde abajo, sin pisar la cota de la excentricidad */
+        const lw = Math.min(l, Math.max(T.Y(yMinT) - Y - 30, 14));
+        s += flecha(X, Y + lw, X, Y, c, 2);
+        s += texto(X - 5, Y + lw - 2, f1(-f.V), { tam: 10, peso: 600, color: c, anc: 'end' });
+      }
+    }
+    if (f.H) {
+      const Y = T.Y(f.y), l = largo(f.H);
+      if (f.H > 0) {
+        /* hacia el lado visto: en el trasdós virtual los empujes, en coronación las cargas */
+        const Xp = f.tipo === 'empuje' ? T.X(G.B) : T.X(G.xB1);
+        const Yp = f.tipo === 'empuje' ? Y : Y - 6;
+        s += flecha(Xp - l, Yp, Xp, Yp, c, 2);
+        s += texto(Xp - l - 4, Yp + 4, f1(f.H), { tam: 10, peso: 600, color: c, anc: 'end' });
+      } else {
+        const Xp = T.X(0);
+        s += flecha(Xp + l, Y, Xp, Y, c, 2);
+        s += texto(Xp + l + 4, Y + 4, f1(-f.H), { tam: 10, peso: 600, color: c });
+      }
+    }
+    if (f.M) {
+      const cx = T.X((G.xF1 + G.xB1) / 2), cy = T.Y(G.Htot) - 22, r = 11;
+      s += `<path d="M${n1(cx - r)} ${n1(cy)} A${r} ${r} 0 1 1 ${n1(cx)} ${n1(cy + r)}" fill="none" stroke="${c}" stroke-width="1.6"/>`;
+      s += punta(cx + 6, cy + r, cx, cy + r, c, 7);
+      s += texto(cx + r + 5, cy - 4, `M ${f1(f.M)}`, { tam: 10, peso: 600, color: c });
+    }
+  }
+
+  /* la resultante sobre la base, que pasa a la distancia xR de la punta */
+  const B0 = V.base, Hr = pf.Hb || 0, Vr = B0.V;
+  if (Vr > 0) {
+    const Rr = Math.hypot(Hr, Vr), kR = 0.32 * G.Htot * T.esc / Rr;
+    const Xt = T.X(B0.xR), Yt = T.Y(0);
+    const Xc = Xt - Hr * kR, Yc = Yt - Vr * kR;
+    s += flecha(Xc, Yc, Xt, Yt, '#1d2733', 3);
+    s += texto(Xc - 6, Yc - 6, `R = ${f1(Rr)}`, { tam: 10.5, peso: 700, color: '#1d2733', anc: 'end' });
+    /* la excentricidad, acotada al pie de la lámina */
+    const yc = T.Y(yMinT) - 12, Xm = T.X(G.B / 2);
+    s += linea(Xm, T.Y(0) - 4, Xm, yc + 4, '#1d2733', 1, 'stroke-dasharray="3 2"');
+    if (Math.abs(B0.e) > 0.005) s += cota(Math.min(Xm, Xt), yc, Math.max(Xm, Xt), yc, `e = ${f2(Math.abs(B0.e))} m`, '#1d2733');
+  }
+
+  /* con diente, la superficie de deslizamiento del CTE */
+  const Dd = V.desliz && V.desliz.diente;
+  if (Dd) {
+    const pts = Dd.S.map(([x, y]) => `${n1(T.X(x))},${n1(T.Y(y))}`).join(' ');
+    s += `<polyline points="${pts}" fill="none" stroke="#b0362b" stroke-width="1.6" stroke-dasharray="7 4"/>`;
+    if (!Dd.enPunta) {
+      const [xa, ya] = Dd.S[0], [xb, yb] = Dd.S[1];
+      s += texto(T.X(xa + 0.3 * (xb - xa)), T.Y(ya + 0.3 * (yb - ya)) + 13, `α = ${f1(Dd.alfa)}°`, { tam: 10, peso: 600, color: '#b0362b', anc: 'middle' });
+    }
+  }
+  s += '</svg>';
+  return s;
+}
+
+/* ======================= estabilidad global ======================= */
+/** El círculo pésimo de Bishop sobre la sección, con su centro y su coeficiente. */
+export function circuloMuroSVG(m, R, o = {}) {
+  const c = R.glob;
+  if (!c) return '';
+  const W = o.ancho || 900, A = o.alto || 520;
+  const G = R.G;
+  const col = colores(m.estratos || []);
+  const yArc = x => c.yc - Math.sqrt(Math.max(c.R * c.R - (x - c.xc) ** 2, 0));
+  const x0 = Math.min(-Math.max(1.2, 0.3 * G.Htot), c.x1 - 0.5);
+  const x1 = Math.max(G.B + Math.max(1.8, 0.5 * G.Htot), c.x2 + 0.5);
+  const yMinT = Math.min(c.yc - c.R - 0.4, (G.diente ? -G.diente.h : 0) - 0.6);
+  let y1 = G.Htot + alturaTerreno(G.terreno, x1 - G.xB1) + 0.3;
+  /* el centro se dibuja si no obliga a encoger demasiado la sección */
+  const conCentro = c.yc + 0.4 <= y1 + 0.8 * G.Htot;
+  if (conCentro) y1 = Math.max(y1, c.yc + 0.4);
+  const T = marco(x0, x1, yMinT, y1, W, A, { izq: 150, der: 30, arr: 18, aba: 18 });
+  let s = `<svg viewBox="0 0 ${W} ${A}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, sans-serif">`;
+  s += `<rect width="${W}" height="${A}" fill="#ffffff"/>`;
+  s += terreno(m, G, T, x0, x1, yMinT, y1, col);
+  s += muroYTerreno(G, T, x0, x1);
+  const pts = [];
+  for (let k = 0; k <= 160; k++) {
+    const x = c.x1 + (c.x2 - c.x1) * k / 160;
+    pts.push(`${n1(T.X(x))},${n1(T.Y(yArc(x)))}`);
+  }
+  if (conCentro) {
+    const Xc = T.X(c.xc), Yc = T.Y(c.yc);
+    s += linea(Xc, Yc, T.X(c.x1), T.Y(yArc(c.x1)), '#e0662a', 0.9, 'stroke-dasharray="5 4"');
+    s += linea(Xc, Yc, T.X(c.x2), T.Y(yArc(c.x2)), '#e0662a', 0.9, 'stroke-dasharray="5 4"');
+    s += linea(Xc - 6, Yc, Xc + 6, Yc, '#e0662a', 1.6) + linea(Xc, Yc - 6, Xc, Yc + 6, '#e0662a', 1.6);
+    s += texto(Xc + 9, Yc - 6, `R = ${f2(c.R)} m`, { tam: 10, color: '#a5481c' });
+  }
+  s += `<polyline points="${pts.join(' ')}" fill="none" stroke="#e0662a" stroke-width="2.6"/>`;
+  const exigido = R.EX && R.EX.glo;
+  s += texto(T.X(x0) - 10, 34, `Bishop · FS = ${f2(c.FS)}` + (exigido ? ` (exigido ${f2(exigido)})` : ''),
+             { tam: 12, peso: 700, color: c.FS >= (exigido || 0) ? '#1f6f4a' : '#b0362b', anc: 'end' });
   s += '</svg>';
   return s;
 }

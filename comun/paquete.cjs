@@ -87,7 +87,7 @@ function verificar(datos, clavePublica) {
 
   const finMarca = buf.indexOf(LF);
   if (finMarca < 0 || buf.subarray(0, finMarca).toString('utf8').trim() !== MARCA)
-    throw new Error('El archivo no es una actualización de HINCA Suite.');
+    throw new Error('El archivo no es una actualización de GeoTrack.');
 
   const finManifiesto = buf.indexOf(LF, finMarca + 1);
   if (finManifiesto < 0) throw new Error('El paquete está incompleto.');

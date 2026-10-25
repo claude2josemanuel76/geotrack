@@ -248,10 +248,10 @@ async function leer(ruta, avisar) {
 
 const PLANTILLA_HGEO = `
 =============================================================================
-TEXTO DE UN ESTUDIO GEOTÉCNICO EXTRAÍDO POR HINCA SUITE
+TEXTO DE UN ESTUDIO GEOTÉCNICO EXTRAÍDO POR GEOTRACK
 
 Para interpretarlo: pide la estratigrafía y guárdala como archivo .hgeo con
-esta forma exacta. Después, en HINCA Suite: Terreno → Importar estudio
+esta forma exacta. Después, en GeoTrack: Terreno → Importar estudio
 geotécnico… y elige el .hgeo.
 
 {"estratos":[
@@ -261,7 +261,7 @@ geotécnico… y elige el .hgeo.
  "notas":"de qué sondeo se ha tomado, o lo que convenga advertir"}
 
 Unidades: espesor en m · g y gs en kN/m3 · phi en grados · c y cu en kPa.
-Lo que el estudio NO dé va como null: HINCA lo completa desde su biblioteca
+Lo que el estudio NO dé va como null: GeoTrack lo completa desde su biblioteca
 de suelos y lo marca, que es mejor que inventarlo aquí.
 =============================================================================
 

@@ -46,8 +46,8 @@ function prepararCarpetaUsuario() {
   return dir;
 }
 
-const PLANTILLA = `Catálogo propio de tablestacas para HINCA Suite
-===============================================
+const PLANTILLA = `Catálogo propio de tablestacas para GeoTrack
+============================================
 
 Copia este archivo, quítale el ".txt" del final y edítalo. Cualquier
 archivo .json de esta carpeta se carga al arrancar la aplicación.

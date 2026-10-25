@@ -1,10 +1,11 @@
 /* ============================================================
    HINCA Suite · Leyes de esfuerzos y deformada
    ------------------------------------------------------------
-   Cuatro paneles compartiendo escala de profundidad, al modo de
+   Cinco paneles compartiendo escala de profundidad, al modo de
    las salidas de GEO5:
 
      Geometría   columna de estratos, excavación y apoyos
+     Presión     presión neta del modelo sobre la estructura
      Momento     ley M(z) rayada, con su máximo acotado
      Corte       ley Q(z), derivada de la de momentos
      Deformación corrimientos del modelo de Winkler en servicio
@@ -33,6 +34,16 @@ function cortante(zs, Ms) {
   return Q;
 }
 
+/** Las leyes que se dibujan, para la tabla de la nota de cálculo (en carriles, por elemento). */
+export function leyesEsfuerzos(R) {
+  if (!R || !R.gob) return null;
+  const esCarril = R.elemento === 'carril' && R.mejorCarril;
+  const E = esCarril ? (R.mejorCarril.E || null) : R.gob.tab.E;
+  if (!E || !E.zs || !E.zs.length) return null;
+  const Ms = E.Ms.map(m => m * (esCarril ? R.mejorCarril.s : 1));
+  return { zs: E.zs, Ms, Qs: cortante(E.zs, Ms), porElemento: !!esCarril };
+}
+
 export function vistaEsfuerzos(R) {
   if (!R || !R.gob) return aviso('Calcula para ver las leyes de esfuerzos.');
 
@@ -57,15 +68,20 @@ export function vistaEsfuerzos(R) {
     + '<line x1="0" y1="0" x2="0" y2="6" stroke="#8da2c0" stroke-width="1"/></pattern>'
     + '<pattern id="rayaQ" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">'
     + '<line x1="0" y1="0" x2="0" y2="6" stroke="#b49a7a" stroke-width="1"/></pattern>'
+    + '<pattern id="rayaP" width="5" height="5" patternUnits="userSpaceOnUse">'
+    + '<line x1="0" y1="2.5" x2="5" y2="2.5" stroke="#b79ac8" stroke-width="1"/></pattern>'
     + '</defs>';
 
   const yz = z => ARRIBA + (z / Math.max(L, 1e-6)) * (ALTO - ARRIBA - ABAJO);
 
+  /* la presión neta del modelo (empuje menos resistencia del terreno), en kPa */
   const paneles = [
     { ancho: 250, dibuja: x => panelGeometria(x, R, yz, L, H, TR) },
-    { ancho: 230, dibuja: x => panelLey(x, 'Momento', zs, Ms, yz, '#2f5f96', 'url(#rayaM)', uM) },
-    { ancho: 230, dibuja: x => panelLey(x, 'Corte', zs, Qs, yz, '#8a6a3c', 'url(#rayaQ)', uQ) },
-    { ancho: 220, dibuja: x => panelDeformada(x, desp, yz, L) },
+    ...(Array.isArray(E.ps) && E.ps.length === zs.length
+      ? [{ ancho: 180, dibuja: x => panelLey(x, 'Presión', zs, E.ps, yz, '#7a4a8c', 'url(#rayaP)', 'kPa') }] : []),
+    { ancho: 200, dibuja: x => panelLey(x, 'Momento', zs, Ms, yz, '#2f5f96', 'url(#rayaM)', uM) },
+    { ancho: 200, dibuja: x => panelLey(x, 'Corte', zs, Qs, yz, '#8a6a3c', 'url(#rayaQ)', uQ) },
+    { ancho: 190, dibuja: x => panelDeformada(x, desp, yz, L) },
   ];
   const W = paneles.reduce((a, p) => a + p.ancho, 0) + 20;
 
@@ -221,9 +237,12 @@ function panelDeformada(P, desp, yz, L) {
 
   const iMax = desp.v.reduce((b, v, i) => (Math.abs(v) > Math.abs(desp.v[b]) ? i : b), 0);
   const xm = xEje + desp.v[iMax] * e, ym = yz(desp.z[iMax]);
+  /* el rótulo hacia fuera, salvo si se saldría del panel */
+  const fuera = desp.v[iMax] >= 0 ? xm + 58 <= x0 + ancho : xm - 58 >= x0;
+  const haciaDcha = (desp.v[iMax] >= 0) === fuera;
   s += `<circle cx="${xm.toFixed(1)}" cy="${ym.toFixed(1)}" r="2.4" fill="#1f6f4a"/>`;
-  s += `<text x="${(xm + (desp.v[iMax] >= 0 ? 6 : -6)).toFixed(1)}" y="${(ym - 4).toFixed(1)}"`
-     + ` text-anchor="${desp.v[iMax] >= 0 ? 'start' : 'end'}" font-size="9" font-weight="600"`
+  s += `<text x="${(xm + (haciaDcha ? 6 : -6)).toFixed(1)}" y="${(ym + (fuera ? -4 : 12)).toFixed(1)}"`
+     + ` text-anchor="${haciaDcha ? 'start' : 'end'}" font-size="9" font-weight="600"`
      + ` fill="#1f6f4a">${f1(desp.v[iMax])} mm</text>`;
 
   if (desp.fiable === false) {

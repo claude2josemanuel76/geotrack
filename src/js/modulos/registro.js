@@ -7,15 +7,15 @@
    ============================================================ */
 import hinca from './hinca.js';
 import muro from './muro.js';
+import losaModulo from './losa.js';
 
-const losa = {
-  id: 'losa',
-  nombre: 'Losas y losas de cimentación',
-  corto: 'Losas',
-  descripcion: 'Losas de forjado y de cimentación sobre terreno elástico: esfuerzos, '
-    + 'armado y asientos.',
-  proximamente: true,
-};
+/* El módulo de losas está en desarrollo: en la aplicación instalada sale como
+   «Próximamente», salvo que se active el modo de desarrollo
+   (localStorage «hinca-desarrollo» = «1»). */
+const enDesarrollo = (() => {
+  try { return !!globalThis.localStorage && globalThis.localStorage.getItem('hinca-desarrollo') === '1'; } catch { return false; }
+})();
+const losa = { ...losaModulo, proximamente: !enDesarrollo };
 
 export const MODULOS = [hinca, muro, losa];
 

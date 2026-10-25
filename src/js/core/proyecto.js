@@ -146,7 +146,7 @@ export function migrar(p) {
   let v = p.esquema || 1;
   if (v > ESQUEMA) throw new Error(
     `El proyecto se guardó con un esquema más nuevo (${v}) que el que entiende esta versión `
-    + `(${ESQUEMA}). Actualiza HINCA Suite para abrirlo.`);
+    + `(${ESQUEMA}). Actualiza GeoTrack para abrirlo.`);
   while (v < ESQUEMA) {
     const f = MIGRACIONES[v];
     if (!f) throw new Error('No existe migración desde el esquema ' + v);

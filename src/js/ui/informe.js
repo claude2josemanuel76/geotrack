@@ -16,7 +16,8 @@
    el programa, como en aquella salida.
    ============================================================ */
 import { GW, DZ } from '../core/calculo.js';
-import { vistaEsfuerzos } from './esfuerzos.js';
+import { vistaEsfuerzos, leyesEsfuerzos } from './esfuerzos.js';
+import { circuloPantalla } from './circulo.js';
 import { vistaPlanta, seccionFoso } from './fosovista.js';
 import { dibujarSeccion } from './dibujo.js';
 
@@ -47,6 +48,7 @@ export function generarInforme(R, m, version, F) {
     ...(R.tirantes ? [tirantes(R)] : []),
     graficos(R, m, F),
     ...(F && F.ok && F.vigaElegida ? [recintoDelFoso(F, m)] : []),
+    ...(R.glob && R.glob.crit ? [estabilidadGlobal(R, m, F && F.ok && F.vigaElegida ? 4 : 3)] : []),
     verificaciones(R, m),
   ];
   return `<div class="informe">`
@@ -78,8 +80,7 @@ export function hoja(m, cuerpo) {
    1 · Entrada de datos
    ============================================================ */
 function entradaDatos(R, m) {
-  const EX = R.EX, esCarril = R.elemento === 'carril' && R.mejorCarril;
-  const el = esCarril ? R.mejorCarril.c : R.gob.tab.perfil;
+  const EX = R.EX;
   const L = R.inp.H + (R.D != null ? R.D : R.gob.tab.D);
 
   let s = `<h1>Verificación de estructuras de hinca</h1>`;
@@ -126,8 +127,15 @@ function entradaDatos(R, m) {
   s += `<p>Longitud de estructura = <b>${f2(L)} m</b> · altura libre H = <b>${f2(R.inp.H)} m</b>`
      + ` · empotramiento D = <b>${f2(R.D != null ? R.D : R.gob.tab.D)} m</b>`
      + ` · longitud de pantalla = <b>${f2(R.inp.Lm)} m</b></p>`;
+  return s;
+}
 
-  s += `<h3>Material de la estructura</h3>`;
+/* El material va al principio de la segunda hoja: en la primera ya no cabe y
+   se desbordaba a una página suelta, sin cabecera. */
+function materialEstructura(R) {
+  const esCarril = R.elemento === 'carril' && R.mejorCarril;
+  const el = esCarril ? R.mejorCarril.c : R.gob.tab.perfil;
+  let s = `<h3>Material de la estructura</h3>`;
   if (esCarril) {
     s += lista([
       ['Elemento', el.familia === 'perfil'
@@ -162,7 +170,8 @@ function entradaDatos(R, m) {
    2 · Terreno, excavación y agua
    ============================================================ */
 function terrenoYExcavacion(R, m) {
-  let s = `<h3>Datos básicos del suelo</h3>`;
+  let s = materialEstructura(R);
+  s += `<h3>Datos básicos del suelo</h3>`;
   s += `<p class="nota">Valores característicos introducidos. Los de cálculo salen de `
      + `aplicarles los coeficientes del apartado de configuración.</p>`;
   s += tabla(
@@ -271,10 +280,13 @@ function resultados(R, m) {
     ]);
   }
 
-  s += `<h3>Distribución de presiones sobre la estructura</h3>`;
+  s += `<h3>Distribución de presiones y esfuerzos a lo largo de la estructura</h3>`;
   s += tabla(['Profundidad [m]', 'Activo σa [kPa]', 'Agua u [kPa]',
-              'Pasivo σp [kPa]', 'Neto [kPa]'],
+              'Pasivo σp [kPa]', 'Neto [kPa]',
+              esCarril ? 'Cortante [kN]' : 'Cortante [kN/m]', esCarril ? 'Momento [kN·m]' : 'Momento [kN·m/m]'],
     muestreoPresiones(R), 'numerica');
+  s += `<p class="nota">Neto: activo y agua menos el pasivo dividido por ${f2(R.inp.FS)}. Cortante y momento de `
+     + `cálculo${esCarril ? ', por elemento,' : ''} del modelo de la estructura sobre el terreno.</p>`;
 
   if ((R.apoyosProyecto || []).length) {
     s += `<h3>Fuerzas en los apoyos</h3>`;
@@ -299,22 +311,48 @@ function resultados(R, m) {
   return s;
 }
 
-/** Toma de la ley de presiones una muestra legible, con los puntos singulares. */
+/** Toma de las leyes una muestra legible a lo largo de la estructura, con los
+    puntos singulares. En cada apoyo el cortante salta: se da justo encima y
+    justo debajo, como dos filas a la misma profundidad. */
 function muestreoPresiones(R) {
   const P = R.gob.P, n = P.n;
-  const zMax = (n - 1) * DZ;
-  const marcas = new Set([0, R.inp.H, zMax]);
+  const D = R.D != null ? R.D : R.gob.tab.D;
+  const zMax = Math.min((n - 1) * DZ, R.inp.H + D);
+  const marcas = new Set([0, R.inp.H, +zMax.toFixed(2)]);
   let ac = 0;
   R.estratos.forEach(s => { ac += +s.e || 0; if (ac < zMax) marcas.add(+ac.toFixed(2)); });
   if (R.inp.nfT < zMax) marcas.add(+(+R.inp.nfT).toFixed(2));
-  const paso = Math.max(0.5, Math.round(zMax / 14 * 2) / 2);
-  for (let z = 0; z <= zMax; z += paso) marcas.add(+z.toFixed(2));
+  const paso = Math.max(0.25, Math.ceil(zMax / 12 * 4) / 4);
+  for (let z = 0; z <= zMax + 1e-9; z += paso) marcas.add(+z.toFixed(2));
+  const apoyos = new Set((R.apoyosProyecto || []).map(a => +(+a.z).toFixed(2)));
+  apoyos.forEach(z => marcas.add(z));
 
-  return [...marcas].filter(z => z >= 0 && z <= zMax).sort((a, b) => a - b).map(z => {
+  /* el momento, interpolado; el cortante, la pendiente de la ley de momentos en
+     el tramo de encima (lado −1) o en el de debajo (lado +1) */
+  const ley = leyesEsfuerzos(R);
+  const tramo = (z, lado) => {
+    const zs = ley.zs;
+    let k = 1;
+    while (k < zs.length - 1 && (lado < 0 ? zs[k] < z - 1e-9 : zs[k] <= z + 1e-9)) k++;
+    return k;
+  };
+  const enLey = (z, lado) => {
+    if (!ley || z > ley.zs[ley.zs.length - 1] + 1e-6) return null;
+    const { zs, Ms } = ley, k = tramo(z, lado), dz = zs[k] - zs[k - 1];
+    const t = dz > 0 ? Math.min(Math.max((z - zs[k - 1]) / dz, 0), 1) : 0;
+    return { M: Ms[k - 1] + (Ms[k] - Ms[k - 1]) * t, V: dz > 0 ? (Ms[k] - Ms[k - 1]) / dz : 0 };
+  };
+  const filas = [];
+  [...marcas].filter(z => z >= 0 && z <= zMax + 1e-9).sort((a, b) => a - b).forEach(z => {
     const i = Math.min(Math.round(z / DZ), n - 1);
     const pa = P.pa[i], u = P.uw[i], pp = i >= P.iH ? P.pp[i] : 0;
-    return [f2(z), f1(pa), f1(u), f1(pp), f1(pa + u - pp / R.inp.FS)];
+    (apoyos.has(z) ? [-1, 1] : [z > 0 ? 1 : -1]).forEach(lado => {
+      const e = enLey(z, lado);
+      filas.push([f2(z), f1(pa), f1(u), f1(pp), f1(pa + u - pp / R.inp.FS),
+                  e ? f1(e.V) : '—', e ? f1(e.M) : '—']);
+    });
   });
+  return filas;
 }
 
 /* ============================================================
@@ -452,8 +490,30 @@ function graficos(R, m, F) {
 
   s += `<h3>Leyes de esfuerzos y deformada</h3>`;
   s += `<figure class="fig">${vistaEsfuerzos(R).replace(/^<div class="esfuerzos">|<\/div>$/g, '')}`
-     + `<figcaption>Fig. 2 · Momento y cortante de cálculo, y deformada en servicio.`
-     + `</figcaption></figure>`;
+     + `<figcaption>Fig. 2 · Presión neta del modelo sobre la estructura, momento y cortante de cálculo, `
+     + `y deformada en servicio.</figcaption></figure>`;
+  return s;
+}
+
+/* ============================================================
+   4 bis · Estabilidad global, con el círculo pésimo dibujado
+   ============================================================ */
+function estabilidadGlobal(R, m, n) {
+  const c = R.glob.crit;
+  let s = `<h2>Estabilidad global</h2>`;
+  let fig = '';
+  try { fig = circuloPantalla(m, R, { alto: 500 }); } catch { /* el informe sigue sin la figura */ }
+  if (fig) s += `<figure class="fig">${fig}<figcaption>Fig. ${n} · Círculo pésimo de Bishop simplificado, `
+     + `con la pantalla y ${R.tirantes ? 'los tirantes' : 'los estratos'} a escala.</figcaption></figure>`;
+  s += lista([
+    ['Método', 'Bishop simplificado, con círculos que pasan por debajo de la punta de la pantalla'],
+    ['Círculo pésimo', `centro x = ${f2(c.xc)} m, y = ${f2(c.yc)} m · radio ${f2(c.R)} m`],
+    ['Círculos probados', f0(R.glob.n)],
+    ['Seguridad', `FS = ${f2(c.FS)} · exigido ${f2(R.EX.glo)} · ${c.FS >= R.EX.glo - 0.005 ? 'cumple' : 'NO CUMPLE'}`],
+  ]);
+  s += `<p class="nota">Centro medido desde la pantalla hacia la excavación (x) y desde la coronación hacia `
+     + `arriba (y). ${R.tirantes ? 'Los tirantes no se cuentan en el equilibrio del círculo, del lado de la '
+     + 'seguridad; su bulbo debe quedar fuera de él.' : ''}</p>`;
   return s;
 }
 

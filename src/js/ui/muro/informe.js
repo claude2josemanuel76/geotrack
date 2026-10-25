@@ -21,7 +21,8 @@ import { estratoEn } from '../../core/calculo.js';
 import { fasesDe } from '../../core/muro/calculo.js';
 import { textoBarras } from '../../core/muro/seccion.js';
 import { areaPorMetro, cuantiasMinimas, GAMMA_C, GAMMA_S } from '../../core/muro/materiales.js';
-import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida, momentoResistente } from './dibujos.js';
+import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida, momentoResistente,
+         fuerzasMuroSVG, circuloMuroSVG } from './dibujos.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -56,6 +57,7 @@ export function informeMuro(R, m, version) {
     datosMuro(R, m),
     fuerzas(R, m),
     estabilidad(R, m),
+    figurasEstabilidad(R, m),
     ...(arm.alzado && arm.alzado.vertical ? [alzado(R, m)] : []),
     ...(arm.zapata && arm.zapata.inferior && arm.zapata.superior ? [zapata(R, m)] : []),
     mediciones(R, m),
@@ -96,8 +98,9 @@ function entradaDatos(R, m) {
       : 'activo de Rankine (con talud, paralelo a la superficie)'],
     ['Plano del empuje', 'para la estabilidad, la vertical por el extremo del talón (las tierras sobre el '
       + 'talón van con el muro); para el armado, el trasdós del alzado'],
-    ['Tierras de delante', frente + (G.diente && h.frente === 'ninguna'
-      ? `; delante del diente, pasivo reducido al ${f0(100 * h.redPasivo)} %` : '')],
+    ['Tierras de delante', frente],
+    ...(G.diente ? [['Deslizamiento con diente', 'por la superficie de la figura 6.15 del CTE DB SE-C, de la '
+      + 'arista de la puntera al pie del diente; el pasivo delante del diente no se cuenta (6.3.3.2.3)']] : []),
     ['Rozamiento en la base', `tan(${f2(h.deltaBase)}·φ′)`
       + (h.adhBase > 0 ? ` y adherencia ${f2(h.adhBase)}·c′` : '')
       + (fases.includes('CP') ? `; a corto plazo, adherencia ${f2(h.adhCu)}·cu` : '')],
@@ -266,8 +269,33 @@ function estabilidad(R, m) {
     ['Seguridad', `FS = ${f2(V.vuelco.FS)} · exigido ${f2(EX.vuelco)} · ${cumple(V.vuelco.ok)}`],
   ]);
 
-  const D = V.desliz;
-  s += `<h3>Deslizamiento</h3>` + lista([
+  const D = V.desliz, Dd = D.diente, h = m.hip;
+  if (Dd) {
+    s += `<h3>Deslizamiento con diente</h3>`;
+    s += `<p>Superficie de la figura 6.15 del CTE DB SE-C (6.3.3.2.3, apartado 6): `
+       + (Dd.enPunta
+         ? 'el diente está en la arista de delante, así que es el plano horizontal de su pie.'
+         : `de la arista inferior de la puntera a la esquina delantera del pie del diente, con α = ${f1(Dd.alfa)}°`
+           + (Dd.alTalon ? ', y el empuje llega hasta el pie del diente.' : '; detrás del diente sube a la arista del talón.'))
+       + ' Con el muro deslizan las tierras del talón y las cuñas de terreno bajo la zapata; N y T son las '
+       + 'componentes de la resultante sobre ese plano.</p>';
+    s += lista([
+      ['Estrato que corta', D.suelo + (D.und ? ', a corto plazo con cu' : '')],
+      ['Cuñas de terreno bajo la zapata', f1(Dd.Wc) + ' kN/m'],
+      ...(Dd.alTalon ? [['Empuje hasta el pie del diente', f1(Dd.Ealto) + ' kN/m']] : []),
+      ...(Math.abs(Dd.Vw) > 0.05 ? [['Agua sobre la superficie',
+        `${f1(-Dd.Vw)} kN/m hacia arriba y ${f1(Math.abs(Dd.Hw))} kN/m hacia ${Dd.Hw >= 0 ? 'delante' : 'el trasdós'}`]] : []),
+      ['Resultante', `V = ${f1(Dd.Ry)} kN/m · H = ${f1(Dd.Rx)} kN/m`],
+      ['Sobre el plano', `N = ${f1(D.N)} kN/m · T = ${f1(D.H)} kN/m`],
+      ['Resistencia del plano', `${f1(D.Rbase)} kN/m · ` + (D.und ? `${f2(h.adhCu)}·cu·L`
+        : `N·tan(${f2(h.deltaBase)}·φ′)` + (h.adhBase > 0 ? ` + ${f2(h.adhBase)}·c′·L` : ''))
+        + (D.und || h.adhBase > 0 ? `, L = ${f2(Dd.Lp)} m` : '')],
+      ['Resistencia de las tierras de delante', f1(D.Rfrente) + ' kN/m'],
+      ['Seguridad', isFinite(D.FS) ? `FS = ${f2(D.FS)} · exigido ${f2(EX.desliz)} · ${cumple(D.ok)}`
+        : `T ≤ 0: el muro no puede subir por el plano · ${cumple(true)}`],
+      ['Sin contar el diente', `por la cara inferior de la zapata, FS = ${f2(D.sinDiente.FS)}`],
+    ]);
+  } else s += `<h3>Deslizamiento</h3>` + lista([
     ['Estrato de la base', D.suelo + (D.und ? ', a corto plazo con cu' : '')],
     ['Fuerza normal en la base', f1(D.N) + ' kN/m'],
     ['Resistencia de la base', f1(D.Rbase) + ' kN/m'],
@@ -341,6 +369,22 @@ function estabilidad(R, m) {
 }
 
 /* ============================================================
+   2 ter · Las dos figuras de la estabilidad: el equilibrio de
+   fuerzas y el círculo pésimo
+   ============================================================ */
+function figurasEstabilidad(R, m) {
+  let s = `<h2>Equilibrio y estabilidad global</h2>`;
+  s += figura(() => fuerzasMuroSVG(m, R, { alto: 470 }), 2,
+    'Fuerzas sobre el muro (kN/m) y su resultante en la base, con la excentricidad respecto del centro'
+    + (R.V.desliz.diente ? '; en trazos, la superficie de deslizamiento con diente (CTE DB SE-C, figura 6.15).' : '.'));
+  if (R.glob) {
+    s += figura(() => circuloMuroSVG(m, R, { alto: 470 }), 3,
+      `Círculo pésimo de la estabilidad global (Bishop simplificado), FS = ${f2(R.glob.FS)}.`);
+  }
+  return s;
+}
+
+/* ============================================================
    3 · Dimensionado del alzado
    ============================================================ */
 function alzado(R, m) {
@@ -385,7 +429,7 @@ function alzado(R, m) {
     ['Solape de las esperas', `${f0(Az.solape)} mm`],
   ]);
 
-  s += figura(() => esfuerzosMuro(m, R, { alto: 470 }), 2,
+  s += figura(() => esfuerzosMuro(m, R, { alto: 470 }), R.glob ? 4 : 3,
     'Empuje, momento y cortante de cálculo en el alzado, con el momento resistente de la armadura dispuesta; '
     + 'tensiones bajo la zapata en estado límite último.');
   return s;
@@ -420,7 +464,7 @@ function zapata(R, m) {
      + `${f0(mat.recZ)} mm de recubrimiento. Cuantía geométrica mínima de ${f1(1000 * cm.zapataCara)} ‰ en cada `
      + `cara y dirección; el reparto, además, con la quinta parte de la armadura principal.</p>`;
 
-  s += figura(() => planoArmado(m, R, { alto: 470 }), 3, 'Plano de armado de la sección tipo.');
+  s += figura(() => planoArmado(m, R, { alto: 470 }), R.glob ? 5 : 4, 'Plano de armado de la sección tipo.');
   return s;
 }
 
@@ -487,6 +531,6 @@ function verificaciones(R, m, version) {
      + `geotécnico, del que deben salir los parámetros del terreno. No se consideran el sismo, las fases de `
      + `construcción, los asientos ni la socavación delante del muro. El drenaje del trasdós, las juntas y los `
      + `detalles de armado deben definirse en el proyecto.</p>`;
-  if (version) s += `<p class="nota">HINCA Suite ${esc(version)} · Muros de hormigón en voladizo.</p>`;
+  if (version) s += `<p class="nota">GeoTrack ${esc(version)} · Muros de hormigón en voladizo.</p>`;
   return s;
 }

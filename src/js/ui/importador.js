@@ -94,7 +94,7 @@ export function abrirImportador(origen) {
         ...(res.confianza < 0.5 ? ['Lectura pobre: el modelo apenas ha encontrado datos en este informe '
           + '(suele pasar con escaneos de mala calidad o con informes que dan los parámetros en '
           + 'figuras). Revisa todo con el informe delante antes de aplicar.'] : []),
-        `Leído por el modelo geotécnico de HINCA a partir de ${res.origen || 'el informe'}. `
+        `Leído por el modelo geotécnico de GeoTrack a partir de ${res.origen || 'el informe'}. `
           + `Ha encontrado el ${pct} % de los datos clave (espesor, γ, φ′ y cohesión). `
           + 'Pasa el ratón por cada celda para ver de qué página y de qué texto sale.',
         ...res.avisos,
@@ -254,7 +254,7 @@ export function abrirImportador(origen) {
       }
       const nota = document.createElement('span');
       nota.className = 'ayuda';
-      nota.textContent = `Modelo geotécnico de HINCA · entrenado el ${infoModelo.entrenado} con ${infoModelo.informes} informes · funciona en este equipo, sin conexión`;
+      nota.textContent = `Modelo geotécnico de GeoTrack · entrenado el ${infoModelo.entrenado} con ${infoModelo.informes} informes · funciona en este equipo, sin conexión`;
       d.appendChild(nota);
       return d;
     }

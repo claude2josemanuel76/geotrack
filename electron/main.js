@@ -23,7 +23,7 @@ function crearVentana() {
   win = new BrowserWindow({
     width: 1500, height: 960, minWidth: 1180, minHeight: 720,
     backgroundColor: '#eceff3',
-    title: 'HINCA Suite',
+    title: 'GeoTrack',
     show: false,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
@@ -42,7 +42,7 @@ function crearVentana() {
 const enviar = acc => win && win.webContents.send('menu', acc);
 
 function tituloVentana() {
-  win.setTitle(rutaActual ? path.basename(rutaActual) + ' — HINCA Suite' : 'HINCA Suite');
+  win.setTitle(rutaActual ? path.basename(rutaActual) + ' — GeoTrack' : 'GeoTrack');
 }
 
 function construirMenu() {
@@ -84,7 +84,7 @@ function construirMenu() {
     { label: 'Ayuda', submenu: [
       { label: 'Actualizar desde archivo…', click: () => actualizacion.elegirYAplicar(win) },
       { type: 'separator' },
-      { label: 'Acerca de HINCA Suite', click: () => actualizacion.acercaDe(win) },
+      { label: 'Acerca de GeoTrack', click: () => actualizacion.acercaDe(win) },
     ]},
   ]));
 }
@@ -114,7 +114,7 @@ ipcMain.handle('proyectoInicial', async () => {
 ipcMain.handle('abrir', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Abrir proyecto',
-    filters: [{ name: 'Proyecto HINCA Suite', extensions: ['hinca', 'json'] }],
+    filters: [{ name: 'Proyecto GeoTrack', extensions: ['hinca', 'json'] }],
     properties: ['openFile'],
   });
   if (r.canceled || !r.filePaths.length) return null;
@@ -128,7 +128,7 @@ ipcMain.handle('guardar', async (_e, datos, comoNuevo) => {
   if (!destino) {
     const r = await dialog.showSaveDialog(win, {
       title: 'Guardar proyecto', defaultPath: rutaActual || 'proyecto.hinca',
-      filters: [{ name: 'Proyecto HINCA Suite', extensions: ['hinca'] }],
+      filters: [{ name: 'Proyecto GeoTrack', extensions: ['hinca'] }],
     });
     if (r.canceled || !r.filePath) return null;
     destino = r.filePath;

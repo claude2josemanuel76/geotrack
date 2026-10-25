@@ -106,8 +106,12 @@ function normalizarSuelo(s, origen, avisos) {
   if (s.dr !== 'gran' && s.dr !== 'coh') {
     avisos.push(`${origen} · ${n}: comportamiento debe ser "gran" o "coh"; se omite.`); return null;
   }
+  /* E (MPa) y nu, la deformabilidad, solo los usa el módulo de losas y son
+     optativos: sin ellos se estiman del golpeo o de cu */
   return { n, dr: s.dr, g: num(s.g), gs: num(s.gs), phi: num(s.phi), c: num(s.c),
-           cu: num(s.cu), N: num(s.N), dd: num(s.dd), kh: num(s.kh), origen };
+           cu: num(s.cu), N: num(s.N), dd: num(s.dd), kh: num(s.kh),
+           ...(s.E != null && s.E !== '' ? { E: num(s.E) } : {}),
+           ...(s.nu != null && s.nu !== '' ? { nu: num(s.nu) } : {}), origen };
 }
 
 /* Sustituye por nombre conservando la posición del primero que apareció. */

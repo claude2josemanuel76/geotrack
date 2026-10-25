@@ -22,6 +22,9 @@ export const COLUMNAS_ESTRATOS = [
   ['N SPT', 'N', 'num', 62],
   ['δ/φ′', 'dd', 'num', 60],
   ['kh (kN/m³)', 'kh', 'num', 86],
+  /* optativas: solo salen si el módulo las pide (la deformabilidad, para las losas) */
+  ['E (MPa)', 'E', 'num', 68, true],
+  ['ν', 'nu', 'num', 54, true],
 ];
 
 /**
@@ -55,8 +58,8 @@ export function tablaEstratos(c, o = {}) {
   c.appendChild(añadir);
 
   const COLS = o.columnas
-    ? COLUMNAS_ESTRATOS.filter(([, k]) => o.columnas.includes(k))
-    : COLUMNAS_ESTRATOS;
+    ? o.columnas.map(k => COLUMNAS_ESTRATOS.find(c => c[1] === k)).filter(Boolean)
+    : COLUMNAS_ESTRATOS.filter(c => !c[4]);
   const tab = document.createElement('table');
   tab.className = 'datos';
   const thead = document.createElement('thead');

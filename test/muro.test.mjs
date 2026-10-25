@@ -135,5 +135,36 @@ const malo = modeloPorDefecto(); malo.geom.hf = 5;
 ok(validar(malo).some(e => /coronación/.test(e)), 'las tierras de delante no pueden pasar de la coronación');
 console.log('11 proyectos → migración y validación');
 
+/* 12 · deslizamiento con diente (CTE DB SE-C, figura 6.15). Muro en T de 4 m sobre arena
+   (φ 30, γ 18), alzado de 0,40, zapata de 3,00 × 0,50 con puntera de 0,80 y diente de
+   0,40 × 0,40 en el extremo del talón. A mano:
+   pesos 40 + 37,5 + 4 + 129,6 = 211,1; cuña bajo la zapata ½·2,6·0,4·18 = 9,36;
+   empuje hasta el pie del diente ½·⅓·18·4,9² = 72,03; α = atan(0,4/2,6);
+   N = 72,03·sen α + 220,46·cos α; T = 72,03·cos α − 220,46·sen α; FS = N·tan(0,67·30°)/T */
+{
+  const md = modeloPorDefecto();
+  md.estratos = [{ n: 'Arena', dr: 'gran', e: 30, g: 18, gs: 20, phi: 30, c: 0, cu: 0, N: 20, dd: 0.5, kh: 20000 }];
+  Object.assign(md.geom, { modo: 'manual', plantilla: 'T', H: 4, hf: 0, tc: 0.40, tb: 0.40, cara: 'trasdos',
+                           B: 3.0, Lp: 0.8, hz: 0.5, diente: { usar: true, b: 0.4, h: 0.4, pos: 'talon' } });
+  md.cargas = { q: 0, franja: { q: 0, a: 1, b: 2 }, N: 0, Hc: 0, Mc: 0 };
+  md.agua = { nfT: 30, nfI: 30 };
+  const Rd = calcularMuro(md), Dz = Rd.V.desliz;
+  const a = Math.atan(0.4 / 2.6), Rx = 72.03, Ry = 211.1 + 9.36;
+  const N = Rx * Math.sin(a) + Ry * Math.cos(a), T = Rx * Math.cos(a) - Ry * Math.sin(a);
+  const FSm = N * Math.tan(0.67 * 30 * Math.PI / 180) / T;
+  ok(Dz.diente && cerca(Dz.diente.alfa, a * 180 / Math.PI, 1e-6), 'plano de la puntera al pie del diente a ' + (a * 180 / Math.PI).toFixed(2) + '°');
+  ok(cerca(Dz.diente.Wc, 9.36, 0.05) && cerca(Dz.diente.Ealto, 72.03, 0.15), 'cuña ' + Dz.diente.Wc.toFixed(2) + ' kN/m y empuje hasta el pie ' + Dz.diente.Ealto.toFixed(2) + ' kN/m');
+  ok(cerca(Dz.N, N, 0.4) && cerca(Dz.H, T, 0.3), `N ${Dz.N.toFixed(2)} (a mano ${N.toFixed(2)}) y T ${Dz.H.toFixed(2)} (${T.toFixed(2)})`);
+  ok(cerca(Dz.FS, FSm, 0.01), `FS ${Dz.FS.toFixed(3)} frente a ${FSm.toFixed(3)} a mano`);
+  ok(cerca(Dz.sinDiente.FS, 211.1 * Math.tan(0.67 * 30 * Math.PI / 180) / 60.75, 0.01), 'sin contar el diente, por la base: ' + Dz.sinDiente.FS.toFixed(3));
+  ok(!Rd.V.porFase[0].fuerzas.some(f => /diente/i.test(f.n) && f.H), 'el pasivo delante del diente ya no se cuenta');
+  /* bajo el alzado y con la puntera corta el plano sale tan inclinado que el muro no sube por él */
+  const mb = { ...md, geom: { ...md.geom, diente: { usar: true, b: 0.4, h: 0.3, pos: 'alzado' } } };
+  const Rb = calcularMuro(mb);
+  ok(!isFinite(Rb.V.desliz.FS) && Rb.V.desliz.H < 0 && Rb.avisos.some(x => /no puede deslizar/.test(x)),
+     'diente bajo el alzado: T < 0, el CTE lo da por resuelto y se avisa con el coeficiente sin diente');
+  console.log('12 diente → α', Dz.diente.alfa.toFixed(2) + '° · FS', Dz.FS.toFixed(3), '· sin diente', Dz.sinDiente.FS.toFixed(3));
+}
+
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);
