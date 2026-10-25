@@ -12,7 +12,9 @@
 
    Del lado de la seguridad:
    · en vuelco y deslizamiento no cuentan las cargas variables
-     que estabilizarían (la sobrecarga sobre el talón);
+     que estabilizarían (la sobrecarga sobre el talón); la
+     excentricidad, las tensiones y el hundimiento se comprueban
+     con ellas y sin ellas;
    · la resistencia del frente solo entra en el deslizamiento;
    · el agua de delante no empuja (sí cuenta en la subpresión).
    ============================================================ */
@@ -34,17 +36,18 @@ function poligono(P) {
   return { A: Math.abs(A), x: A ? Cx / (6 * A) : 0 };
 }
 
-/* Peso de una columna de suelo entre las cotas y1 < y2 en la vertical x. */
-function columna(ctx, y1, y2) {
-  const { G, estratos, agua } = ctx;
-  const ywT = G.Htot - agua.nfT;
+/* Peso de una columna de suelo entre las cotas y1 < y2, saturado por debajo de
+   la cota yw del agua (la del trasdós sobre el talón, la de delante sobre la
+   puntera). */
+function columna(ctx, y1, y2, yw) {
+  const { G, estratos } = ctx;
   let w = 0;
   const n = Math.max(1, Math.ceil((y2 - y1) / 0.05));
   const dy = (y2 - y1) / n;
   for (let k = 0; k < n; k++) {
     const y = y1 + (k + 0.5) * dy;
     const L = estratoEn(estratos, Math.max(G.Htot - y, 0));
-    w += (y < ywT ? L.gs : L.g) * dy;
+    w += (y < yw ? L.gs : L.g) * dy;
   }
   return w;
 }
@@ -75,7 +78,7 @@ export function fuerzasMuro(ctx, fase, paso = 0.02) {
       if (x < G.xB1) continue;                        // aún es hormigón
       const yt = G.Htot + alturaTerreno(G.terreno, x - G.xB1);
       if (yt <= yb) continue;
-      const w = columna(ctx, yb, yt) * dx;
+      const w = columna(ctx, yb, yt, G.Htot - ctx.agua.nfT) * dx;
       W += w; Mx += w * x;
     }
     if (W > 0) add({ n: 'Tierras sobre el talón', V: W, x: Mx / W, clase: 'G', tipo: 'tierras' });
@@ -88,7 +91,7 @@ export function fuerzasMuro(ctx, fase, paso = 0.02) {
     for (let x = dx / 2; x < xMax; x += dx) {
       const yb = x <= G.xF0 ? G.hz : G.hz + (x - G.xF0) / Math.max(G.xF1 - G.xF0, 1e-9) * G.H;
       if (yb >= G.yF) continue;
-      const w = columna(ctx, yb, G.yF) * dx;
+      const w = columna(ctx, yb, G.yF, G.yF - ctx.agua.nfI) * dx;
       W += w; Mx += w * x;
     }
     if (W > 0) add({ n: 'Tierras sobre la puntera', V: W, x: Mx / W, clase: 'G', tipo: 'tierras' });
@@ -196,26 +199,40 @@ export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
     + sum(x => -x.V * x.x, x => esV(x) && x.V < 0);                 // subpresión
   const FSv = Mdst > 0 ? Mstb / Mdst : Infinity;
 
-  /* --- deslizamiento por la base --- */
+  /* --- resultante sobre la base ---
+     Las cargas variables verticales (la sobrecarga sobre el talón) pesan, pero
+     también llevan la resultante hacia el talón: se comprueba con ellas y sin
+     ellas, y en cada comprobación manda la disposición peor. */
+  const Hd = sum(x => x.H, x => esH(x) && x.H > 0);
+  const eLim = G.B / (EX.excentricidad || 6);
+  const resultante = conQ => {
+    const cuenta = x => esV(x) && (conQ || !(x.clase === 'Q' && x.V > 0));
+    const Vb = sum(x => x.V, cuenta);
+    const Mo = sum(x => x.V * x.x, cuenta) - sum(x => x.H * x.y, x => esH(x) && x.H > 0)
+      - sum(x => x.M, x => x.M !== undefined);
+    const xR = Vb > 0 ? Mo / Vb : 0;
+    const e = G.B / 2 - xR;
+    return { V: Vb, Mo, xR, e, eLim, ...tensionesBase(Vb, e, G.B), sigmaMed: Vb / G.B,
+             okExc: Math.abs(e) <= eLim + 1e-9, conQ };
+  };
+  const bases = [resultante(true)];
+  if (L.some(x => esV(x) && x.clase === 'Q' && x.V > 0)) bases.push(resultante(false));
+  const base = bases.reduce((a, b) => (Math.abs(b.e) > Math.abs(a.e) + 1e-9 ? b : a));
+
+  /* --- deslizamiento por la base: sin las variables que estabilizan, y la
+     adherencia solo en el ancho que aprieta (con e > B/6 parte de la base
+     se despega) --- */
   const zb = G.Htot;                                                  // profundidad de la base
   const Lb = estratoEn(estratos, zb);
   const und = fase === 'CP' && Lb.dr === 'coh' && Lb.cu > 0;
   const Nn = sum(x => x.V, x => esV(x) && x.clase === 'G');           // con la subpresión restada
-  const Hd = sum(x => x.H, x => esH(x) && x.H > 0);
   const Rfr = -sum(x => x.H, x => esH(x) && x.H < 0);
+  const sinQv = bases[bases.length - 1];
+  const Bc = Math.min(G.B, Number.isFinite(sinQv.contacto) ? sinQv.contacto : G.B);
   const Rbase = und
-    ? hip.adhCu * Lb.cu * G.B
-    : Math.max(Nn, 0) * Math.tan(rad(hip.deltaBase * Lb.phi)) + hip.adhBase * Lb.c * G.B;
+    ? hip.adhCu * Lb.cu * Bc
+    : Math.max(Nn, 0) * Math.tan(rad(hip.deltaBase * Lb.phi)) + hip.adhBase * Lb.c * Bc;
   const FSd = Hd > 0 ? (Rbase + Rfr) / Hd : Infinity;
-
-  /* --- resultante sobre la base: todo lo que carga, también lo variable --- */
-  const Vb = sum(x => x.V, esV);
-  const Mo = sum(x => x.V * x.x, esV) - sum(x => x.H * x.y, x => esH(x) && x.H > 0)
-    - sum(x => x.M, x => x.M !== undefined);
-  const xR = Vb > 0 ? Mo / Vb : 0;
-  const e = G.B / 2 - xR;
-  const T = tensionesBase(Vb, e, G.B);
-  const eLim = G.B / (EX.excentricidad || 6);
 
   /* --- hundimiento --- */
   const ywF = G.yF - agua.nfI, ywT = G.Htot - agua.nfT;
@@ -231,18 +248,21 @@ export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
     }
   }
   const gammaB = conAgua ? Lb.gs - GW : Lb.g;
-  const hund = cargaHundimiento({ B: G.B, e, V: Vb, H: Hd, D: G.yF, suelo: Lb, q0, gamma: gammaB,
-                                  und, empotramiento: hip.empotramiento });
-  const sigmaRef = hund.Bs > 0 ? Vb / hund.Bs : Infinity;
+  const hunds = bases.map(b => {
+    const h = cargaHundimiento({ B: G.B, e: b.e, V: b.V, H: Hd, D: G.yF, suelo: Lb, q0, gamma: gammaB,
+                                 und, empotramiento: hip.empotramiento });
+    const sigmaRef = h.Bs > 0 ? b.V / h.Bs : Infinity;
+    return { ...h, q0, gamma: gammaB, sigmaRef, und, suelo: Lb.n, V: b.V, e: b.e, conQ: b.conQ,
+             FS: sigmaRef > 0 ? h.qh / sigmaRef : Infinity };
+  });
+  const hund = hunds.reduce((a, b) => (b.FS < a.FS ? b : a));
 
   return {
     fase, fuerzas: L, E: F.E, U: F.U,
     vuelco: { FS: FSv, Mstb, Mdst, ok: FSv >= EX.vuelco },
-    desliz: { FS: FSd, R: Rbase + Rfr, Rbase, Rfrente: Rfr, H: Hd, N: Nn, und, suelo: Lb.n,
+    desliz: { FS: FSd, R: Rbase + Rfr, Rbase, Rfrente: Rfr, H: Hd, N: Nn, und, suelo: Lb.n, Bc,
               ok: FSd >= EX.desliz },
-    base: { V: Vb, Mo, xR, e, eLim, ...T, sigmaMed: Vb / G.B, okExc: Math.abs(e) <= eLim + 1e-9 },
-    hund: { ...hund, q0, gamma: gammaB, sigmaRef, und, suelo: Lb.n,
-            FS: sigmaRef > 0 ? hund.qh / sigmaRef : Infinity },
+    base, bases, hund,
     Hb: Hd,
   };
 }

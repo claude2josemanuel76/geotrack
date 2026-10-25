@@ -18,6 +18,10 @@ import { armaduraFlexion, momentoUltimo, minimaMecanica, cortanteSinArmadura, ab
          elegirBarras } from './seccion.js';
 import { areaPorMetro, anclajeConPatilla, solape, cuantiasMinimas, masaBarra } from './materiales.js';
 
+/* cifras con coma decimal, como en el resto de la nota */
+const fx = n => x => x.toFixed(n).replace('.', ',');
+const f1 = fx(1), f2 = fx(2), f3 = fx(3);
+
 /* ---------------- esfuerzos en el alzado ---------------- */
 /**
  * Momentos y cortantes por metro en secciones del alzado, a s m de la coronación.
@@ -49,9 +53,10 @@ export function esfuerzosAlzado(ctx, fase, paso = 0.02) {
 
 /* ---------------- esfuerzos en la zapata ---------------- */
 /* Reparto de tensiones bajo la zapata con las fuerzas de una fase multiplicadas
-   por sus coeficientes (gG en las permanentes, gQ en las variables). */
-function repartoFactorizado(F, B, gG, gQ) {
-  const f = x => (x.clase === 'Q' ? gQ : gG);
+   por sus coeficientes (gG en las permanentes, gQ en las variables). Sin conQv
+   no cuentan las variables verticales, que pesan pero estabilizan. */
+function repartoFactorizado(F, B, gG, gQ, conQv = true) {
+  const f = x => (x.clase === 'Q' ? (!conQv && x.V !== undefined && x.V > 0 ? 0 : gQ) : gG);
   let V = 0, Mo = 0;
   for (const x of F.lista) {
     if (x.V !== undefined) { V += f(x) * x.V; Mo += f(x) * x.V * x.x; }
@@ -74,11 +79,13 @@ function repartoFactorizado(F, B, gG, gQ) {
 /**
  * Momentos y cortantes en las secciones críticas de puntera y talón.
  * @param {number} dT, dP  cantos útiles (m) de la armadura superior e inferior, para el cortante a un canto
+ * @param {boolean} conQv  con las sobrecargas sobre el talón (o sin ellas: también hay que probarlo)
  */
-export function esfuerzosZapata(ctx, fase, gG, gQ, dT, dP, paso = 0.02) {
+export function esfuerzosZapata(ctx, fase, gG, gQ, dT, dP, paso = 0.02, conQv = true) {
   const { G, cargas, mat } = ctx;
   const F = fuerzasMuro(ctx, fase, paso);
-  const R = repartoFactorizado(F, G.B, gG, gQ);
+  const R = repartoFactorizado(F, G.B, gG, gQ, conQv);
+  const gQv = conQv ? gQ : 0;
   const gc = mat.peso || 25;
   const dx = 0.01;
   /* --- puntera: sección en la cara vista del alzado; el peso propio alivia (con 1,0) --- */
@@ -101,14 +108,14 @@ export function esfuerzosZapata(ctx, fase, gG, gQ, dT, dP, paso = 0.02) {
       wS += (y < ywT ? L.gs : L.g) * Math.min(0.05, yt - (y - 0.025));
     }
     const wQ = q + (+Fr.q > 0 && x >= fa && x <= fb ? +Fr.q : 0);
-    const net = gG * (wS + gc * G.hz) + gQ * wQ - R.sigma(x);
+    const net = gG * (wS + gc * G.hz) + gQv * wQ - R.sigma(x);
     Mt += net * (x - G.xB0) * dx;
     if (x > G.xB0 + dT) Vt += net * dx;
   }
   /* la componente vertical del empuje actúa en el extremo del talón */
   const EvG = F.E.EvG || 0, EvQ = F.E.EvQ || 0;
-  Mt += (gG * EvG + gQ * EvQ) * (G.B - G.xB0);
-  Vt += gG * EvG + gQ * EvQ;
+  Mt += (gG * EvG + gQv * EvQ) * (G.B - G.xB0);
+  Vt += gG * EvG + gQv * EvQ;
   return { puntera: { M: Mp, V: Vp }, talon: { M: Mt, V: Vt }, reparto: R };
 }
 
@@ -169,7 +176,7 @@ export function armarMuro(ctx, fases, EX) {
     alz.ok = false;
     alz.motivo = nb.flex.ok ? 'no hay emparrillado que cumpla la fisura' : 'la sección no resiste a flexión sin armadura de compresión';
     comp.push({ g: 'alzado', c: 'Flexión en la base del alzado', ok: false,
-      v: nb.flex.ok ? 'ningún emparrillado admitido limita la fisura' : 'μ = ' + nb.flex.mu.toFixed(3) + ': el espesor no basta',
+      v: nb.flex.ok ? 'ningún emparrillado admitido limita la fisura' : 'μ = ' + f3(nb.flex.mu) + ': el espesor no basta',
       e: 'sección dúctil' });
     return { alzado: alz, zapata: null, comp, avisos, ok: false };
   }
@@ -203,14 +210,14 @@ export function armarMuro(ctx, fases, EX) {
   }
 
   comp.push({ g: 'alzado', c: 'Flexión en la base del alzado',
-    ok: true, v: `Md = ${Md[iB].toFixed(1)} kN·m/m · As nec ${Math.round(nBase.As)} mm²/m, dispuesta ${Math.round(vert.As)} mm²/m`,
+    ok: true, v: `Md = ${f1(Md[iB])} kN·m/m · As nec ${Math.round(nBase.As)} mm²/m, dispuesta ${Math.round(vert.As)} mm²/m`,
     e: 'As ≥ As nec' });
   const VRd = cortanteSinArmadura(nBase.d, vert.As, Hc);
   comp.push({ g: 'alzado', c: 'Cortante en la base del alzado', ok: Vd[iB] <= VRd,
-    v: `Vd = ${Vd[iB].toFixed(1)} kN/m frente a VRd,c = ${VRd.toFixed(1)} kN/m`, e: 'sin armadura transversal' });
+    v: `Vd = ${f1(Vd[iB])} kN/m frente a VRd,c = ${f1(VRd)} kN/m`, e: 'sin armadura transversal' });
   const fis = aberturaFisura(Mqp[iB], G.tb * 1000, nBase.d, cBar, vert.phi, vert.s, Hc);
   comp.push({ g: 'alzado', c: 'Fisuración en la base del alzado', ok: fis.wk <= wmax, els: true,
-    v: `wk = ${fis.wk.toFixed(2)} mm (σs = ${Math.round(fis.sigmaS)} MPa)`, e: `≤ ${wmax.toFixed(1)} mm` });
+    v: `wk = ${f2(fis.wk)} mm (σs = ${Math.round(fis.sigmaS)} MPa)`, e: `≤ ${f1(wmax)} mm` });
   alz.fisura = fis;
   alz.VRd = VRd;
 
@@ -222,8 +229,10 @@ export function armarMuro(ctx, fases, EX) {
   const hzmm = G.hz * 1000;
   let phiZ = 16;
   const dZ = phi => hzmm - recZ - phi / 2;
-  const Ez = fases.map(f => esfuerzosZapata(ctx, f, EX.gG, EX.gQ, dZ(phiZ) / 1000, dZ(phiZ) / 1000));
-  const Es = fases.map(f => esfuerzosZapata(ctx, f, 1, hip.psi2, dZ(phiZ) / 1000, dZ(phiZ) / 1000));
+  /* envolvente de las fases, con y sin las sobrecargas sobre el talón */
+  const casos = fases.flatMap(f => [[f, true], [f, false]]);
+  const Ez = casos.map(([f, c]) => esfuerzosZapata(ctx, f, EX.gG, EX.gQ, dZ(phiZ) / 1000, dZ(phiZ) / 1000, 0.02, c));
+  const Es = casos.map(([f, c]) => esfuerzosZapata(ctx, f, 1, hip.psi2, dZ(phiZ) / 1000, dZ(phiZ) / 1000, 0.02, c));
   const mx = (L, f) => Math.max(...L.map(f));
   const MpD = mx(Ez, z => z.puntera.M), VpD = mx(Ez, z => z.puntera.V);
   const MtD = mx(Ez, z => z.talon.M), VtD = mx(Ez, z => z.talon.V);
@@ -254,15 +263,15 @@ export function armarMuro(ctx, fases, EX) {
   const VRp = cortanteSinArmadura(inf.d, inf.As, Hc), VRt = cortanteSinArmadura(sup.d, sup.As, Hc);
   if (G.Lp > 0) {
     comp.push({ g: 'zapata', c: 'Flexión de la puntera', ok: true,
-      v: `Md = ${MpD.toFixed(1)} kN·m/m · As nec ${Math.round(inf.nec)}, dispuesta ${Math.round(inf.As)} mm²/m`, e: 'As ≥ As nec' });
+      v: `Md = ${f1(MpD)} kN·m/m · As nec ${Math.round(inf.nec)}, dispuesta ${Math.round(inf.As)} mm²/m`, e: 'As ≥ As nec' });
     comp.push({ g: 'zapata', c: 'Cortante en la puntera', ok: VpD <= VRp,
-      v: `Vd = ${VpD.toFixed(1)} kN/m frente a VRd,c = ${VRp.toFixed(1)} kN/m`, e: 'sin armadura transversal' });
+      v: `Vd = ${f1(VpD)} kN/m frente a VRd,c = ${f1(VRp)} kN/m`, e: 'sin armadura transversal' });
   }
   if (G.Lt > 0) {
     comp.push({ g: 'zapata', c: 'Flexión del talón', ok: true,
-      v: `Md = ${MtD.toFixed(1)} kN·m/m · As nec ${Math.round(sup.nec)}, dispuesta ${Math.round(sup.As)} mm²/m`, e: 'As ≥ As nec' });
+      v: `Md = ${f1(MtD)} kN·m/m · As nec ${Math.round(sup.nec)}, dispuesta ${Math.round(sup.As)} mm²/m`, e: 'As ≥ As nec' });
     comp.push({ g: 'zapata', c: 'Cortante en el talón', ok: VtD <= VRt,
-      v: `Vd = ${VtD.toFixed(1)} kN/m frente a VRd,c = ${VRt.toFixed(1)} kN/m`, e: 'sin armadura transversal' });
+      v: `Vd = ${f1(VtD)} kN/m frente a VRd,c = ${f1(VRt)} kN/m`, e: 'sin armadura transversal' });
   }
   /* armadura de reparto, a lo largo del muro, en cada cara */
   zap.repartoInf = elegirBarras(Math.max(cm.zapataCara * hzmm * 1000, 0.2 * inf.As), { diametros: diam.filter(p => p <= 16), sMax: 30 });

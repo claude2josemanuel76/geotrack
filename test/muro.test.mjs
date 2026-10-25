@@ -70,6 +70,25 @@ ok(cerca(S6.base.e, 1.5 - 274.065 / 204.3, 0.01), 'excentricidad 1,5 − 274,07/
 ok(cerca(S6.base.smax, 204.3 / 3 * (1 + 6 * 0.1585 / 3), 0.6), 'σmáx = 68,1·(1 + 6·0,159/3) = 89,7 kPa → ' + S6.base.smax.toFixed(1));
 console.log('6 muro a mano → vuelco', S6.vuelco.FS.toFixed(2), '· deslizamiento', S6.desliz.FS.toFixed(2), '· e', S6.base.e.toFixed(3), 'm');
 
+/* 6 bis · con 10 kPa sobre el trasdós la base se comprueba con el peso de la
+       sobrecarga sobre el talón y sin él (es variable y estabiliza):
+       empuje de q = ⅓·10·4,5 = 15 kN/m a 2,25 m; peso sobre el talón 10·1,9 = 19 kN/m a 2,05 m
+       sin él: V 204,3 · Mo 274,07 − 33,75 = 240,32 → e = 1,5 − 1,176 = 0,324 m
+       con él: V 223,3 · Mo 240,32 + 38,95 = 279,27 → e = 1,5 − 1,251 = 0,249 m */
+m.cargas.q = 10;
+const S6q = estabilidadMuro(contextoMuro(m, G), 'LP', EX, 0.01);
+ok(S6q.bases.length === 2 && S6q.base.conQ === false,
+   'con sobrecarga se prueban las dos disposiciones y manda la que no cuenta su peso');
+ok(cerca(S6q.base.e, 1.5 - 240.315 / 204.3, 0.01) && cerca(S6q.bases[0].e, 1.5 - 279.265 / 223.3, 0.01),
+   'excentricidad sin el peso 0,324 m y con él 0,249 m → ' + S6q.base.e.toFixed(3) + ' · ' + S6q.bases[0].e.toFixed(3));
+ok(S6q.hund.FS <= Math.min(...S6q.bases.map(b => {
+  const h = cargaHundimiento({ B: 3, e: b.e, V: b.V, H: S6q.desliz.H, D: G.yF, suelo: m.estratos[0],
+                               q0: S6q.hund.q0, gamma: S6q.hund.gamma, und: false });
+  return h.qh / (b.V / h.Bs);
+})) + 1e-9, 'el hundimiento toma la peor de las dos disposiciones: FS ' + S6q.hund.FS.toFixed(2));
+m.cargas.q = 0;
+console.log('6 bis sobrecarga → e', S6q.base.e.toFixed(3), 'sin su peso ·', S6q.bases[0].e.toFixed(3), 'con él');
+
 /* 7 · hundimiento (CTE, anejo F): φ 30, q0 18, B* 2,88, sin inclinación:
        Nq 18,40 · Nγ 15,07 → qh = 18·18,40 + ½·2,88·18·15,07 */
 const hu = cargaHundimiento({ B: 3, e: 0.06, V: 200, H: 0, D: 1, suelo: { phi: 30, c: 0 }, q0: 18, gamma: 18, und: false });

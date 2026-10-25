@@ -49,11 +49,15 @@ export function verificarGeometria(m, G, EX, paso = 0.02) {
   const b = peor(x => -Math.abs(x.base.e));
   let h;
   if (m.cimiento.modo === 'admisible') {
+    /* la peor de las fases y de las disposiciones de la sobrecarga */
     const sadm = +m.cimiento.sadm;
-    const util = x => Math.max(x.base.smax / (1.25 * sadm), x.base.sigmaMed / sadm);
-    const pf = porFase.reduce((a, c) => (util(c) > util(a) ? c : a));
-    h = { modo: 'admisible', sadm, smax: pf.base.smax, sigmaMed: pf.base.sigmaMed, util: util(pf),
-          ok: util(pf) <= 1 + 1e-9, fase: pf.fase };
+    const util = b => Math.max(b.smax / (1.25 * sadm), b.sigmaMed / sadm);
+    let peorU = null;
+    porFase.forEach(pf => (pf.bases || [pf.base]).forEach(b => {
+      if (!peorU || util(b) > peorU.u) peorU = { u: util(b), b, fase: pf.fase };
+    }));
+    h = { modo: 'admisible', sadm, smax: peorU.b.smax, sigmaMed: peorU.b.sigmaMed, util: peorU.u,
+          ok: peorU.u <= 1 + 1e-9, fase: peorU.fase, conQ: peorU.b.conQ };
   } else {
     const pf = peor(x => x.hund.FS);
     h = { modo: 'analitico', ...pf.hund, ok: pf.hund.FS >= EX.hund, fase: pf.fase };

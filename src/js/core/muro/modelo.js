@@ -150,7 +150,8 @@ export function geometria(g) {
   const delante = g.cara === 'intrados';
   const G = {
     plantilla: g.plantilla, cara: delante ? 'intrados' : 'trasdos',
-    H, hz, hf, tc, tb, B, Lp, Lt: Math.max(B - Lp - tb, 0), Htot,
+    /* el talón, redondeado: sin talón la resta puede dejar un residuo de coma flotante */
+    H, hz, hf, tc, tb, B, Lp, Lt: Math.max(Math.round((B - Lp - tb) * 1e6) / 1e6, 0), Htot,
     /* caras del alzado en la base (0) y en coronación (1) */
     xF0: Lp, xF1: delante ? Lp + (tb - tc) : Lp,
     xB0: Lp + tb, xB1: delante ? Lp + tb : Lp + tc,

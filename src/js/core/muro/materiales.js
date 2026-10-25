@@ -45,10 +45,10 @@ export function acero(id) {
    combinación casi permanente. */
 export const AMBIENTES = [
   { id: 'XC1', nom: 'XC1 · seco o siempre sumergido', rec: 25, wmax: 0.4 },
-  { id: 'XC2', nom: 'XC2 · húmedo, rara vez seco (contra el terreno)', rec: 35, wmax: 0.3 },
+  { id: 'XC2', nom: 'XC2 · húmedo, contra el terreno', rec: 35, wmax: 0.3 },
   { id: 'XC3', nom: 'XC3 · humedad moderada', rec: 35, wmax: 0.3 },
   { id: 'XC4', nom: 'XC4 · ciclos de humedad y secado', rec: 40, wmax: 0.3 },
-  { id: 'XD1', nom: 'XD1 · cloruros no marinos, humedad moderada', rec: 45, wmax: 0.2 },
+  { id: 'XD1', nom: 'XD1 · cloruros no marinos', rec: 45, wmax: 0.2 },
   { id: 'XS1', nom: 'XS1 · aire con sales marinas', rec: 45, wmax: 0.2 },
   { id: 'XA1', nom: 'XA1 · ataque químico débil', rec: 40, wmax: 0.2 },
 ];

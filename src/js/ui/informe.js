@@ -23,10 +23,10 @@ import { dibujarSeccion } from './dibujo.js';
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
 const f0 = x => (x === null || x === undefined || !isFinite(x) ? '—' : String(Math.round(x)));
-const esc = s => String(s === null || s === undefined ? '' : s)
+export const esc = s => String(s === null || s === undefined ? '' : s)
   .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const fecha = s => {
+export const fecha = s => {
   if (!s) return '—';
   const p = String(s).split('-');
   return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : esc(s);
@@ -54,7 +54,8 @@ export function generarInforme(R, m, version, F) {
        + `</div>`;
 }
 
-function hoja(m, cuerpo) {
+/* La hoja A4 con la cabecera de la obra; la usan también los otros módulos. */
+export function hoja(m, cuerpo) {
   const o = m.obra;
   return `<section class="hoja">
     <header class="hoja-cab">
@@ -569,13 +570,13 @@ function verificaciones(R) {
 /* ============================================================
    Utilidades de maquetación
    ============================================================ */
-function lista(pares) {
+export function lista(pares) {
   return `<dl class="datos-informe">`
        + pares.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v || '—')}</dd>`).join('')
        + `</dl>`;
 }
 
-function tabla(cab, filas, clase = '') {
+export function tabla(cab, filas, clase = '') {
   if (!filas.length) return '';
   return `<table class="tabla-informe ${clase}">`
        + `<thead><tr>${cab.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>`

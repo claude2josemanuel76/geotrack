@@ -282,6 +282,9 @@ body.en-inicio #barra .modulos { display: none; }
   box-shadow: inset 0 0 0 1px var(--azul);
 }
 .elector .opcion.activa b { color: var(--azul-oscuro); }
+/* las plantillas del muro llevan su croquis encima del nombre */
+.elector .opcion.plantilla { flex-basis: 170px; }
+.elector .opcion.plantilla svg { display: block; margin: 0 auto 6px; }
 
 /* ---------- bloques de resultado con su veredicto ---------- */
 .seccion {
@@ -291,6 +294,7 @@ body.en-inicio #barra .modulos { display: none; }
 .seccion:first-child { border-top: 0; }
 .seccion.ok  { background: var(--verde-fondo); color: var(--verde); }
 .seccion.mal { background: var(--rojo-fondo);  color: var(--rojo); }
+.seccion.neutra { background: #eef2f6; color: var(--azul-oscuro); }
 .seccion .nombre { font-size: 13px; }
 .seccion .sello { font-size: 11.5px; white-space: nowrap; }
 
@@ -431,7 +435,8 @@ figure.fig figcaption {
 }
 
 /* ---------- modo impresión: la página es la nota de cálculo ---------- */
-body.imprimiendo { overflow: visible; height: auto; }
+body.imprimiendo { overflow: visible; height: auto; background: #fff; }
+html:has(body.imprimiendo) { background: #fff; }   /* bajo la última hoja, papel y no ventana */
 body.imprimiendo #barra,
 body.imprimiendo #pasos,
 body.imprimiendo #entrada,
