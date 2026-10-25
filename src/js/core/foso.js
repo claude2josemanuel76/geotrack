@@ -42,6 +42,27 @@ export function chiPandeo(lambdaBarra) {
 }
 
 /**
+ * Codal biapoyado: pandeo por el eje débil (curva c) y, con el alma vertical,
+ * la flexión de su peso propio sobre el eje fuerte. Las dos se suman con la
+ * interacción lineal N/Nb,Rd + M/MRd ≤ 1 (del lado seguro respecto de EN
+ * 1993-1-1, 6.3.3), de modo que el axil útil es NbRdEf = Nb,Rd·(1 − M/MRd).
+ */
+export function pandeoBarra(v, longitud, sadm, fy) {
+  if (!v || !(v.Iz > 0) || !(v.A > 0)) return null;
+  const i = Math.sqrt(v.Iz / v.A);                       // cm
+  const lambda1 = Math.PI * Math.sqrt(E_ACERO / fy);
+  const lam = (longitud * 100) / i;
+  const lamB = lam / lambda1;
+  const chi = chiPandeo(lamB);
+  const NbRd = chi * v.A * 100 * sadm / 1000;            // kN
+  const Mpp = (+v.kg || 0) * 9.81 / 1000 * longitud * longitud / 8;   // kN·m
+  const MRd = v.Wy > 0 ? v.Wy * sadm / 1000 : Infinity;  // kN·m
+  const usoM = Mpp / MRd;
+  return { i, lambda: lam, lambdaBarra: lamB, chi, NbRd, Mpp, MRd, usoM,
+           NbRdEf: NbRd * Math.max(1 - usoM, 0) };
+}
+
+/**
  * Resuelve el foso completo.
  * @param {object} m  modelo de proyecto, con m.foso
  * @returns {object}  resultado, con R del cálculo de pared dentro
@@ -115,14 +136,22 @@ export function calcularFoso(m, opciones = {}) {
   if (F.perfil && !viga) avisos.push(`La viga «${F.perfil}» no figura en el catálogo; `
     + 'se ha elegido automáticamente.');
 
+  /* Cada lado a flexión y compresión. El axil lleva su pandeo en el plano del
+     anillo —el eje fuerte, el mismo de la flexión— con la luz del lado o la
+     del vano entre codales; fuera del plano lo sujetan las tablestacas. */
+  const lambda1 = Math.PI * Math.sqrt(E_ACERO / fy);
   const comprueba = v => {
-    if (!v) return null;
-    const peor = lados.reduce((a, b) => (b.M > a.M ? b : a));
-    /* σ = M/W + N/A, en MPa: M en kN·m con W en cm³ → ×1000; N en kN con A en cm² → ×10 */
-    const sM = peor.M * 1000 / v.Wy;
-    const sN = Math.max(...lados.map(x => x.N)) * 10 / v.A;
-    return { viga: v, sM, sN, s: sM + sN, sadm, cumple: sM + sN <= sadm * 1.001,
-             aprov: (sM + sN) / sadm, peor };
+    if (!v || !(v.A > 0) || !(v.Wy > 0)) return null;
+    const iy = Math.sqrt((v.Iy || v.Wy * v.h / 20) / v.A);   // cm
+    const porLado = lados.map(x => {
+      const chi = chiPandeo((x.luz * 100 / iy) / lambda1);
+      /* σ = M/W + N/(χ·A), en MPa: M en kN·m con W en cm³ → ×1000; N en kN con A en cm² → ×10 */
+      const sM = x.M * 1000 / v.Wy, sN = x.N * 10 / (chi * v.A);
+      return { x, chi, sM, sN, s: sM + sN };
+    });
+    const p = porLado.reduce((a, b) => (b.s > a.s ? b : a));
+    return { viga: v, sM: p.sM, sN: p.sN, s: p.s, chi: p.chi, sadm, cumple: p.s <= sadm * 1.001,
+             aprov: p.s / sadm, peor: p.x };
   };
 
   let elegida = hayAnillo && viga ? comprueba(viga) : null;
@@ -138,19 +167,10 @@ export function calcularFoso(m, opciones = {}) {
   }
 
   /* --- 6 · los codales, con sección propia ---
-     Un codal de varios metros trabaja a compresión pura y pandea por el eje
-     débil: no puede dimensionarse con la sección de la viga, que trabaja a
+     Un codal de varios metros pandea por el eje débil y además flecta con su
+     peso: no puede dimensionarse con la sección de la viga, que trabaja a
      flexión. Se le busca la suya. */
-  const lambda1 = Math.PI * Math.sqrt(E_ACERO / fy);
-  const resistePandeo = (v, longitud) => {
-    if (!v || !(v.Iz > 0) || !(v.A > 0)) return null;
-    const i = Math.sqrt(v.Iz / v.A);                       // cm, radio de giro débil
-    const lam = (longitud * 100) / i;                      // longitud de pandeo = luz libre
-    const lamB = lam / lambda1;
-    const chi = chiPandeo(lamB);
-    return { i, lambda: lam, lambdaBarra: lamB, chi,
-             NbRd: chi * v.A * 100 * sadm / 1000 };        // kN
-  };
+  const resistePandeo = (v, longitud) => pandeoBarra(v, longitud, sadm, fy);
 
   const codalPedido = F.perfilCodal ? vigaPorNombre(F.perfilCodal) : null;
   if (F.perfilCodal && !codalPedido) avisos.push(`El codal «${F.perfilCodal}» no figura en `
@@ -160,20 +180,20 @@ export function calcularFoso(m, opciones = {}) {
     if (codalPedido) {
       const p = resistePandeo(codalPedido, c.longitud);
       c.perfil = codalPedido;
-      c.pandeo = p && { ...p, cumple: c.N <= p.NbRd * 1.001, aprov: c.N / Math.max(p.NbRd, 1e-9) };
+      c.pandeo = p && { ...p, cumple: c.N <= p.NbRdEf * 1.001, aprov: c.N / Math.max(p.NbRdEf, 1e-9) };
       return;
     }
     const aptos = VIGAS.map(v => ({ v, p: resistePandeo(v, c.longitud) }))
-      .filter(x => x.p && c.N <= x.p.NbRd * 1.001)
+      .filter(x => x.p && c.N <= x.p.NbRdEf * 1.001)
       .sort((a, b) => a.v.kg - b.v.kg);
     if (aptos.length) {
       c.perfil = aptos[0].v;
-      c.pandeo = { ...aptos[0].p, cumple: true, aprov: c.N / aptos[0].p.NbRd };
+      c.pandeo = { ...aptos[0].p, cumple: true, aprov: c.N / aptos[0].p.NbRdEf };
     } else {
       const mejor = VIGAS.map(v => ({ v, p: resistePandeo(v, c.longitud) }))
-        .filter(x => x.p).sort((a, b) => b.p.NbRd - a.p.NbRd)[0];
+        .filter(x => x.p).sort((a, b) => b.p.NbRdEf - a.p.NbRdEf)[0];
       c.perfil = mejor ? mejor.v : null;
-      c.pandeo = mejor ? { ...mejor.p, cumple: false, aprov: c.N / mejor.p.NbRd } : null;
+      c.pandeo = mejor ? { ...mejor.p, cumple: false, aprov: c.N / Math.max(mejor.p.NbRdEf, 1e-9) } : null;
       avisos.push('Ningún perfil del catálogo resiste el codal de '
         + c.longitud.toFixed(2).replace('.', ',') + ' m a compresión: hay que acortarlo con '
         + 'un apoyo intermedio, usar tubo o ir a una celosía.');

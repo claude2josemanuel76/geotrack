@@ -274,7 +274,11 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
       const uI = Math.max(0, z - (inp.H + inp.nfI)) * GW;
       const ka = KaCo(Lz.phi, Lz.phi * Lz.dd), kp = KpCo(Lz.phi, Lz.phi * Lz.dd);
       let p0F, paF, ppB;
-      if (und) { p0F = 0.6 * P.stE[idx]; paF = Math.max(P.stE[idx] - 2 * Lz.cu, 0); ppB = P.stR[idx] + 2 * Lz.cu; }
+      if (und) {
+        /* con la misma adherencia a = α·cu que el activo y el pasivo del diagrama */
+        const K2 = 2 * Lz.cu * Math.sqrt(1 + inp.alfa);
+        p0F = 0.6 * P.stE[idx]; paF = Math.max(P.stE[idx] - K2, 0); ppB = P.stR[idx] + K2;
+      }
       else {
         p0F = K0 * P.svE[idx] + uI;
         paF = Math.max(ka * P.svE[idx] - 2 * Lz.c * Math.sqrt(ka), 0) + uI;
@@ -746,9 +750,11 @@ export function chequeos(R) {
   const dh = Math.max(0, Math.min(inp.H + inp.nfI, Lw) - Math.min(inp.nfT, Lw));
   const Lf = estratoEn(estratos, inp.H + D / 2);
   const FSsif = dh > 0.01 ? (2 * D * (Lf.gs - GW)) / (GW * dh) : null;
-  let gmed = 0, ac = 0;
-  estratos.forEach(L => { const t = Math.min(L.e, Math.max(0, inp.H - ac)); gmed += L.g * t; ac += L.e; });
-  gmed = inp.H > 0 ? gmed / inp.H : 18;
+  /* CTE 6.3.2.2.2 (6.14): la tensión vertical TOTAL a nivel del fondo, con la
+     sobrecarga y con el peso saturado de las tierras bajo el nivel freático;
+     es la misma que usan los empujes. */
+  const sv = gob.P.stR[Math.min(gob.P.iH, gob.P.n - 1)];
+  const gmed = inp.H > 0 ? (sv - inp.q) / inp.H : 18;
   /* Se revisan TODOS los estratos cohesivos comprendidos entre el fondo y la punta,
      no solo el que aparece inmediatamente bajo la excavación. */
   /* El levantamiento del fondo lo puede gobernar una capa blanda situada por debajo de la
@@ -758,10 +764,10 @@ export function chequeos(R) {
   for (let z = inp.H + 0.05; z <= zTope; z += 0.25) {
     const L = estratoEn(estratos, z);
     if (L.dr !== 'coh' || !(L.cu > 0)) continue;
-    const fs = 5.14 * L.cu / (gmed * inp.H + inp.q);
+    const fs = 5.14 * L.cu / sv;
     if (FSlev === null || fs < FSlev) { FSlev = fs; Lfondo = L; zlev = z; }
   }
-  return { dh, FSsif, FSlev, Lfondo, zlev, gmed };
+  return { dh, FSsif, FSlev, Lfondo, zlev, gmed, sv };
 }
 
 export function dictamen(R) {
@@ -881,9 +887,10 @@ export function dictamen(R) {
     R.codales.niveles.filter(x => !x.nula).forEach((x, i) => {
       L.push({ g: 'elemento', c: 'Pandeo del codal del nivel ' + (i + 1),
         v: x.perfil.nom + ' cada ' + f2(x.sep) + ' m · N = ' + f1(x.N)
-         + ' kN frente a ' + f1(x.NbRd) + ' kN',
-        e: 'N ≤ Nb,Rd', ok: x.cumple,
-        n: 'Eje débil con la luz libre de ' + f2(x.luz) + ' m, curva c de EN 1993-1-1' });
+         + ' kN frente a ' + f1(x.NbRdEf) + ' kN',
+        e: 'N ≤ Nb,Rd·(1 − Mpp/MRd)', ok: x.cumple,
+        n: 'Eje débil con la luz libre de ' + f2(x.luz) + ' m, curva c de EN 1993-1-1, '
+         + 'más la flexión del peso propio' });
     });
   }
   if (R.tirantes) {

@@ -412,11 +412,12 @@ function codales(R, m) {
     en piezas. El codal es una barra comprimida que cruza ${f2(K.luz)} m de excavación, así que
     manda el pandeo por su eje débil, con la luz libre entre paramentos y la curva c de
     EN 1993-1-1. Se dispone con el alma vertical para que ese pandeo sea horizontal, paralelo
-    al fondo.</p>`;
+    al fondo. El peso propio lo flecta sobre el eje fuerte y se suma con la interacción
+    N/Nb,Rd + M/MRd ≤ 1, de modo que el axil resistente es Nb,Rd·(1 − M/MRd).</p>`;
   s += tabla(['Nivel', 'z (m)', 'R (kN/m)', 'Perfil', 'Separación (m)', 'Por metro',
-              'N (kN)', 'Nb,Rd (kN)', 'χ', 'kg/m de muro'],
+              'N (kN)', 'Nb,Rd (kN)', 'N resistente (kN)', 'χ', 'kg/m de muro'],
     utiles.map((x, i) => ['Nivel ' + (i + 1), f2(x.z), f1(x.Rh), x.perfil.nom,
-      f2(x.sep), f2(x.porMetro), f1(x.N), f1(x.NbRd), f2(x.chi), f1(x.kgm)]));
+      f2(x.sep), f2(x.porMetro), f1(x.N), f1(x.NbRd), f1(x.NbRdEf), f2(x.chi), f1(x.kgm)]));
   if (utiles.some(x => x.n)) {
     s += lista([
       ['Codales necesarios', utiles.map((x, i) => (utiles.length > 1 ? 'nivel ' + (i + 1) + ': ' : '')
@@ -503,7 +504,8 @@ function recintoDelFoso(F, m) {
     ['Módulo resistente Wy', f1(v.viga.Wy) + ' cm³ · eje fuerte, que es el que trabaja'],
     ['Área', f1(v.viga.A) + ' cm²'],
     ['Tensión por flexión M/Wy', f1(v.sM) + ' MPa'],
-    ['Tensión por axil N/A', f1(v.sN) + ' MPa'],
+    ['Tensión por axil con su pandeo N/(χ·A)', f1(v.sN) + ' MPa · χ = ' + f2(v.chi)
+      + ', en el plano del anillo con la luz del lado'],
     ['Tensión total', f1(v.s) + ' MPa frente a ' + f1(v.sadm) + ' MPa admisibles'],
     ['Aprovechamiento', f0(100 * v.aprov) + ' %'],
     ['Veredicto', v.cumple ? 'CUMPLE' : 'NO CUMPLE'],
@@ -513,17 +515,18 @@ function recintoDelFoso(F, m) {
   if (F.codales.length) {
     s += `<h3>Codales interiores</h3>`;
     s += tabla(['Dirección', 'Número', 'Longitud (m)', 'Banda tributaria (m)',
-                'Perfil', 'N (kN)', 'Nb,Rd (kN)', 'Veredicto'],
+                'Perfil', 'N (kN)', 'N resistente (kN)', 'Veredicto'],
       F.codales.map(c => [
         'Cruzan ' + c.direccion, f0(c.n), f2(c.longitud), f2(c.trib),
         c.perfil ? c.perfil.nom : '—', f1(c.N),
-        c.pandeo ? f1(c.pandeo.NbRd) : '—',
+        c.pandeo ? f1(c.pandeo.NbRdEf) : '—',
         c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
     s += `<p class="nota">El codal se comprueba a pandeo por su eje débil con la luz libre del
       recinto, sin descontar el canto de las vigas contra las que topa, lo que queda del lado
       seguro; curva c de EN 1993-1-1. Se dispone con el alma vertical, de modo que
       ese pandeo ocurre en horizontal, paralelo al fondo de la excavación, que es donde se
-      puede arriostrar y donde no lo agrava el peso propio. Acero de codales: ${f2(F.aceroCodales)} t.</p>`;
+      puede arriostrar. El peso propio lo flecta sobre el eje fuerte y se suma al pandeo
+      (N/Nb,Rd + M/MRd ≤ 1). Acero de codales: ${f2(F.aceroCodales)} t.</p>`;
   }
 
   s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 3 · Planta del recinto, con el

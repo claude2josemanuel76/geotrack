@@ -151,11 +151,15 @@ export function cargaHundimiento({ B, e, V, H, D, suelo, q0, gamma, und, empotra
   const Bs = B - 2 * Math.abs(e);
   if (!(Bs > 0) || !(V > 0)) return { qh: 0, Bs: Math.max(Bs, 0) };
   const tD = Math.max(H, 0) / V;
+  /* factores de profundidad (F.1.1.1.1): no con menos de 2 m de tierras
+     sobre la base, y con D no mayor que 2·B*; dc el de la figura F.2 */
+  const conD = !!empotramiento && D >= 2;
+  const aD = conD ? Math.atan(Math.min(D, 2 * Bs) / Bs) : 0;
   if (und) {
     const cu = suelo.cu;
     const ic = 0.5 * (1 + Math.sqrt(Math.max(1 - Math.max(H, 0) / (Bs * cu), 0)));
-    const dc = empotramiento ? 1 + 0.34 * Math.atan(D / Bs) : 1;
-    return { qh: (2 + Math.PI) * cu * dc * ic + q0, Bs, Nc: 2 + Math.PI, ic, dc };
+    const dc = 1 + 0.34 * aD;
+    return { qh: (2 + Math.PI) * cu * dc * ic + q0, Bs, Nc: 2 + Math.PI, ic, dc, conD };
   }
   const f = rad(suelo.phi);
   const Nq = Math.exp(Math.PI * Math.tan(f)) * Math.tan(Math.PI / 4 + f / 2) ** 2;
@@ -164,12 +168,12 @@ export function cargaHundimiento({ B, e, V, H, D, suelo, q0, gamma, und, empotra
   const iq = Math.max(1 - 0.7 * tD, 0) ** 3, ig = Math.max(1 - tD, 0) ** 3;
   const ic = Nq > 1 ? (iq * Nq - 1) / (Nq - 1) : 1;
   let dq = 1, dc = 1;
-  if (empotramiento && f > 0) {
-    dq = 1 + 2 * Math.tan(f) * (1 - Math.sin(f)) ** 2 * Math.atan(D / Bs);
-    dc = dq - (1 - dq) / (Nc * Math.tan(f));
+  if (conD && f > 0) {
+    dq = 1 + 2 * Math.tan(f) * (1 - Math.sin(f)) ** 2 * aD;
+    dc = 1 + 0.34 * aD;
   }
   const qh = suelo.c * Nc * dc * Math.max(ic, 0) + q0 * Nq * dq * iq + 0.5 * Bs * gamma * Ng * ig;
-  return { qh, Bs, Nq, Nc, Ng, iq, ig, ic, dq, dc };
+  return { qh, Bs, Nq, Nc, Ng, iq, ig, ic, dq, dc, conD };
 }
 
 /** Reparto de tensiones bajo la zapata (trapecio o triángulo). */
@@ -234,26 +238,36 @@ export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
     : Math.max(Nn, 0) * Math.tan(rad(hip.deltaBase * Lb.phi)) + hip.adhBase * Lb.c * Bc;
   const FSd = Hd > 0 ? (Rbase + Rfr) / Hd : Infinity;
 
-  /* --- hundimiento --- */
+  /* --- hundimiento (CTE DB SE-C, anejo F) --- */
   const ywF = G.yF - agua.nfI, ywT = G.Htot - agua.nfT;
-  const conAgua = ywF >= 0 || ywT >= 0;
-  /* sobrecarga de tierras al nivel de la base, del lado de delante */
-  let q0 = 0;
+  /* tierras al nivel de la base, del lado de delante: en efectivas con
+     drenaje y en totales sin drenaje (F.1.1.2.3) */
+  let q0E = 0, q0T = 0;
   {
     const n = Math.max(1, Math.ceil(G.yF / 0.05)), dy = G.yF / n;
     for (let k = 0; k < n; k++) {
       const y = (k + 0.5) * dy;
       const Lq = estratoEn(estratos, G.Htot - y);
-      q0 += (y < ywF ? Lq.gs - GW : Lq.g) * dy;
+      q0E += (y < ywF ? Lq.gs - GW : Lq.g) * dy;
+      q0T += (y < ywF ? Lq.gs : Lq.g) * dy;
     }
   }
-  const gammaB = conAgua ? Lb.gs - GW : Lb.g;
+  /* el peso bajo la base (F.16), con el agua más alta de las dos: sumergido si
+     llega a la base, aparente si queda a más de B* por debajo, y entre medias
+     interpolado */
+  const yw = Math.max(ywF, ywT), gSum = Lb.gs - GW;
+  const gammaBajo = Bs => (yw >= 0 ? gSum : -yw >= Bs ? Lb.g : gSum + (-yw / Bs) * (Lb.g - gSum));
   const hunds = bases.map(b => {
-    const h = cargaHundimiento({ B: G.B, e: b.e, V: b.V, H: Hd, D: G.yF, suelo: Lb, q0, gamma: gammaB,
+    /* sin drenaje, en tensiones totales: la carga sin descontar la subpresión */
+    const V = und ? b.V + F.U : b.V;
+    const e = und ? G.B / 2 - (V > 0 ? (b.Mo + F.U * F.xU) / V : 0) : b.e;
+    const q0 = und ? q0T : q0E;
+    const gamma = gammaBajo(Math.max(G.B - 2 * Math.abs(e), 0.01));
+    const h = cargaHundimiento({ B: G.B, e, V, H: Hd, D: G.yF, suelo: Lb, q0, gamma,
                                  und, empotramiento: hip.empotramiento });
-    const sigmaRef = h.Bs > 0 ? b.V / h.Bs : Infinity;
-    return { ...h, q0, gamma: gammaB, sigmaRef, und, suelo: Lb.n, V: b.V, e: b.e, conQ: b.conQ,
-             FS: sigmaRef > 0 ? h.qh / sigmaRef : Infinity };
+    const sigmaRef = h.Bs > 0 ? V / h.Bs : Infinity;
+    return { ...h, q0, gamma, sigmaRef, und, suelo: Lb.n, V, e, conQ: b.conQ,
+             totales: und && F.U > 0, FS: sigmaRef > 0 ? h.qh / sigmaRef : Infinity };
   });
   const hund = hunds.reduce((a, b) => (b.FS < a.FS ? b : a));
 

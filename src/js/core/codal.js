@@ -9,7 +9,9 @@
    que lo que manda es el pandeo. Se dispone con el ALMA VERTICAL
    —igual que en el foso—, de modo que el pandeo por su eje débil
    ocurre en horizontal, paralelo al fondo, que es donde se puede
-   arriostrar y donde no lo agrava el peso propio.
+   arriostrar y donde no lo agrava el peso propio. El peso sí lo
+   flecta sobre el eje fuerte, y esa flexión se suma al pandeo
+   (interacción lineal, del lado seguro).
 
    Con separación libre el programa no se queda en el perfil más
    ligero: busca el que menos acero deja por metro de muro, que
@@ -17,21 +19,10 @@
    a menudo sale más barato que uno pequeño muy repetido.
    ============================================================ */
 import { VIGAS, vigaPorNombre } from './catalogos.js';
-import { chiPandeo } from './foso.js';
-
-const E_ACERO = 210000;            // MPa
-
-/** Resistencia a pandeo de una barra, eje débil, curva c de EN 1993-1-1. */
-export function pandeoBarra(v, longitud, sadm, fy) {
-  if (!v || !(v.Iz > 0) || !(v.A > 0)) return null;
-  const i = Math.sqrt(v.Iz / v.A);                       // cm
-  const lambda1 = Math.PI * Math.sqrt(E_ACERO / fy);
-  const lam = (longitud * 100) / i;
-  const lamB = lam / lambda1;
-  const chi = chiPandeo(lamB);
-  return { i, lambda: lam, lambdaBarra: lamB, chi,
-           NbRd: chi * v.A * 100 * sadm / 1000 };        // kN
-}
+/* Pandeo por el eje débil más la flexión del peso propio: la misma
+   comprobación que los codales del foso. */
+import { pandeoBarra } from './foso.js';
+export { pandeoBarra };
 
 /**
  * Codales de una pantalla corrida.
@@ -68,17 +59,17 @@ export function calcularCodales(R, cfg) {
     const opciones = (impuesto ? [impuesto] : VIGAS).map(v => {
       const p = pandeoBarra(v, luz, sadm, fy);
       if (!p) return null;
-      const sMax = Rh > 0.01 ? p.NbRd / Rh : sepMax;
+      const sMax = Rh > 0.01 ? p.NbRdEf / Rh : sepMax;
       const sep = sepFija || Math.min(sMax, sepMax);
       if (sep < 0.99) return null;                       // menos de un metro no es practicable
       if (!impuesto && p.lambda > lambdaMax) return null;  // demasiado esbelto para montarlo
       return { v, p, sep, N: Rh * sep,
-               cumple: Rh * sep <= p.NbRd * 1.001,
+               cumple: Rh * sep <= p.NbRdEf * 1.001,
                kgm: v.kg * luz / sep };                  // kg de codal por metro de muro
     }).filter(Boolean);
 
     const aptas = opciones.filter(x => x.cumple).sort((a, b) => a.kgm - b.kgm);
-    const el = aptas[0] || opciones.sort((a, b) => b.p.NbRd - a.p.NbRd)[0] || null;
+    const el = aptas[0] || opciones.sort((a, b) => b.p.NbRdEf - a.p.NbRdEf)[0] || null;
     if (!el) {
       avisos.push('Nivel ' + (i + 1) + ': ningún perfil del catálogo cruza '
         + luz.toFixed(2).replace('.', ',') + ' m con esa carga; hay que apear el codal '
@@ -92,8 +83,9 @@ export function calcularCodales(R, cfg) {
       + lambdaMax + '; en obra no es montable.');
     return {
       z: a.z, Rh, luz, perfil: el.v, sep: el.sep, porMetro: 1 / el.sep,
-      N: el.N, NbRd: el.p.NbRd, chi: el.p.chi, lambdaBarra: el.p.lambdaBarra,
-      i: el.p.i, aprov: el.N / Math.max(el.p.NbRd, 1e-9), cumple: el.cumple,
+      N: el.N, NbRd: el.p.NbRd, NbRdEf: el.p.NbRdEf, Mpp: el.p.Mpp, usoM: el.p.usoM,
+      chi: el.p.chi, lambdaBarra: el.p.lambdaBarra,
+      i: el.p.i, aprov: el.N / Math.max(el.p.NbRdEf, 1e-9), cumple: el.cumple,
       kgm: el.kgm, n: Lm > 0 ? Math.floor(Lm / el.sep) + 1 : null,
       kgTot: Lm > 0 ? (Math.floor(Lm / el.sep) + 1) * luz * el.v.kg : null,
       automatica: !sepFija,

@@ -13,15 +13,25 @@ import { armarMuro, medirMuro } from './armado.js';
 import { estabilidadGlobalMuro } from './global.js';
 import { dimensionarMuro } from './dimensionado.js';
 
+/* Coeficientes de las acciones en el armado con el marco CTE: la tabla 2.1
+   da γE = 1,6 para la capacidad estructural (1,8 con control de ejecución
+   reducido); el Código Estructural, 1,35·G + 1,5·Q. */
+export const ARMADO_CTE = {
+  cte: { gG: 1.6, gQ: 1.6, nom: 'CTE DB SE-C, tabla 2.1 · γE = 1,6 (control normal o intenso)' },
+  cteReducido: { gG: 1.8, gQ: 1.8, nom: 'CTE DB SE-C, tabla 2.1 · γE = 1,8 (control reducido)' },
+  ce: { gG: 1.35, gQ: 1.5, nom: 'Código Estructural · 1,35·G + 1,5·Q' },
+};
+
 /** Lo que se exige, según el marco elegido. */
 export function exigenciasMuro(n = {}) {
   if (n.marco === 'man') {
     return { ref: 'Criterios del redactor', vuelco: +n.vuelco || 2, desliz: +n.desliz || 1.5,
              hund: +n.hund || 3, glo: +n.glo || 1.8, gG: +n.gG || 1.35, gQ: +n.gQ || 1.5,
-             excentricidad: +n.excentricidad || 6 };
+             excentricidad: +n.excentricidad || 6, armado: 'Coeficientes del redactor' };
   }
+  const A = ARMADO_CTE[n.armado] || ARMADO_CTE.cte;
   return { ref: 'CTE DB SE-C, tabla 2.1 · situación persistente', vuelco: 2.0, desliz: 1.5, hund: 3.0,
-           glo: 1.8, gG: 1.35, gQ: 1.50, excentricidad: +n.excentricidad || 6 };
+           glo: 1.8, gG: A.gG, gQ: A.gQ, excentricidad: +n.excentricidad || 6, armado: A.nom };
 }
 
 /** El contexto de cálculo que usan empujes, estabilidad y armado. */
@@ -128,6 +138,10 @@ export function calcularMuro(m) {
     const flojos = m.estratos.filter(s => s.phi > 0 && s.phi <= G.terreno.beta);
     if (flojos.length) avisos.push(`El talud del trasdós (${G.terreno.beta}º) es más empinado que el rozamiento de `
       + `${flojos.map(s => s.n).join(', ')}: se ha calculado con β = φ − 1º y hay que revisar el talud aparte.`);
+  }
+  if (m.hip.empotramiento && m.cimiento.modo !== 'admisible' && G.yF < 2) {
+    avisos.push('No se aplican los factores de profundidad del hundimiento: el CTE (F.1.1.1.1) no los '
+      + `admite con menos de 2 m de tierras sobre la base (aquí ${f2(G.yF)} m).`);
   }
   arm.avisos.forEach(a => avisos.push(a));
 

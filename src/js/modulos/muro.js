@@ -324,7 +324,7 @@ function pasoNormativa(c) {
   else {
     const d = document.createElement('div');
     d.style.cssText = 'grid-column:1/-1';
-    casilla(d, 'Contar la profundidad del cimiento (factores de profundidad)', h, 'empotramiento');
+    casilla(d, 'Contar la profundidad del cimiento (solo con 2 m o más de tierras sobre la base)', h, 'empotramiento');
     r1.appendChild(d);
   }
 
@@ -353,7 +353,17 @@ function pasoNormativa(c) {
 
   subtitulo(c, 'Armado');
   const r3 = rejilla(c);
+  if (n.marco !== 'man') {
+    campo(r3, 'Acciones en el armado', n, 'armado', { ancho: true, opciones: [
+      ['cte', 'CTE · γE 1,6 (control normal)'],
+      ['cteReducido', 'CTE · γE 1,8 (control reducido)'],
+      ['ce', 'Código Estructural · 1,35 / 1,5'],
+    ]}).addEventListener('input', () => pintarPaso());
+  }
   campo(r3, 'ψ2 de las sobrecargas (fisuración)', h, 'psi2', { tipo: 'number', paso: '0.1' });
+  if (S.m.geom.modo === 'auto') {
+    campo(r3, 'Cuantía máxima en el arranque del alzado (%)', h, 'rhoMax', { tipo: 'number', paso: '0.1' });
+  }
   const d3 = document.createElement('div');
   d3.style.cssText = 'grid-column:1/-1';
   casilla(d3, 'Juntas verticales de contracción a 7,5 m o menos (la mitad de cuantía horizontal)', h, 'juntas');

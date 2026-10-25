@@ -62,12 +62,18 @@ export function modeloPorDefecto() {
     /* frente: resistencia de las tierras de delante, 'ninguna', 'reposo',
        'pasivo' o 'reducido' (pasivo por redPasivo). empuje: 'activo' o
        'reposo' (muro que no puede girar). */
+    /* rhoMax: cuantía máxima (%) de la armadura vertical en el arranque del
+       alzado con que el dimensionado automático da por bueno un espesor; 0,6 %
+       deja espesores del orden de H/12, los habituales */
     hip: { empuje: 'activo', frente: 'ninguna', redPasivo: 0.5, deltaBase: 0.67, adhBase: 0,
            adhCu: 0.5, tierrasPuntera: true, empotramiento: false, optMin: true,
-           psi2: 0.3, juntas: true },
+           psi2: 0.3, juntas: true, rhoMax: 0.6 },
     cimiento: { modo: 'analitico', sadm: 200 },
+    /* armado (con el marco CTE): 'cte' γE 1,6 de la tabla 2.1 (control normal
+       o intenso), 'cteReducido' 1,8 (control reducido) o 'ce' 1,35·G + 1,5·Q
+       del Código Estructural */
     normativa: { marco: 'cte', vuelco: 2.0, desliz: 1.5, hund: 3.0, glo: 1.8, excentricidad: 6,
-                 gG: 1.35, gQ: 1.50 },
+                 gG: 1.35, gQ: 1.50, armado: 'cte' },
   };
 }
 
@@ -129,6 +135,8 @@ export function validar(m) {
       err.push('Terreno del trasdós: falta la altura del talud.');
     if (T.forma === 'berma-talud' && !(+T.b > 0)) err.push('Terreno del trasdós: falta el ancho de la berma.');
   }
+  if (g.modo === 'auto' && !(+m.hip.rhoMax >= 0.3 && +m.hip.rhoMax <= 2))
+    err.push('La cuantía máxima del alzado en automático debe estar entre 0,3 y 2 %.');
   if (m.cimiento.modo === 'admisible' && !(m.cimiento.sadm > 0))
     err.push('Falta la tensión admisible del terreno de cimentación.');
   const ex = +m.normativa.excentricidad;

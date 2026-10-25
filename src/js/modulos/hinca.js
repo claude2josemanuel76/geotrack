@@ -780,6 +780,7 @@ function bloqueCodales(p, K) {
     if (x.n) dato(b, 'Número de codales', x.n + ' en ' + f1(S.m.geom.Lm) + ' m');
     dato(b, 'Axil por codal', f1(x.N) + ' kN');
     dato(b, 'Resistencia a pandeo Nb,Rd', f1(x.NbRd) + ' kN');
+    dato(b, 'Con la flexión del peso propio', f1(x.NbRdEf) + ' kN');
     dato(b, 'Esbeltez reducida · χ', f2(x.lambdaBarra) + ' · ' + f2(x.chi));
     dato(b, 'Acero', f1(x.kgm) + ' kg por metro de muro'
       + (x.kgTot ? ' · ' + f2(x.kgTot / 1000) + ' t en total' : ''));
@@ -840,8 +841,8 @@ function bloqueFoso(p, F) {
   if (vg) {
     dato(b, 'Viga de coronación', vg.viga.nom, true);
     dato(b, 'Momento de cálculo', f1(vg.peor.M) + ' kN·m');
-    dato(b, 'Axil de cálculo', f1(Math.max(...F.lados.map(x => x.N))) + ' kN');
-    dato(b, 'σ = M/Wy + N/A', f1(vg.s) + ' de ' + f1(vg.sadm) + ' MPa');
+    dato(b, 'Axil de cálculo', f1(vg.peor.N) + ' kN');
+    dato(b, 'σ = M/Wy + N/(χ·A)', f1(vg.s) + ' de ' + f1(vg.sadm) + ' MPa');
     dato(b, 'Aprovechamiento', Math.round(100 * vg.aprov) + ' %');
     dato(b, 'Acero del anillo', f2(F.acero) + ' t');
   }
@@ -850,7 +851,7 @@ function bloqueFoso(p, F) {
   F.codales.forEach(c => dato(b,
     c.n + (c.n > 1 ? ' codales de ' : ' codal de ') + f2(c.longitud) + ' m'
       + (c.perfil ? ' · ' + c.perfil.nom : ''),
-    'N ' + f1(c.N) + (c.pandeo ? ' de ' + f1(c.pandeo.NbRd) + ' kN' : ' kN')));
+    'N ' + f1(c.N) + (c.pandeo ? ' de ' + f1(c.pandeo.NbRdEf) + ' kN' : ' kN')));
   if (F.aceroCodales > 0) dato(b, 'Acero de codales', f2(F.aceroCodales) + ' t');
 }
 

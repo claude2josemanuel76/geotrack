@@ -6,8 +6,9 @@
    las dimensiones más económicas que cumplen todo:
 
    1. el espesor del alzado en la base, el menor que resiste el
-      empuje con una cuantía razonable (ρ ≤ 1 %), sin armadura de
-      cortante y con la fisura limitada;
+      empuje con una cuantía razonable (la máxima de los criterios,
+      0,6 % por defecto), sin armadura de cortante y con la fisura
+      limitada;
    2. el ancho de la zapata y el reparto entre puntera y talón, el
       menor ancho con el que pasan vuelco, deslizamiento,
       excentricidad y hundimiento (a igualdad, el reparto con más
@@ -34,10 +35,12 @@ function margen(V, EX) {
   return Math.min(...m);
 }
 
-/** Espesor del alzado en la base. */
+/** Espesor del alzado en la base: el menor con la cuantía de arranque por
+    debajo de la máxima fijada en los criterios. */
 function espesorBase(m, EX) {
   const g = m.geom;
   const fases = fasesDe(m);
+  const rhoMax = (+m.hip.rhoMax || 0.6) / 100;
   let ultimo = null;
   for (let tb = r5(Math.max(+g.tc, 0.25)); tb <= 2.0 + 1e-9; tb = r5(tb + 0.05)) {
     const G = geometria({ ...g, tb, hz: 0.6, Lp: g.plantilla === 'L' ? 0 : 0.8, B: tb + (g.plantilla === 'Linv' ? 0.8 : 2.0) });
@@ -48,7 +51,7 @@ function espesorBase(m, EX) {
     if (!A || !A.vertical) continue;
     const rho = A.AsFlexBase / (1000 * A.dBase);
     const ok = arm.comp.filter(x => x.g === 'alzado' && !/Anclaje/.test(x.c)).every(x => x.ok);
-    if (ok && rho <= 0.010) return { tb, arm };
+    if (ok && rho <= rhoMax) return { tb, arm };
   }
   return { tb: null, arm: ultimo };
 }

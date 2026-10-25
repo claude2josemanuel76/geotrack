@@ -110,6 +110,7 @@ function entradaDatos(R, m) {
     ['Estabilidad global', 'Bishop simplificado con círculos que pasan bajo la zapata'],
     ['Hormigón armado', 'Código Estructural (UNE-EN 1992-1-1): flexión con el diagrama rectangular, '
       + 'cortante sin armadura transversal y fisuración según 7.3.4'],
+    ['Acciones en el armado', EX.armado || `${f2(EX.gG)}·G + ${f2(EX.gQ)}·Q`],
     ['Situaciones', fases.length > 1
       ? 'corto plazo (cu, tensiones totales) y largo plazo (c′ y φ′, tensiones efectivas)'
       : 'largo plazo (c′ y φ′, tensiones efectivas)'],
@@ -144,8 +145,10 @@ function datosMuro(R, m) {
   const { G } = R, mat = R.V.ctx.mat;
   const pl = PLANTILLAS.find(p => p.id === G.plantilla) || { nom: G.plantilla };
   let s = `<h3>Geometría del muro</h3>`;
-  s += `<p>${esc(pl.nom)} · dimensiones ${R.dims ? 'obtenidas por el programa, en múltiplos de 5 cm'
-                                               : 'fijadas por el redactor'}.</p>`;
+  s += `<p>${esc(pl.nom)} · dimensiones ${R.dims
+    ? `obtenidas por el programa, en múltiplos de 5 cm, con el alzado a no más del `
+      + `${f1(+m.hip.rhoMax || 0.6)} % de cuantía en el arranque`
+    : 'fijadas por el redactor'}.</p>`;
   const inclinado = G.tb <= G.tc + 1e-9 ? 'ninguno: espesor constante'
     : (G.cara === 'intrados' ? 'la cara vista' : 'el trasdós');
   s += tabla(['Dimensión', 'Símbolo', 'Valor'], [
@@ -305,6 +308,8 @@ function estabilidad(R, m) {
   } else {
     s += `<h3>Hundimiento</h3>` + lista([
       ['Estrato de apoyo', Hd.suelo + (Hd.und ? ', a corto plazo con cu' : '')],
+      ...(Hd.und ? [['Análisis', 'sin drenaje, en tensiones totales: q0 total y la carga sin descontar '
+        + 'la subpresión (CTE F.1.1.2)']] : []),
       ...(conSobre && Hd.conQ !== undefined ? [['Disposición pésima', sobre(Hd)]] : []),
       ['Ancho equivalente', `B* = B − 2e = ${f2(Hd.Bs)} m`],
       ['Tierras al nivel de la base, delante', `q0 = ${f1(Hd.q0)} kPa`],

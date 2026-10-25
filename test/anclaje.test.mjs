@@ -187,11 +187,14 @@ ok(Rlargo.avisos.some(x => x.includes('media luz')), 'y hay que decir por dónde
 console.log('14 luz → 4 m: ' + corto2.perfil.nom + ' χ ' + f2(corto2.chi) + ' · 8 m: '
   + largo2.perfil.nom + ' χ ' + f2(largo2.chi) + ' · 12 m: ninguno, demasiado esbelto');
 
-/* 15 · con separación libre se busca el acero mínimo, no el perfil más ligero */
+/* 15 · con separación libre se busca el acero mínimo, no el perfil más ligero;
+       el axil útil es el del pandeo descontada la flexión del peso propio:
+       Nb,Rd·(1 − M/MRd), con M = p·L²/8 */
 const libre = conCodal(8).codales.niveles[0];
 const mejorAMano = VIGAS.map(v => {
   const pb = pandeoBarra(v, 8, 275 / 1.5, 275);
-  const sep = Math.min(pb.NbRd / libre.Rh, 6);
+  const M = v.kg * 9.81 / 1000 * 64 / 8, MRd = v.Wy * 275 / 1.5 / 1000;
+  const sep = Math.min(pb.NbRd * (1 - M / MRd) / libre.Rh, 6);
   return sep >= 0.99 && pb.lambda <= 150 ? { v, sep, kgm: v.kg * 8 / sep } : null;
 }).filter(Boolean).sort((a, b) => a.kgm - b.kgm)[0];
 ok(mejorAMano && mejorAMano.v.nom === libre.perfil.nom,
