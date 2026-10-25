@@ -207,7 +207,8 @@ function verificaciones(R, m, version) {
   s += `<h3>Alcance</h3><p class="nota">Herramienta de predimensionamiento y comprobación. No sustituye al proyecto ni al `
      + `estudio geotécnico, del que deben salir los parámetros del terreno. Placa delgada de canto constante; no se `
      + `consideran el sismo, las fases de construcción ni la interacción con la estructura. Los momentos de pico bajo los `
-     + `pilares pueden redistribuirse en proyecto.</p>`;
-  if (version) s += `<p class="nota">GeoTrack ${esc(version)} · Losas de cimentación.</p>`;
+     + `pilares pueden redistribuirse en proyecto. El módulo de losas está en pruebas: sus resultados deben `
+     + `contrastarse antes de usarlos en un proyecto.</p>`;
+  if (version) s += `<p class="nota">GeoTrack ${esc(version)} · Losas de cimentación (en pruebas).</p>`;
   return s;
 }

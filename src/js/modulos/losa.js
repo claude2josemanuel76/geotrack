@@ -357,6 +357,10 @@ function cabecera(p, t) {
 
 function pintarResultados(p) {
   const R = S.R;
+  const prueba = document.createElement('p');
+  prueba.className = 'en-pruebas-aviso';
+  prueba.innerHTML = '<b>En pruebas</b>Contrasta los resultados antes de usarlos en un proyecto.';
+  p.appendChild(prueba);
   if (!R || !R.malla) { aviso(p, 'Todavía no hay resultado. Pulsa Calcular.'); return; }
   const terreno = R.comp.filter(x => x.g === 'terreno'), armado = R.comp.filter(x => x.g === 'armado');
   const punz = R.comp.filter(x => x.g === 'punzonamiento');

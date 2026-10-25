@@ -9,13 +9,9 @@ import hinca from './hinca.js';
 import muro from './muro.js';
 import losaModulo from './losa.js';
 
-/* El módulo de losas está en desarrollo: en la aplicación instalada sale como
-   «Próximamente», salvo que se active el modo de desarrollo
-   (localStorage «hinca-desarrollo» = «1»). */
-const enDesarrollo = (() => {
-  try { return !!globalThis.localStorage && globalThis.localStorage.getItem('hinca-desarrollo') === '1'; } catch { return false; }
-})();
-const losa = { ...losaModulo, proximamente: !enDesarrollo };
+/* El módulo de losas ya se puede usar, pero está en pruebas: así lo dicen su
+   tarjeta de inicio, su panel de resultados y su nota de cálculo. */
+const losa = { ...losaModulo, enPruebas: true };
 
 export const MODULOS = [hinca, muro, losa];
 

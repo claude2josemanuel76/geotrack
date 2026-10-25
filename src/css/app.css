@@ -263,6 +263,13 @@ body.en-inicio #barra .modulos { display: none; }
   margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--borde-suave);
   font-weight: 600; color: var(--azul);
 }
+.tarjeta-modulo .en-pruebas, .en-pruebas-aviso b {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 9px; vertical-align: 2px;
+  font-size: 11px; font-weight: 600; color: #7a5200; background: #fdf1d6; border: 1px solid #ecd197;
+}
+.en-pruebas-aviso { margin: 0 0 8px; padding: 7px 10px; font-size: 12px; color: var(--texto-tenue);
+  background: #fffaf0; border: 1px solid #f0e0b8; border-radius: 3px; }
+.en-pruebas-aviso b { margin: 0 6px 0 0; }
 .tarjeta-modulo.proximamente { cursor: default; opacity: .62; }
 .tarjeta-modulo.proximamente .pie-modulo { color: var(--ambar); }
 .inicio-pie { display: flex; gap: 10px; margin-top: 22px; }

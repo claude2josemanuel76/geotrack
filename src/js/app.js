@@ -56,7 +56,7 @@ function pintarInicio() {
     b.className = 'tarjeta-modulo' + (mod.proximamente ? ' proximamente' : '');
     b.disabled = !!mod.proximamente;
     b.innerHTML = `<div class="croquis">${CROQUIS[mod.id] || ''}</div>
-      <div class="titulo-modulo">${mod.nombre}</div>
+      <div class="titulo-modulo">${mod.nombre}${mod.enPruebas ? ' <span class="en-pruebas">En pruebas</span>' : ''}</div>
       <div class="desc-modulo">${mod.descripcion || ''}</div>
       <div class="pie-modulo">${mod.proximamente ? 'Próximamente' : 'Empezar un proyecto nuevo'}</div>`;
     if (!mod.proximamente) b.onclick = () => nuevoProyecto(mod);
