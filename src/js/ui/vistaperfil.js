@@ -119,7 +119,7 @@ function panelCarril(R) {
     ['Momento de cálculo', f1(mj.M) + ' kN·m por ' + nEl],
     ['Aprovechamiento', f0(100 * mj.M / Math.max(Madm, 1e-9)) + ' %'],
     ['Separación adoptada', f2(mj.s) + ' m'],
-    ['Ancho eficaz del pasivo', 'mín(3·b, s) → factor ' + f2(mj.f)],
+    ['Ancho eficaz del pasivo', (R.EX && R.EX.geo5 ? '(1,5·b + 0,5 m)/s ≤ 1' : 'mín(3·b, s)') + ' → factor ' + f2(mj.f)],
     ['Longitud por ' + nEl, f2(mj.L) + ' m'],
     ['Número de ' + nEl + 'es', f0(mj.nCarr) + ' en ' + f1(R.inp.Lm) + ' m de pantalla'],
     ['Acero total', f2(mj.kgTot / 1000) + ' t'],

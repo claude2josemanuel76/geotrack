@@ -19,10 +19,14 @@ import { HORMIGONES, ACEROS_ARMAR, AMBIENTES, DIAMETROS, GAMMA_C, GAMMA_S,
 import { textoBarras } from '../core/muro/seccion.js';
 import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida, fuerzasMuroSVG, circuloMuroSVG } from '../ui/muro/dibujos.js';
 import { informeMuro } from '../ui/muro/informe.js';
+import { muro3D, camaraMuroInicial } from '../ui/muro/vista3d.js';
+import { montarOrbitaLibre, selectorTerreno } from '../ui/escena3d.js';
 import { S, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, ayuda, seccion, cuerpo,
          comprobaciones, dato, aviso, marcarSucio, pintarPaso, hacerCalculo } from '../ui/comun.js';
 import { tablaEstratos } from '../ui/estratos.js';
 import { selectorFormaTerreno } from '../ui/formasterreno.js';
+import { bloqueFichas, traerTerreno } from '../ui/fichas.js';
+import { abajo } from '../core/formato.js';
 
 /* ============================================================
    Pasos
@@ -166,12 +170,15 @@ function dimensionesObtenidas(c) {
   else if (G.plantilla === 'L') pares.push(['Talón', f2(G.Lt) + ' m']);
   else pares.push(['Puntera', f2(G.Lp) + ' m']);
   if (S.R.dims.ok) pares.push(['Manda', S.R.dims.gobierna]);
+  const alt = S.R.dims.alternativas;
+  if (alt && alt.length > 1) pares.push(['Canto', `el más económico de ${alt.length} probados · vuelo/canto ${f1(alt[S.R.dims.elegida].esbeltez)}`]);
   const caja = resumen(c, null, pares);
   if (S.caducado) {
     const p = document.createElement('p');
     p.textContent = 'Son las del último cálculo: pulsa Calcular para actualizarlas.';
     caja.appendChild(p);
   }
+  botonesAlternativas(caja, S.R.dims);
   const bt = document.createElement('button');
   bt.className = 'accion';
   bt.textContent = 'Pasar a dimensiones manuales';
@@ -179,6 +186,23 @@ function dimensionesObtenidas(c) {
   bt.style.marginTop = '8px';
   bt.onclick = pasarAManual;
   caja.appendChild(bt);
+}
+
+/* Las alternativas a una zapata que crece por el deslizamiento: diente o empuje activo. */
+function botonesAlternativas(caja, dims) {
+  (dims && dims.alternativas2 || []).forEach(a => {
+    const b = document.createElement('button');
+    b.className = 'accion';
+    b.style.margin = '8px 8px 0 0';
+    if (a.tipo === 'diente') {
+      b.textContent = `Añadir el diente (B = ${f2(a.B)} m)`;
+      b.onclick = () => { S.m.geom.diente = { ...a.diente }; marcarSucio(); pintarPaso(); hacerCalculo(); };
+    } else {
+      b.textContent = `Pasar a empuje activo (B = ${f2(a.B)} m)`;
+      b.onclick = () => { S.m.hip.empuje = 'activo'; marcarSucio(); pintarPaso(); hacerCalculo(); };
+    }
+    caja.appendChild(b);
+  });
 }
 
 function pasarAManual() {
@@ -195,6 +219,12 @@ function pasoTerreno(c) {
     columnas: ['n', 'e', 'dr', 'g', 'gs', 'phi', 'c', 'cu'],
     ayuda: 'De arriba abajo, desde la coronación del muro, que es la del terreno retenido. El último '
       + 'estrato se prolonga hasta donde haga falta.',
+  });
+  bloqueFichas(c, {
+    titulo: 'Terreno de una ficha',
+    texto: 'Trae los estratos de una ficha de cimentación (medidos desde su superficie, que aquí es la coronación). '
+      + 'Los niveles freáticos se revisan en el paso Agua.',
+    acciones: [{ t: 'Traer los estratos', f: f => traerTerreno(S.m, f) }],
   });
   const G = geometriaVista();
   if (!G || !S.m.estratos.length) return;
@@ -329,6 +359,13 @@ function pasoNormativa(c) {
     r1.appendChild(d);
   }
 
+  bloqueFichas(c, {
+    titulo: 'Tensión admisible de una ficha',
+    texto: 'Las fichas las crea el módulo de zapatas con la capacidad portante del terreno. Su σadm vale para una '
+      + 'cimentación de tamaño y profundidad parecidos a los de la zapata del muro.',
+    acciones: [{ t: 'Usar su σadm', f: f => { if (f.sadm > 0) { ci.modo = 'admisible'; ci.sadm = f.sadm; } } }],
+  });
+
   subtitulo(c, 'Empujes y rozamiento en la base');
   const r2 = rejilla(c);
   campo(r2, 'Empuje en el trasdós', h, 'empuje', { ancho: true, opciones: [
@@ -362,6 +399,11 @@ function pasoNormativa(c) {
     ]}).addEventListener('input', () => pintarPaso());
   }
   campo(r3, 'ψ2 de las sobrecargas (fisuración)', h, 'psi2', { tipo: 'number', paso: '0.1' });
+  campo(r3, 'Vertical de la cara vista', h, 'caraVista', { ancho: true, opciones: [
+    ['auto', 'Como el trasdós si añade poco acero; si no, a su separación'],
+    ['igual', 'Mismo diámetro y separación que el trasdós'],
+    ['separacion', 'Misma separación, diámetro según cuantía'],
+  ]});
   if (S.m.geom.modo === 'auto') {
     campo(r3, 'Cuantía máxima en el arranque del alzado (%)', h, 'rhoMax', { tipo: 'number', paso: '0.1' });
   }
@@ -406,6 +448,7 @@ function resumen(c, cab, pares) {
    ============================================================ */
 const VISTAS = [
   { id: 'seccion',     t: 'Sección del muro' },
+  { id: '3d',          t: 'Perspectiva 3D' },
   { id: 'estabilidad', t: 'Fuerzas y estabilidad' },
   { id: 'armado',      t: 'Plano de armado' },
   { id: 'esfuerzos',   t: 'Esfuerzos' },
@@ -428,10 +471,24 @@ function geometriaVista() {
 const vacio = t => `<div class="informe"><p class="ayuda perfil-aviso">${t}</p></div>`;
 let laminaEstabilidad = 'fuerzas';
 
+/* la perspectiva: su punto de vista y cómo se ve el terreno */
+const cam3D = camaraMuroInicial();
+let terreno3D = 'transparente';
+const en3D = () => !!S.mod && S.mod.id === 'muro' && S.vista === '3d';
+function pintar3D(c) {
+  const R = S.R && S.R.G ? S.R : null;
+  const G = R && !S.caducado ? R.G : geometriaVista();
+  if (!G) { c.innerHTML = vacio('Completa la geometría para ver el muro en perspectiva.'); return; }
+  c.innerHTML = `<div class="esfuerzos">${selectorTerreno(terreno3D)}${muro3D(S.m, G, cam3D, terreno3D)}</div>`;
+  c.style.cursor = 'grab'; c.style.touchAction = 'none';
+  c.querySelectorAll('[data-terreno]').forEach(b => { b.onclick = () => { terreno3D = b.dataset.terreno; pintar3D(c); }; });
+}
+
 function pintarVista(c) {
   c.style.cursor = '';
   c.style.touchAction = '';
   const R = S.R && S.R.G ? S.R : null;
+  if (S.vista === '3d') { pintar3D(c); return; }
   if (S.vista === 'informe') {
     c.innerHTML = informeMuro(R, S.m, S.version);
   } else if (S.vista === 'estabilidad') {
@@ -502,18 +559,19 @@ function pintarResultados(p) {
     bt.style.marginTop = '8px';
     bt.onclick = pasarAManual;
     b1.appendChild(bt);
+    botonesAlternativas(b1, R.dims);
   }
 
   /* ---------- estabilidad ---------- */
   seccion(p, 'Estabilidad', R.okEstabilidad);
   const b2 = cuerpo(p);
-  dato(b2, 'Vuelco', 'FS = ' + f2(V.vuelco.FS));
-  dato(b2, 'Deslizamiento', 'FS = ' + f2(V.desliz.FS));
+  dato(b2, 'Vuelco', 'FS = ' + abajo(V.vuelco.FS));
+  dato(b2, 'Deslizamiento', 'FS = ' + abajo(V.desliz.FS));
   dato(b2, 'Excentricidad', `${f2(Math.abs(V.base.e))} m · límite ${f2(V.base.eLim)} m`);
   dato(b2, 'Tensiones en la base', `${f1(V.base.smax)} · ${f1(V.base.smin)} kPa`);
   if (V.hund.modo === 'admisible') dato(b2, 'Uso de la tensión admisible', f0(100 * V.hund.util) + ' %');
-  else dato(b2, 'Hundimiento', 'FS = ' + f2(V.hund.FS));
-  if (R.glob) dato(b2, 'Estabilidad global', 'FS = ' + f2(R.glob.FS));
+  else dato(b2, 'Hundimiento', 'FS = ' + abajo(V.hund.FS));
+  if (R.glob) dato(b2, 'Estabilidad global', 'FS = ' + abajo(R.glob.FS));
   comprobaciones(b2, R.comp.filter(x => x.g === 'estabilidad' || x.g === 'global'));
 
   /* ---------- el alzado ---------- */
@@ -525,6 +583,7 @@ function pintarResultados(p) {
     if (Az.refuerzo) dato(b3, 'Refuerzo de arranque', `${textoBarras(Az.refuerzo)} · ${f2(Az.refuerzo.h)} m`);
     dato(b3, 'Vertical de la cara vista', textoBarras(Az.frente));
     dato(b3, 'Horizontal, cada cara', textoBarras(Az.horiz));
+    if (Az.coronacion) dato(b3, 'Coronación', `patillas de ${f0(Az.coronacion.patilla)} mm · ${Az.coronacion.n} Ø${Az.coronacion.phi}`);
     dato(b3, 'Md en el arranque', f1(Az.Md[Az.Md.length - 1]) + ' kN·m/m');
     dato(b3, 'Vd en el arranque', f1(Az.Vd[Az.Vd.length - 1]) + ' kN/m');
   }
@@ -577,6 +636,8 @@ export default {
   calcular() { S.F = null; S.R = calcularMuro(S.m); },
   pintarVista,
   pintarResultados,
+  montarOrbita: () => montarOrbitaLibre({ activa: en3D, camara: () => cam3D, inicial: camaraMuroInicial,
+    repintar: () => pintar3D(document.querySelector('#lienzoContenido')) }),
   /* las dimensiones obtenidas y el estrato de apoyo salen en sus pasos */
   trasCalcular: () => { if (S.paso === 'geometria' || S.paso === 'terreno') pintarPaso(); },
   /* El nivel freático del estudio, medido desde la coronación: delante queda

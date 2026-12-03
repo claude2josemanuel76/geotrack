@@ -9,6 +9,8 @@
    ============================================================ */
 import { SUELOS } from '../core/catalogos.js';
 import { S, titulo, marcarSucio, alCambiar, pintarPaso, importarGeotecnico } from './comun.js';
+import { editarSuelo, selectorCatalogo } from './suelo.js';
+import { deltaGrados } from '../core/suelos.js';
 
 export const COLUMNAS_ESTRATOS = [
   ['Estrato', 'n', 'texto', 200],
@@ -20,7 +22,7 @@ export const COLUMNAS_ESTRATOS = [
   ['c′ (kPa)', 'c', 'num', 68],
   ['cu (kPa)', 'cu', 'num', 70],
   ['N SPT', 'N', 'num', 62],
-  ['δ/φ′', 'dd', 'num', 60],
+  ['δ (°)', 'dd', 'delta', 72],
   ['kh (kN/m³)', 'kh', 'num', 86],
   /* optativas: solo salen si el módulo las pide (la deformabilidad y la
      consolidación, para las losas) */
@@ -42,17 +44,14 @@ export function tablaEstratos(c, o = {}) {
 
   const añadir = document.createElement('div');
   añadir.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:9px;flex-wrap:wrap';
-  const sel = document.createElement('select');
-  sel.style.cssText = 'padding:4px 6px;border:1px solid var(--borde);border-radius:2px;min-width:230px';
-  SUELOS.forEach((s, i) => {
-    const op = document.createElement('option');
-    op.value = i; op.textContent = s.n;
-    sel.appendChild(op);
-  });
+  /* el catálogo, por familias, con los parámetros de GEO5 */
+  const sel = selectorCatalogo(null);
+  sel.style.cssText = 'padding:4px 6px;border:1px solid var(--borde);border-radius:2px;min-width:260px';
   const bt = document.createElement('button');
   bt.className = 'accion'; bt.textContent = 'Añadir estrato';
   bt.onclick = () => {
-    S.m.estratos.push({ ...SUELOS[+sel.value], e: 2.0 });
+    const { origen, ...base } = SUELOS[+sel.value];
+    S.m.estratos.push({ ...base, e: 2.0 });
     marcarSucio(); pintarPaso(); alCambiar();
   };
   const btImp = document.createElement('button');
@@ -75,6 +74,7 @@ export function tablaEstratos(c, o = {}) {
     trh.appendChild(th);
   });
   trh.appendChild(document.createElement('th'));
+  trh.appendChild(document.createElement('th'));
   thead.appendChild(trh); tab.appendChild(thead);
 
   const tb = document.createElement('tbody');
@@ -91,18 +91,37 @@ export function tablaEstratos(c, o = {}) {
           if (s.dr === v) op.selected = true;
           ctrl.appendChild(op);
         });
+      } else if (tipo === 'delta') {
+        /* δ en grados, como en GEO5; se guarda como fracción de φ′ */
+        ctrl = document.createElement('input');
+        ctrl.type = 'number'; ctrl.step = 'any';
+        ctrl.value = +s.phi > 0 && s.dd != null ? Math.round(deltaGrados(s) * 10) / 10 : '';
+        ctrl.title = +s.phi > 0 ? 'δ/φ′ = ' + (+s.dd || 0).toFixed(2).replace('.', ',') : '';
       } else {
         ctrl = document.createElement('input');
         if (tipo === 'num') { ctrl.type = 'number'; ctrl.step = 'any'; }
         ctrl.value = s[k] ?? '';
       }
       ctrl.addEventListener('input', () => {
-        s[k] = tipo === 'num' ? (ctrl.value === '' ? null : +ctrl.value) : ctrl.value;
+        if (tipo === 'delta') { if (+s.phi > 0 && ctrl.value !== '') s.dd = +ctrl.value / +s.phi; }
+        else s[k] = tipo === 'num' ? (ctrl.value === '' ? null : +ctrl.value) : ctrl.value;
         marcarSucio(); alCambiar();
       });
       td.appendChild(ctrl);
       tr.appendChild(td);
     });
+    /* la ficha completa del suelo, como el cuadro «Suelo» de GEO5 */
+    const tdf = document.createElement('td');
+    const fi = document.createElement('button');
+    fi.className = 'accion'; fi.textContent = 'Ficha…';
+    fi.title = 'Todos los parámetros del suelo (clasificación, K0, Eoed, consolidación…)';
+    fi.onclick = async () => {
+      const r = await editarSuelo(s, { conEspesor: true });
+      if (!r) return;
+      S.m.estratos[i] = r;
+      marcarSucio(); pintarPaso(); alCambiar();
+    };
+    tdf.appendChild(fi); tr.appendChild(tdf);
     const tdx = document.createElement('td');
     const x = document.createElement('button');
     x.className = 'quitar'; x.textContent = '×'; x.title = 'Quitar estrato';

@@ -17,12 +17,17 @@
    basta con llamar a cargarCatalogos() antes de calcular.
    ============================================================ */
 
+import { CAMPOS_NUM, CAMPOS_TEXTO } from './suelos.js';
+import { normalizarVehiculo } from './losa/vehiculos.js';
+import { geometriaCelosia } from './celosia.js';
 export let PERFILES = [];
 export let CARRILES = [];
 export let HINCADOS = [];   // perfiles metálicos hincados
 export let SUELOS = [];
 export let ACEROS = [];
 export let VIGAS = [];
+export let CELOSIAS = [];   // solo para los codales del foso
+export let VEHICULOS = [];  // de cálculo, para el tráfico sobre las losas
 export let GRADO_POR_FY = {};
 export let ORIGENES = [];
 
@@ -100,18 +105,77 @@ function normalizarViga(v, origen, avisos) {
            Iz: num(v.Iz), Wz: num(v.Wz), kg: num(v.kg), origen };
 }
 
+/**
+ * Codal de celosía. Plana (la habitual): dos cordones, arriba y abajo, con
+ * el alma horizontal, y diagonales en su plano, que es vertical. Cuadrada
+ * (último recurso): cuatro angulares en las esquinas y diagonales en las
+ * cuatro caras. Solo sirve como codal del foso. El peso, si no se da, lo
+ * calcula celosia.js.
+ */
+const CURVAS = ['a0', 'a', 'b', 'c', 'd'];
+function normalizarCelosia(c, origen, avisos) {
+  const nom = String(c.nom || '').trim();
+  if (!nom) { avisos.push(`${origen}: hay una celosía sin nombre; se omite.`); return null; }
+  const x = c.cordon || {}, y = c.diagonal || {};
+  if (c.forma === 'cuadrada') return normalizarCuadrada(c, nom, origen, avisos);
+  if (!(num(x.A) > 0) || !(num(x.e) > 0) || !(num(x.iFuera) > 0) || !(num(x.iPlano) > 0)) {
+    avisos.push(`${origen} · ${nom}: faltan A, e, iFuera o iPlano de los cordones; se omite.`); return null;
+  }
+  if (!(num(y.A) > 0) || !(num(y.iv) > 0)) {
+    avisos.push(`${origen} · ${nom}: faltan A o iv de las diagonales; se omite.`); return null;
+  }
+  if (!(num(c.h) > 2 * 10 * num(x.e)) || !(num(c.a) > 0)) {
+    avisos.push(`${origen} · ${nom}: faltan el canto h o la distancia entre nudos a; se omite.`); return null;
+  }
+  /* sin curva, la c, que es la más desfavorable de las habituales; h y b
+     (mm) solo sirven para dibujar */
+  const curva = k => (CURVAS.includes(k) ? k : 'c');
+  const cordon = { nom: String(x.nom || ''), A: num(x.A), e: num(x.e),
+    iFuera: num(x.iFuera), iPlano: num(x.iPlano),
+    curvaFuera: curva(x.curvaFuera), curvaPlano: curva(x.curvaPlano),
+    kg: num(x.kg) || 0.785 * num(x.A),
+    b: num(x.b) || 20 * num(x.e), h: num(x.h) || 40 * num(x.e) };
+  const diagonal = { nom: String(y.nom || ''), A: num(y.A), iv: num(y.iv),
+    kg: num(y.kg) || 0.785 * num(y.A),
+    b: num(y.b) || 100 * Math.sqrt(num(y.A) / 19), t: num(y.t) || 10 * Math.sqrt(num(y.A) / 19) };
+  /* h, canto de la celosía (vertical); b, lo que ocupa vista desde arriba */
+  return { nom, serie: c.serie || origen, forma: 'plana', h: num(c.h), b: cordon.h, a: num(c.a),
+           planos: num(c.planos) === 2 ? 2 : 1,
+           cordon, diagonal, kg: num(c.kg) || 0, familia: 'celosia', origen };
+}
+
+/* La cuadrada: todo angulares; b y t (mm) solo para dibujar, y sin ellos los
+   de un angular con b/t = 10. */
+function normalizarCuadrada(c, nom, origen, avisos) {
+  const ang = x => x && num(x.A) > 0 && num(x.iv) > 0
+    ? { nom: String(x.nom || ''), A: num(x.A), e: num(x.e) || 0, iv: num(x.iv),
+        kg: num(x.kg) || 0.785 * num(x.A),
+        b: num(x.b) || 100 * Math.sqrt(num(x.A) / 19), t: num(x.t) || 10 * Math.sqrt(num(x.A) / 19) }
+    : null;
+  const cordon = ang(c.cordon), diagonal = ang(c.diagonal);
+  if (!cordon || !(cordon.e > 0) || !diagonal) {
+    avisos.push(`${origen} · ${nom}: faltan A, e o iv de los angulares; se omite.`); return null;
+  }
+  if (!(num(c.h) > 2 * 10 * cordon.e) || !(num(c.a) > 0)) {
+    avisos.push(`${origen} · ${nom}: faltan el canto h o la distancia entre nudos a; se omite.`); return null;
+  }
+  return { nom, serie: c.serie || origen, forma: 'cuadrada', h: num(c.h), b: num(c.h), a: num(c.a),
+           cordon, diagonal, kg: num(c.kg) || 0, familia: 'celosia', origen };
+}
+
 function normalizarSuelo(s, origen, avisos) {
   const n = String(s.n || '').trim();
   if (!n) { avisos.push(`${origen}: hay un suelo sin nombre; se omite.`); return null; }
   if (s.dr !== 'gran' && s.dr !== 'coh') {
     avisos.push(`${origen} · ${n}: comportamiento debe ser "gran" o "coh"; se omite.`); return null;
   }
-  /* E (MPa) y nu, la deformabilidad, solo los usa el módulo de losas y son
-     optativos: sin ellos se estiman del golpeo o de cu */
+  /* Los parámetros de GEO5 que no son los de siempre (clasificación, K0, Eoed,
+     m, consolidación, color…) son optativos: sin ellos se calcula como antes */
+  const extra = {};
+  CAMPOS_NUM.forEach(k => { if (s[k] != null && s[k] !== '' && !Number.isNaN(+s[k])) extra[k] = num(s[k]); });
+  CAMPOS_TEXTO.forEach(k => { if (s[k] != null && s[k] !== '') extra[k] = String(s[k]); });
   return { n, dr: s.dr, g: num(s.g), gs: num(s.gs), phi: num(s.phi), c: num(s.c),
-           cu: num(s.cu), N: num(s.N), dd: num(s.dd), kh: num(s.kh),
-           ...(s.E != null && s.E !== '' ? { E: num(s.E) } : {}),
-           ...(s.nu != null && s.nu !== '' ? { nu: num(s.nu) } : {}), origen };
+           cu: num(s.cu), N: num(s.N), dd: num(s.dd), kh: num(s.kh), ...extra, origen };
 }
 
 /* Sustituye por nombre conservando la posición del primero que apareció. */
@@ -129,7 +193,7 @@ function fundir(destino, nuevos, clave) {
 export function cargarCatalogos(lista) {
   const avisos = [];
   const perfiles = [], carriles = [], hincados = [], suelos = [], aceros = [],
-        vigas = [], origenes = [];
+        vigas = [], celosias = [], vehiculos = [], origenes = [];
 
   (lista || []).forEach(cat => {
     if (!cat || typeof cat !== 'object') { avisos.push('Catálogo ilegible; se omite.'); return; }
@@ -154,8 +218,16 @@ export function cargarCatalogos(lista) {
         .filter(Boolean), 'nom');
     if (Array.isArray(cat.vigas))
       fundir(vigas, cat.vigas.map(v => normalizarViga(v, origen, avisos)).filter(Boolean), 'nom');
+    if (Array.isArray(cat.celosias))
+      fundir(celosias, cat.celosias.map(c => normalizarCelosia(c, origen, avisos)).filter(Boolean), 'nom');
     if (Array.isArray(cat.suelos))
       fundir(suelos, cat.suelos.map(s => normalizarSuelo(s, origen, avisos)).filter(Boolean), 'n');
+    if (Array.isArray(cat.vehiculos))
+      fundir(vehiculos, cat.vehiculos.map(v => {
+        const n = normalizarVehiculo(v, origen);
+        if (!n) avisos.push(`${origen} · ${v && v.nombre ? v.nombre : 'vehículo sin nombre'}: le faltan ruedas con carga; se omite.`);
+        return n;
+      }).filter(Boolean), 'id');
     if (Array.isArray(cat.aceros))
       fundir(aceros, cat.aceros.filter(a => a && a.id && num(a.fy) > 0)
         .map(a => ({ id: String(a.id), nom: a.nom || a.id, fy: num(a.fy) })), 'id');
@@ -166,7 +238,9 @@ export function cargarCatalogos(lista) {
   if (!aceros.length) avisos.push('No se ha cargado ningún grado de acero.');
 
   PERFILES = perfiles; CARRILES = carriles; HINCADOS = hincados;
-  SUELOS = suelos; ACEROS = aceros; VIGAS = vigas;
+  SUELOS = suelos; ACEROS = aceros; VIGAS = vigas; VEHICULOS = vehiculos;
+  /* el peso que no venga en el catálogo, el de la geometría */
+  CELOSIAS = celosias.map(c => (c.kg > 0 ? c : { ...c, kg: geometriaCelosia(c).kgCalc }));
   GRADO_POR_FY = Object.fromEntries(aceros.map(a => [a.fy, a.id]));
   ORIGENES = origenes;
   return { avisos };
@@ -181,3 +255,7 @@ export const discretosDe = fam => (fam === 'perfil' ? HINCADOS : CARRILES);
 export const discretoPorNombre = (fam, nom) =>
   discretosDe(fam).find(x => x.nom === nom) || null;
 export const vigaPorNombre = nom => VIGAS.find(v => v.nom === nom) || null;
+export const celosiaPorNombre = nom => CELOSIAS.find(c => c.nom === nom) || null;
+/** El codal del foso puede ser un perfil laminado o una celosía. */
+export const codalPorNombre = nom => vigaPorNombre(nom) || celosiaPorNombre(nom);
+export const vehiculoPorId = id => VEHICULOS.find(v => v.id === id) || null;

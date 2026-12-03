@@ -7,10 +7,10 @@
    panel de resultados. Lo común —el ciclo de cálculo, los campos
    del formulario, los archivos— vive en ui/comun.js.
    ============================================================ */
-import { PERFILES, CARRILES, HINCADOS, SUELOS, ACEROS, VIGAS } from '../core/catalogos.js';
+import { PERFILES, CARRILES, HINCADOS, SUELOS, ACEROS, VIGAS, CELOSIAS } from '../core/catalogos.js';
 import { modeloPorDefecto, migrar, validar, ESQUEMA } from '../core/proyecto.js';
-import { calcular, exigencias } from '../core/calculo.js';
-import { calcularFoso } from '../core/foso.js';
+import { calcular, exigencias, motivoAlargada, explicaAlargada } from '../core/calculo.js';
+import { calcularFoso, CODAL_CELOSIA } from '../core/foso.js';
 import { dibujarSeccion } from '../ui/dibujo.js';
 import { vista3D } from '../ui/vista3d.js';
 import { vistaPerfil } from '../ui/vistaperfil.js';
@@ -18,11 +18,12 @@ import { vistaEsfuerzos } from '../ui/esfuerzos.js';
 import { circuloPantalla } from '../ui/circulo.js';
 import { generarInforme } from '../ui/informe.js';
 import { vistaPlanta, vistaFoso3D, seccionFoso } from '../ui/fosovista.js';
-import { S, $, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, envolver,
+import { S, $, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, envolver, ayuda,
          seccion, cuerpo, comprobaciones, dato, marcarSucio, alCambiar, pintarPaso,
          ajustarModo } from '../ui/comun.js';
 import { tablaEstratos } from '../ui/estratos.js';
 import { selectorFormaTerreno } from '../ui/formasterreno.js';
+import { abajo, arriba, pareja } from '../core/formato.js';
 
 /* ============================================================
    Pasos, al estilo del raíl lateral de GEO5
@@ -40,6 +41,7 @@ const pasosDe = () => (esFoso()
       { id: 'agua',      t: 'Agua',      pinta: pasoAgua },
       { id: 'cargas',    t: 'Cargas',    pinta: pasoCargas },
       { id: 'material',  t: 'Material',  pinta: pasoMaterial },
+      { id: 'verif',     t: 'Verificación', pinta: pasoVerificacion },
       { id: 'normativa', t: 'Criterios', pinta: pasoNormativa },
     ]
   : [
@@ -50,6 +52,7 @@ const pasosDe = () => (esFoso()
       { id: 'cargas',    t: 'Cargas',      pinta: pasoCargas },
       { id: 'apoyos',    t: 'Codales y tirantes', pinta: pasoApoyos },
       { id: 'material',  t: 'Material',    pinta: pasoMaterial },
+      { id: 'verif',     t: 'Verificación', pinta: pasoVerificacion },
       { id: 'normativa', t: 'Criterios',   pinta: pasoNormativa },
     ]).map((p, i) => ({ ...p, n: i + 1 }));
 
@@ -106,6 +109,11 @@ function pasoAgua(c) {
   const r = rejilla(c);
   campo(r, 'Nivel freático en trasdós (m)', S.m.agua, 'nfT', { tipo: 'number', paso: '0.1' });
   campo(r, 'Agua bajo el fondo, intradós (m)', S.m.agua, 'nfI', { tipo: 'number', paso: '0.1' });
+  if (S.m.agua.sif === undefined) S.m.agua.sif = true;
+  const d = document.createElement('div');
+  d.style.marginTop = '10px';
+  casilla(d, 'Tener en cuenta el sifonamiento', S.m.agua, 'sif');
+  c.appendChild(d);
 }
 
 function pasoCargas(c) {
@@ -457,10 +465,86 @@ function pasoMaterial(c) {
     const d = document.createElement('div');
     d.style.cssText = 'grid-column:1/-1;margin-top:2px';
     casilla(d, 'Limitar la elección automática al catálogo propio', a, 'soloSBH');
+    const d2 = document.createElement('div');
+    d2.style.cssText = 'grid-column:1/-1;margin-top:2px';
+    casilla(d2, 'Elegir el perfil también por el desplazamiento', a, 'porDesp');
     r.appendChild(d);
+    r.appendChild(d2);
   }
 
-  campo(r, 'Coeficiente del material γM', a, 'gM', { tipo: 'number', paso: '0.05' });
+  if ((S.m.normativa.marco || 'cte') === 'ec7') {
+    ayuda(c, 'Con los Eurocódigos 7 y 3 el acero se comprueba con UNE-EN 1993-5: γM0 = 1,00 sobre los esfuerzos de '
+      + 'cálculo del enfoque. El coeficiente γM de aquí solo se usa con el CTE o con criterios propios.').style.marginTop = '8px';
+  } else campo(r, 'Coeficiente del material γM', a, 'gM', { tipo: 'number', paso: '0.05' });
+}
+
+/* Dimensionar o verificar: con la verificación, la longitud (y la separación de
+   carriles y perfiles) las fija el redactor y el programa las comprueba. */
+function pasoVerificacion(c) {
+  const V = S.m.verif = S.m.verif || { activa: false, L: null, s: null };
+  const a = S.m.acero, discreto = a.elemento !== 'tablestaca';
+  const nEl = a.elemento === 'perfil' ? 'perfil' : a.elemento === 'carril' ? 'carril' : 'tablestaca';
+  titulo(c, 'Dimensionar o verificar',
+    'Al dimensionar, el programa busca ' + (discreto ? 'la longitud y la separación que hacen falta' : 'la longitud que hace falta') + '. Al verificar, '
+    + 'las das tú y el programa comprueba la solución: la hinca frente a la necesaria, el factor sobre el pasivo que se '
+    + 'alcanza, los esfuerzos y todo lo que depende de la longitud.');
+  const sel = document.createElement('div');
+  sel.className = 'elector';
+  [[false, 'Dimensionar', 'El programa calcula la longitud' + (discreto ? ' y la separación' : '')],
+   [true, 'Verificar una solución', discreto ? 'Doy la longitud y la separación de los ' + nEl + 'es' : 'Doy la longitud de la tablestaca']]
+  .forEach(([v, t, d]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'opcion' + (!!V.activa === v ? ' activa' : '');
+    b.innerHTML = `<b>${t}</b><small>${d}</small>`;
+    b.onclick = () => {
+      if (!!V.activa === v) return;
+      V.activa = v;
+      /* al pasar a verificar se parte de lo último que se dimensionó, redondeado */
+      const R = S.R;
+      if (v && R && R.gob && R.D != null) {
+        if (!(+V.L > 0)) V.L = Math.ceil((+S.m.geom.H + R.D) * 20 - 1e-9) / 20;
+        if (discreto && !(+V.s > 0) && R.mejorCarril) V.s = Math.max(0.30, Math.floor(R.mejorCarril.s * 20 + 1e-9) / 20);
+      }
+      marcarSucio(); pintarPaso(); alCambiar();
+    };
+    sel.appendChild(b);
+  });
+  c.appendChild(sel);
+  if (!V.activa) return;
+  const r = rejilla(c);
+  campo(r, discreto ? 'Longitud de cada ' + nEl + ' L (m)' : 'Longitud de la tablestaca L (m)', V, 'L', { tipo: 'number', paso: '0.05' });
+  if (discreto) campo(r, 'Separación entre ' + nEl + 'es s (m)', V, 's', { tipo: 'number', paso: '0.05' });
+  const H = +S.m.geom.H;
+  const D = +V.L - H;
+  ayuda(c, `Altura libre H = ${f2(H)} m: la hinca que se comprueba es D = L − H = ${D > 0 ? f2(D) + ' m' : '—'}. `
+    + (discreto ? `El ${nEl} es el elegido en el paso Material o, en automático, el más ligero que cumple con esta longitud y separación.`
+      : 'La tablestaca es la elegida en el paso Material o, en automático, la más ligera que aguanta el momento.')).style.marginTop = '8px';
+  const R = S.R;
+  if (R && R.verif && !S.caducado) {
+    const Vr = R.verif;
+    resumenVerif(c, [
+      ['Hinca dada', f2(Vr.Dv) + ' m'],
+      ['Hinca necesaria', isFinite(Vr.Dnec) ? f2(Vr.Dnec) + ' m' : 'no hay equilibrio'],
+      ...(Vr.FSalc != null ? [[R.EX.teoria === 'lsd' ? 'Divisor del pasivo alcanzado' : 'FS alcanzado sobre el pasivo',
+        f2(Vr.FSalc) + ' (exigido ' + f2(R.inp.FS) + ')']] : []),
+      ['Resultado', R.dic.todo ? 'la solución cumple' : 'la solución NO cumple: revisa las comprobaciones'],
+    ]);
+  }
+}
+
+function resumenVerif(c, pares) {
+  const caja = document.createElement('div');
+  caja.className = 'resumen-marco';
+  const h = document.createElement('b'); h.textContent = 'Último cálculo'; caja.appendChild(h);
+  const dl = document.createElement('dl');
+  pares.forEach(([k, v]) => {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v;
+    dl.append(dt, dd);
+  });
+  caja.appendChild(dl);
+  c.appendChild(caja);
 }
 
 function pasoFoso(c) {
@@ -499,18 +583,20 @@ function pasoFoso(c) {
     if (F.arriostramiento === 'codales') {
       campo(r3, 'Codales que cruzan B', F, 'nB', { tipo: 'number', paso: '1' });
       campo(r3, 'Codales que cruzan L', F, 'nL', { tipo: 'number', paso: '1' });
-      campo(r3, 'Perfil del codal', F, 'perfilCodal', { ancho: true, opciones: [
-        ['', 'Automático · el más ligero que no pandea'],
-        ...VIGAS.map(v => [v.nom, v.nom + ' · iz ' + f1(Math.sqrt(v.Iz / v.A)) + ' cm']),
-      ]});
+      campo(r3, 'Perfil del codal', F, 'perfilCodal', { ancho: true, opciones: opcionesCodal() });
     }
   } else {
     const p = document.createElement('p');
     p.className = 'ayuda';
-    p.textContent = 'Sin viga de coronación la pared trabaja en ménsula y no hay anillo '
-      + 'que calcular: solo se comprueba el elemento hincado.';
+    p.textContent = (F.niveles || []).length
+      ? 'Sin viga de coronación la cabeza queda libre y la pared se sujeta solo en los '
+        + 'niveles de arriostramiento de abajo.'
+      : 'Sin viga de coronación la pared trabaja en ménsula y no hay anillo '
+        + 'que calcular: solo se comprueba el elemento hincado.';
     c.appendChild(p);
   }
+
+  nivelesInferiores(c, F);
 
   const d = document.createElement('p');
   d.className = 'ayuda';
@@ -530,6 +616,84 @@ function pasoFoso(c) {
   c.appendChild(n);
 }
 
+/* El codal del foso: perfiles laminados y, aparte, las celosías, que el
+   cálculo automático solo usa cuando ningún laminado resiste el pandeo. */
+function opcionesCodal() {
+  return [
+    ['', 'Automático · el laminado más ligero que no pandea; si ninguno, celosía'],
+    ...(CELOSIAS.length ? [[CODAL_CELOSIA, 'Automático · siempre en celosía: la plana más ligera que cumple; si ninguna, cuadrada']] : []),
+    { grupo: 'Perfiles laminados', opciones: VIGAS.map(v =>
+      [v.nom, v.nom + ' · iz ' + f1(Math.sqrt(v.Iz / v.A)) + ' cm · ' + f1(v.kg) + ' kg/m']) },
+    ...grupoCelosias('Celosías planas · solo para codales', CELOSIAS.filter(c => c.forma !== 'cuadrada'),
+      c => ' · canto ' + c.h + ' mm · i fuera del plano ' + f1(c.cordon.iFuera) + ' cm'),
+    ...grupoCelosias('Celosías cuadradas · último recurso', CELOSIAS.filter(c => c.forma === 'cuadrada'),
+      c => ' · canto ' + c.h + ' mm · i ' + f1((c.h / 10 - 2 * c.cordon.e) / 2) + ' cm'),   // i = h0/2
+  ];
+}
+
+function grupoCelosias(grupo, lista, dato) {
+  return lista.length
+    ? [{ grupo, opciones: lista.map(c => [c.nom, c.nom + dato(c) + ' · ' + f1(c.kg) + ' kg/m']) }] : [];
+}
+
+/* Niveles de arriostramiento por debajo de la coronación: en cada uno, un
+   anillo de viga de reparto contra la pared y, si se quiere, codales que
+   cruzan el recinto. La pared los toma todos como apoyos. */
+function nivelesInferiores(c, F) {
+  if (!Array.isArray(F.niveles)) F.niveles = [];
+  subtitulo(c, 'Niveles de arriostramiento inferiores');
+  const ay = document.createElement('p');
+  ay.className = 'ayuda';
+  ay.textContent = 'Para excavaciones profundas: cada nivel es otro anillo de viga de reparto, '
+    + 'con o sin codales, a la cota que se indique. Se calculan con la pared terminada y todos '
+    + 'los niveles puestos; las fases de excavación intermedias no se comprueban.';
+  c.appendChild(ay);
+
+  const bt = document.createElement('button');
+  bt.className = 'accion'; bt.type = 'button'; bt.textContent = 'Añadir nivel';
+  bt.style.marginBottom = '9px';
+  bt.onclick = () => {
+    const H = +S.m.geom.H || 3;
+    const zs = [...(F.viga !== false ? [+F.zViga || 0] : [0]), ...F.niveles.map(x => +x.z || 0)];
+    const arriba = Math.max(...zs);
+    const z = Math.round(Math.min(arriba + Math.max((H - arriba) / 2, 0.5), H - 0.5) * 10) / 10;
+    F.niveles.push({ z, arriostramiento: F.arriostramiento || 'ninguno',
+                     nB: +F.nB || 0, nL: +F.nL || 0, perfil: null, perfilCodal: null });
+    F.niveles.sort((a, b) => (+a.z || 0) - (+b.z || 0));
+    marcarSucio(); pintarPaso(); alCambiar();
+  };
+  c.appendChild(bt);
+
+  F.niveles.forEach((x, i) => {
+    const cab = document.createElement('div');
+    cab.className = 'nivel-foso';
+    const h = document.createElement('h3');
+    h.className = 'subtitulo';
+    h.textContent = 'Nivel ' + (i + 1 + (F.viga !== false ? 1 : 0)) + ' · bajo la coronación';
+    const quitar = document.createElement('button');
+    quitar.type = 'button'; quitar.className = 'accion'; quitar.textContent = 'Quitar';
+    quitar.onclick = () => { F.niveles.splice(i, 1); marcarSucio(); pintarPaso(); alCambiar(); };
+    cab.append(h, quitar);
+    c.appendChild(cab);
+
+    const r = rejilla(c);
+    campo(r, 'Cota del nivel z (m)', x, 'z', { tipo: 'number', paso: '0.1' });
+    campo(r, 'Perfil de la viga', x, 'perfil', { ancho: true, opciones: [
+      ['', 'Automático · el más ligero que cumple'],
+      ...VIGAS.map(v => [v.nom, v.nom + ' · Wy ' + v.Wy + ' cm³ · ' + f1(v.kg) + ' kg/m']),
+    ]});
+    campo(r, 'Disposición', x, 'arriostramiento', { ancho: true, opciones: [
+      ['ninguno', 'Solo el anillo · los lados se empotran en las esquinas'],
+      ['codales', 'Codales interiores cruzando el foso, con el alma vertical'],
+    ]}).addEventListener('input', () => { pintarPaso(); });
+    if (x.arriostramiento === 'codales') {
+      campo(r, 'Codales que cruzan B', x, 'nB', { tipo: 'number', paso: '1' });
+      campo(r, 'Codales que cruzan L', x, 'nL', { tipo: 'number', paso: '1' });
+      campo(r, 'Perfil del codal', x, 'perfilCodal', { ancho: true, opciones: opcionesCodal() });
+    }
+  });
+}
+
 function pasoNormativa(c) {
   const n = S.m.normativa;
   titulo(c, 'Marco de verificación');
@@ -538,7 +702,8 @@ function pasoNormativa(c) {
   const r0 = rejilla(c);
   campo(r0, 'Metodología', n, 'marco', { ancho: true, opciones: [
     ['cte', 'CTE DB SE-C, tabla 2.1'],
-    ['ec7', 'UNE-EN 1997-1 · Eurocódigo 7'],
+    ['ec7', 'UNE-EN 1997-1 + UNE-EN 1993-5 · Eurocódigos 7 y 3'],
+    ['geo5', 'GEO5 · Diseño de muros pantalla (factor de seguridad)'],
     ['man', 'Criterios del redactor'],
   ]}).addEventListener('input', () => pintarPaso());
 
@@ -590,6 +755,33 @@ function pasoNormativa(c) {
       ['2',   'Enfoque 2 · A1 + M1 + R2'],
       ['3',   'Enfoque 3 · A2 + M2 + R3'],
     ]}).addEventListener('input', () => pintarPaso());
+    ayuda(c, 'Se usan los dos de forma conjunta. Eurocódigo 7 (UNE-EN 1997-1): empujes, profundidad de empotramiento y '
+      + 'esfuerzos de cálculo con los coeficientes del enfoque. Eurocódigo 3 (UNE-EN 1993-5): con esos esfuerzos se '
+      + 'comprueba el perfil, Mc,Rd = W·fy/γM0 con γM0 = 1,00.').style.marginTop = '8px';
+  }
+
+  if (marco === 'geo5') {
+    const G = n.g5 = n.g5 || {};
+    ayuda(c, 'Los criterios de GEO5 «Diseño de muros pantalla» con la configuración Estándar: activa de Coulomb y pasiva de '
+      + 'Caquot-Kérisel con sus componentes horizontales, presión mínima de dimensionamiento, coeficiente de reducción de la '
+      + 'pasiva, voladizo con el FS sobre los momentos y el pie alargado por el equilibrio de cortantes, y ancladas por la '
+      + 'viga equivalente (pie empotrado) o el soporte libre (pie apoyado).');
+    const r = rejilla(c);
+    campo(r, 'Factor de seguridad del voladizo (Mres/Mvol)', G, 'fs', { tipo: 'number', paso: '0.05' });
+    campo(r, 'Coeficiente de reducción de la pasiva', G, 'reduc', { tipo: 'number', paso: '0.01' });
+    campo(r, 'Presión pasiva', G, 'pasiva', { opciones: [['caquot', 'Caquot-Kérisel'], ['coulomb', 'Coulomb']] });
+    campo(r, 'Pie de las pantallas ancladas', G, 'pie', { opciones: [['empotrado', 'Empotrado · viga equivalente'], ['apoyado', 'Apoyado · soporte libre']] });
+    const d = document.createElement('div');
+    d.style.cssText = 'grid-column:1/-1';
+    casilla(d, 'Presión mínima de dimensionamiento (0,2·σz sin la sobrecarga, en los estratos con cohesión)', G, 'minimo');
+    r.appendChild(d);
+    subtitulo(c, 'Comprobaciones que GEO5 no hace en este programa');
+    const r2 = rejilla(c);
+    campo(r2, 'Estabilidad global ≥', G, 'glo', { tipo: 'number', paso: '0.1' });
+    campo(r2, 'Sifonamiento ≥', G, 'sif', { tipo: 'number', paso: '0.1' });
+    campo(r2, 'Fondo de excavación ≥', G, 'fon', { tipo: 'number', paso: '0.1' });
+    ayuda(c, 'Coeficiente de reducción de la pasiva, según GEO5: 0,67 reduce la deformación a la mitad, aproximadamente; '
+      + '0,5 equivale a cargar con la activa aumentada; 0,33, con la presión en reposo.').style.marginTop = '8px';
   }
 
   /* --- siempre: aptitud al servicio --- */
@@ -613,7 +805,13 @@ function resumenMarco(c, nor) {
   if (!uno(EX.gG) || !uno(EX.gQ))
     pares.push(['Acciones', `γG ${f2(EX.gG)} · γQ ${f2(EX.gQ)}`]);
   else pares.push(['Acciones', 'sin mayorar']);
-  pares.push(['Empuje pasivo', 'dividido por ' + f2(EX.pas)]);
+  if (EX.geo5) {
+    pares.push(['Presiones', 'activa de Coulomb · pasiva de ' + (EX.geo5.pasiva === 'coulomb' ? 'Coulomb' : 'Caquot-Kérisel')
+      + ' · componentes horizontales' + (EX.geo5.minimo ? ' · presión mínima 0,2·σz' : '')]);
+    pares.push(['Empuje pasivo', 'por ' + f2(EX.geo5.reduc) + ' (reducción) · voladizo con FS = ' + f2(EX.pas) + ' sobre momentos']);
+    pares.push(['Ancladas', EX.geo5.pie === 'apoyado' ? 'pie apoyado · soporte libre' : 'pie empotrado · viga equivalente']);
+  } else pares.push(['Empuje pasivo', 'dividido por ' + f2(EX.pas)]);
+  if (EX.gM0) pares.push(['Acero', 'UNE-EN 1993-5 · γM0 = ' + f2(EX.gM0) + ' sobre los esfuerzos de cálculo']);
   pares.push(['Seguridad exigida',
     `global ${f2(EX.glo)} · sifonamiento ${f2(EX.sif)} · fondo ${f2(EX.fon)}`]);
 
@@ -672,26 +870,58 @@ function pintarResultados(p) {
   const nEl = R.familia === 'perfil' ? 'perfil' : 'carril';
   const H = +S.m.geom.H, Lm = +S.m.geom.Lm;
 
+  const igualada = R.porEnfoque1 && R.verif && R.verif.Dv > R.porEnfoque1.Dpropia + 0.005;
+  const dada = R.alargada ? ' (por ' + motivoAlargada({ por: [R.alargada.gobierna] }, true) + ')'
+    : R.porEnfoque1 ? (igualada ? ' (por la combinación ' + R.porEnfoque1.otra + ')' : ' (común a las dos combinaciones)')
+    : R.verif ? ' (dada)' : '';
+  const nNec = R.alargada || R.porEnfoque1 ? 'Hinca por equilibrio' : 'Hinca necesaria';
+  if (R.porEnfoque1) {
+    const d = document.createElement('div');
+    d.className = 'aviso';
+    d.textContent = 'Enfoque 1 de EN 1997: esta combinación pedía D = ' + f2(R.porEnfoque1.Dpropia) + ' m y la '
+      + R.porEnfoque1.otra + ' pide más; las dos se han comprobado con la misma pantalla, D = ' + f2(R.verif.Dv) + ' m.';
+    if (!igualada) d.textContent = 'Enfoque 1 de EN 1997: las dos combinaciones se han comprobado con la misma pantalla, D = '
+      + f2(R.verif.Dv) + ' m' + (esCarril && car ? ' y separación ' + f2(car.s) + ' m' : '') + '.';
+    p.appendChild(d);
+  } else if (R.alargada) {
+    const d = document.createElement('div');
+    d.className = 'aviso';
+    d.textContent = explicaAlargada(R.alargada, R.EX);
+    p.appendChild(d);
+  } else if (R.verif) {
+    const d = document.createElement('div');
+    d.className = 'aviso';
+    d.textContent = 'Verificación de una solución dada: L = ' + f2(H + R.verif.Dv) + ' m'
+      + (esCarril && car ? ' y separación ' + f2(car.s) + ' m' : '') + '. El programa no busca la longitud: la comprueba.';
+    p.appendChild(d);
+  }
+
   /* ---------- bloque 1 · el elemento hincado ---------- */
   seccion(p, esCarril ? 'El ' + nEl : 'La tablestaca', dic.okElemento);
   const b1 = cuerpo(p);
   if (esCarril && car) {
     dato(b1, nEl === 'perfil' ? 'Perfil' : 'Carril', car.c.nom);
-    dato(b1, 'Profundidad de hinca D', f2(car.D) + ' m', true);
+    dato(b1, 'Profundidad de hinca D', f2(car.D) + ' m' + dada, true);
+    if (R.verif) dato(b1, nNec, isFinite(R.verif.Dnec) ? f2(R.verif.Dnec) + ' m' : 'no hay equilibrio');
     dato(b1, 'Longitud por ' + nEl, f2(car.L) + ' m');
-    dato(b1, 'Separación', f2(car.s) + ' m');
-    dato(b1, 'Momento por ' + nEl, f1(car.M) + ' kN·m');
-    dato(b1, 'Admisible del ' + nEl, f1(car.c.W * R.sadmC / 1000) + ' kN·m');
+    dato(b1, 'Separación', f2(car.s) + ' m' + (R.verif && !R.alargada && !R.porEnfoque1 ? ' (dada)' : ''));
+    const [tMc, tMa] = pareja(car.M, car.c.W * R.sadmC / 1000, car.M <= car.c.W * R.sadmC / 1000 * 1.001, 1);
+    dato(b1, 'Momento por ' + nEl, tMc + ' kN·m');
+    dato(b1, 'Admisible del ' + nEl, tMa + ' kN·m');
     dato(b1, 'Número de ' + nEl + 'es', car.nCarr + ' en ' + f1(Lm) + ' m');
     dato(b1, 'Acero total', (car.kgTot / 1000).toFixed(2).replace('.', ',') + ' t');
   } else if (R.gob.tab.perfil) {
     const t = R.gob.tab.perfil;
     const kg = t.peso * (H + R.gob.tab.D) * Lm / 1000;
     dato(b1, 'Tablestaca', t.nom);
-    dato(b1, 'Profundidad de hinca D', f2(R.gob.tab.D) + ' m', true);
+    dato(b1, 'Profundidad de hinca D', f2(R.gob.tab.D) + ' m' + dada, true);
+    if (R.verif) dato(b1, nNec, f2(R.verif.Dnec) + ' m');
     dato(b1, 'Longitud total', f2(H + R.gob.tab.D) + ' m');
-    dato(b1, 'Momento de cálculo', f1(R.gob.tab.E.Mmax) + ' kN·m/m');
-    dato(b1, 'Momento admisible', f1(R.gob.tab.cap.M) + ' kN·m/m'
+    const [tMd, tMr] = pareja(R.gob.tab.E.Mmax, R.gob.tab.cap.M, R.gob.tab.cumple, 1);
+    dato(b1, 'Momento de cálculo', tMd + ' kN·m/m');
+    if (R.EX && R.EX.gM0) dato(b1, 'Momento resistente Mc,Rd', tMr + ' kN·m/m (UNE-EN 1993-5, γM0 = '
+      + f2(R.EX.gM0) + ')');
+    else dato(b1, 'Momento admisible', tMr + ' kN·m/m'
       + (R.gob.tab.cap.catalogo ? (R.gob.tab.cap.reescalado ? ' (catálogo, llevado a γM)' : ' (catálogo)') : ' (W·fy/γM)'));
     dato(b1, 'Módulo resistente W', t.W + ' cm³/m');
     dato(b1, 'Peso', f1(t.peso) + ' kg/m²');
@@ -702,13 +932,13 @@ function pintarResultados(p) {
   /* ---------- bloque 2 · el conjunto con el terreno ---------- */
   seccion(p, 'El sistema con el terreno', dic.okSistema);
   const b2 = cuerpo(p);
-  if (R.glob) dato(b2, 'Estabilidad global', 'FS = ' + f2(R.glob.crit.FS));
-  if (dic.C.FSsif !== null) dato(b2, 'Sifonamiento', 'FS = ' + f2(dic.C.FSsif));
-  if (dic.C.FSlev !== null) dato(b2, 'Fondo de excavación', 'FS = ' + f2(dic.C.FSlev));
+  if (R.glob) dato(b2, 'Estabilidad global', 'FS = ' + abajo(R.glob.crit.FS));
+  if (dic.C.FSsif !== null) dato(b2, R.inp.conSif ? 'Sifonamiento' : 'Sifonamiento (no se tiene en cuenta)', 'FS = ' + abajo(dic.C.FSsif));
+  if (dic.C.FSlev !== null) dato(b2, 'Fondo de excavación', 'FS = ' + abajo(dic.C.FSlev));
   const desp = R.despElem || R.desp;
-  if (desp) dato(b2, 'Movimiento en cabeza', f1(desp.vHead) + ' mm');
+  if (desp) dato(b2, 'Movimiento en cabeza', (desp.vHead < 0 ? '-' : '') + arriba(Math.abs(desp.vHead), 1) + ' mm');
   (R.apoyosProyecto || []).forEach((a, i) => dato(b2,
-    (a.tipo === 'anclaje' ? 'Tirante ' : 'Codal ') + (i + 1) + ' · z ' + f2(a.z) + ' m',
+    (esFoso() ? 'Nivel ' : a.tipo === 'anclaje' ? 'Tirante ' : 'Codal ') + (i + 1) + ' · z ' + f2(a.z) + ' m',
     f1(a.R) + ' kN/m'));
   comprobaciones(b2, dic.R.filter(x => x.g === 'sistema'));
 
@@ -722,7 +952,7 @@ function pintarResultados(p) {
   if (R.tirantes) bloqueTirantes(p, R.tirantes, R.kranz);
 
   /* ---------- bloque 3 · el anillo de coronación ---------- */
-  if (esFoso() && S.F && S.F.ok && S.m.foso.viga !== false) bloqueFoso(p, S.F);
+  if (esFoso() && S.F && S.F.ok && S.F.niveles && S.F.niveles.length) bloqueFoso(p, S.F);
 
   /* ---------- avisos del cálculo ---------- */
   ((esFoso() && S.F ? S.F.avisos : R.avisos) || []).forEach(a => {
@@ -750,7 +980,7 @@ function bloqueAtado(p, A) {
     dato(b, 'Separación entre apoyos', f2(x.s) + ' m');
     dato(b, 'Momento de cálculo', f1(x.M) + ' kN·m · vano ' + f1(x.Mvano) + ' kN·m');
     dato(b, 'Cortante en el apoyo', f1(x.V) + ' kN');
-    dato(b, 'σ = M/Wy', f1(x.sig) + ' de ' + f1(x.sadm) + ' MPa');
+    dato(b, 'σ = M/Wy', pareja(x.sig, x.sadm, x.cumple, 1).join(' de ') + ' MPa');
     dato(b, 'Aprovechamiento', Math.round(100 * x.aprov) + ' %');
     dato(b, 'Acero', f1(x.kgm) + ' kg/m de muro'
       + (x.kgTot ? ' · ' + f2(x.kgTot / 1000) + ' t' : ''));
@@ -779,9 +1009,10 @@ function bloqueCodales(p, K) {
     dato(b, 'Separación', f2(x.sep) + ' m' + (x.automatica ? ' (elegida)' : ' (impuesta)'));
     dato(b, 'Codales por metro de muro', f2(x.porMetro), true);
     if (x.n) dato(b, 'Número de codales', x.n + ' en ' + f1(S.m.geom.Lm) + ' m');
-    dato(b, 'Axil por codal', f1(x.N) + ' kN');
+    const [tN, tNr] = pareja(x.N, x.NbRdEf, x.cumple, 1);
+    dato(b, 'Axil por codal', tN + ' kN');
     dato(b, 'Resistencia a pandeo Nb,Rd', f1(x.NbRd) + ' kN');
-    dato(b, 'Con la flexión del peso propio', f1(x.NbRdEf) + ' kN');
+    dato(b, 'Con la flexión del peso propio', tNr + ' kN');
     dato(b, 'Esbeltez reducida · χ', f2(x.lambdaBarra) + ' · ' + f2(x.chi));
     dato(b, 'Acero', f1(x.kgm) + ' kg por metro de muro'
       + (x.kgTot ? ' · ' + f2(x.kgTot / 1000) + ' t en total' : ''));
@@ -808,7 +1039,7 @@ function bloqueTirantes(p, T, K) {
     dato(b, 'Inclinación adoptada', f1(x.beta) + '°'
       + (x.recomendado !== x.beta ? ' · más económica ' + x.recomendado + '°' : ''));
     dato(b, 'Separación horizontal', f2(x.sh) + ' m');
-    dato(b, 'Longitud libre', f2(x.Lw) + ' m');
+    dato(b, 'Longitud libre', f2(x.Lw) + ' m' + (x.porKranz ? ' (alargada por Kranz desde ' + f2(x.porKranz.LwCuna) + ' m)' : ''));
     dato(b, 'Longitud de bulbo', f2(x.Lb) + ' m', true);
     dato(b, 'Longitud total', f2(x.Ltot) + ' m');
     dato(b, 'Bulbo entre', f2(x.z1) + ' y ' + f2(x.z2) + ' m de profundidad');
@@ -820,7 +1051,7 @@ function bloqueTirantes(p, T, K) {
   });
   dato(b, 'Carga vertical sobre la pantalla', f1(T.Nv) + ' kN/m');
   if (K) {
-    dato(b, 'Conjunto anclado (Kranz)', 'FS = ' + f2(K.FS) + ' · exigido ' + f2(K.exigido), true);
+    dato(b, 'Conjunto anclado (Kranz)', 'FS = ' + abajo(K.FS) + ' · exigido ' + f2(K.exigido), true);
   }
   T.lista.forEach((x, i) => x.avisos.forEach(a => {
     const d = document.createElement('div');
@@ -832,28 +1063,61 @@ function bloqueTirantes(p, T, K) {
 
 /* El anillo de coronación: la viga a flexión y compresión, los codales a pandeo. */
 function bloqueFoso(p, F) {
-  const vg = F.vigaElegida;
-  const codalesOk = F.codales.every(c => c.pandeo && c.pandeo.cumple);
-  seccion(p, 'El anillo de coronación', !!(vg && vg.cumple) && codalesOk);
+  const niveles = F.niveles && F.niveles.length ? F.niveles : [F];
+  const varios = niveles.length > 1;
+  const nivelOk = x => !!(x.vigaElegida && x.vigaElegida.cumple)
+    && x.codales.every(c => c.pandeo && c.pandeo.cumple);
+  seccion(p, varios ? 'Los anillos de arriostramiento'
+    : (niveles[0].coronacion === false ? 'El anillo de arriostramiento' : 'El anillo de coronación'),
+    niveles.every(nivelOk));
   const b = cuerpo(p);
   dato(b, 'Recinto en planta', f2(F.B) + ' × ' + f2(F.L) + ' m · ' + f1(F.area) + ' m²');
   dato(b, 'Perímetro hincado', f2(F.perimetro) + ' m');
-  dato(b, 'Carga de la pared sobre la viga', f1(F.q) + ' kN/m', true);
-  if (vg) {
-    dato(b, 'Viga de coronación', vg.viga.nom, true);
-    dato(b, 'Momento de cálculo', f1(vg.peor.M) + ' kN·m');
-    dato(b, 'Axil de cálculo', f1(vg.peor.N) + ' kN');
-    dato(b, 'σ = M/Wy + N/(χ·A)', f1(vg.s) + ' de ' + f1(vg.sadm) + ' MPa');
-    dato(b, 'Aprovechamiento', Math.round(100 * vg.aprov) + ' %');
-    dato(b, 'Acero del anillo', f2(F.acero) + ' t');
+  niveles.forEach((x, i) => {
+    const vg = x.vigaElegida;
+    if (varios) {
+      const h = document.createElement('h3');
+      h.textContent = x.nombre + ' · z ' + f2(x.z) + ' m';
+      h.style.marginTop = i ? '12px' : '6px';
+      b.appendChild(h);
+    }
+    dato(b, 'Carga de la pared sobre la viga', f1(x.q) + ' kN/m', true);
+    if (vg) {
+      dato(b, varios || x.coronacion === false ? 'Viga de reparto' : 'Viga de coronación', vg.viga.nom, true);
+      dato(b, 'Momento de cálculo', f1(vg.peor.M) + ' kN·m');
+      dato(b, 'Axil de cálculo', f1(vg.peor.N) + ' kN');
+      dato(b, 'σ = M/Wy + N/(χ·A)', pareja(vg.s, vg.sadm, vg.cumple, 1).join(' de ') + ' MPa');
+      dato(b, 'Aprovechamiento', Math.round(100 * vg.aprov) + ' %');
+      dato(b, 'Acero del anillo', f2(x.acero) + ' t');
+    }
+    x.lados.forEach(l => dato(b, l.nombre + (l.conCodales ? ' · luz ' + f2(l.luz) + ' m' : ''),
+      'M ' + f1(l.M) + ' kN·m · N ' + f1(l.N) + ' kN'));
+    x.codales.forEach(c => {
+      dato(b, c.n + (c.n > 1 ? ' codales de ' : ' codal de ') + f2(c.longitud) + ' m'
+          + (c.perfil ? ' · ' + c.perfil.nom : ''),
+        'N ' + (c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1).join(' de ') + ' kN' : f1(c.N) + ' kN'));
+      /* la celosía: lo que la agota es el cordón entre nudos o la diagonal */
+      const p = c.pandeo, e = p && p.celosia ? p.enN : null;
+      if (e && !e.inestable) {
+        const plana = p.forma !== 'cuadrada';
+        dato(b, (plana ? 'Cordón ' : 'Angular ') + c.perfil.cordon.nom + (plana ? ' · en su plano' : '') + ', entre nudos ' + f2(p.a) + ' m',
+          'Nch ' + pareja(e.Nch, p.NbPl, e.uPl <= 1.001, 1).join(' de ') + ' kN');
+        if (plana) dato(b, 'Cordón ' + c.perfil.cordon.nom + ' · fuera del plano, ' + f2(c.longitud) + ' m',
+          'Nch ' + pareja(e.Nch, p.NbFu, e.uFu <= 1.001, 1).join(' de ') + ' kN');
+        dato(b, 'Diagonal ' + c.perfil.diagonal.nom + ' · ' + f2(p.d) + ' m',
+          'Nd ' + pareja(e.Nd, p.NbD, e.uD <= 1.001, 1).join(' de ') + ' kN');
+      }
+    });
+    if (x.aceroCodales > 0) dato(b, 'Acero de codales', f2(x.aceroCodales) + ' t');
+  });
+  if (varios) {
+    const h = document.createElement('h3');
+    h.textContent = 'Total';
+    h.style.marginTop = '12px';
+    b.appendChild(h);
+    dato(b, 'Acero de los anillos', f2(F.acero) + ' t', true);
+    if (F.aceroCodales > 0) dato(b, 'Acero de codales', f2(F.aceroCodales) + ' t', true);
   }
-  F.lados.forEach(l => dato(b, l.nombre + (l.conCodales ? ' · luz ' + f2(l.luz) + ' m' : ''),
-    'M ' + f1(l.M) + ' kN·m · N ' + f1(l.N) + ' kN'));
-  F.codales.forEach(c => dato(b,
-    c.n + (c.n > 1 ? ' codales de ' : ' codal de ') + f2(c.longitud) + ' m'
-      + (c.perfil ? ' · ' + c.perfil.nom : ''),
-    'N ' + f1(c.N) + (c.pandeo ? ' de ' + f1(c.pandeo.NbRdEf) + ' kN' : ' kN')));
-  if (F.aceroCodales > 0) dato(b, 'Acero de codales', f2(F.aceroCodales) + ' t');
 }
 
 /* ============================================================

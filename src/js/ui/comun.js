@@ -53,11 +53,19 @@ export function campo(cont, etiqueta, obj, clave, o = {}) {
   let ctrl;
   if (o.opciones) {
     ctrl = document.createElement('select');
-    o.opciones.forEach(([v, txt]) => {
+    /* cada opción es [valor, texto]; { grupo, opciones } las agrupa */
+    const poner = (dentro, [v, txt]) => {
       const op = document.createElement('option');
       op.value = v; op.textContent = txt;
       if (String(obj[clave] ?? '') === String(v)) op.selected = true;
-      ctrl.appendChild(op);
+      dentro.appendChild(op);
+    };
+    o.opciones.forEach(x => {
+      if (Array.isArray(x)) { poner(ctrl, x); return; }
+      const g = document.createElement('optgroup');
+      g.label = x.grupo;
+      x.opciones.forEach(y => poner(g, y));
+      ctrl.appendChild(g);
     });
   } else {
     ctrl = document.createElement('input');
@@ -167,13 +175,13 @@ export function comprobaciones(cont, lista) {
   cont.appendChild(h);
   lista.forEach(x => {
     const d = document.createElement('div');
-    d.className = 'comprob ' + (x.ok ? 'ok' : 'mal');
+    d.className = 'comprob ' + (x.off ? 'nc' : x.ok ? 'ok' : 'mal');
     const cab = document.createElement('div');
     cab.className = 'cab';
     const mk = document.createElement('span');
-    mk.className = 'marca'; mk.textContent = x.ok ? '✔' : '✖';
+    mk.className = 'marca'; mk.textContent = x.off ? '–' : x.ok ? '✔' : '✖';
     const cc = document.createElement('span');
-    cc.className = 'c'; cc.textContent = x.c + (x.els ? ' (servicio)' : '');
+    cc.className = 'c'; cc.textContent = x.c + (x.els ? ' (servicio)' : '') + (x.off ? ' (no se tiene en cuenta)' : '');
     cab.append(mk, cc);
     const vv = document.createElement('div');
     vv.className = 'v';
@@ -243,6 +251,24 @@ export function hacerCalculo() {
   pintarBotonCalcular();
   if (S.mod.trasCalcular) S.mod.trasCalcular();
   $('#nombreObra').textContent = S.m.obra.obra || 'Proyecto sin título';
+}
+
+/* Desde el botón y F9: si el cálculo va a tardar (losas con tráfico, cantos a buscar), primero
+   se dice que se está calculando y se deja pintar la ventana; el cálculo va después. */
+let calculando = false;
+export function calcularConAviso() {
+  if (!S.mod || !S.m || calculando) return;
+  const largo = S.mod.calculoLargo && S.mod.calculoLargo(S.m) && !S.mod.validar(S.m).length;
+  if (!largo) { hacerCalculo(); return; }
+  calculando = true;
+  const b = $('#btCalcular');
+  if (b) { b.textContent = 'Calculando…'; b.disabled = true; }
+  document.body.classList.add('calculando');
+  const p = $('#panelResultados');
+  if (p) aviso(p, 'Calculando: con vehículos que recorrer o un canto que buscar puede tardar unos segundos.', 'caducado');
+  setTimeout(() => {
+    try { hacerCalculo(); } finally { calculando = false; document.body.classList.remove('calculando'); pintarBotonCalcular(); }
+  }, 40);
 }
 
 export function pintarBotonCalcular() {

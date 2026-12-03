@@ -1,0 +1,123 @@
+{
+  "descripcion": "Casos de contraste entre GeoTrack (Criterios: GEO5 · Diseño de muros pantalla) y GEO5 «Diseño de muros pantalla». En GEO5: Configuración «Estándar - factor de seguridad», presión activa Coulomb, pasiva Caquot-Kerisel, metodología Factor de seguridad (ASD). Muro vertical, terreno detrás horizontal, sin sismo. Profundidades desde la coronación.",
+  "tolerancia": 0.02,
+  "casos": [
+    {
+      "id": "A",
+      "nombre": "Voladizo en arena",
+      "geotrack": {
+        "H": 3, "q": 10, "nfT": 50, "nfI": 50, "apoyos": [],
+        "estratos": [{ "n": "Arena", "dr": "gran", "e": 40, "g": 18, "gs": 20, "phi": 30, "c": 0, "cu": 0, "N": 20, "dd": 0.5, "kh": 20000 }],
+        "g5": { "fs": 1.5, "reduc": 1, "minimo": false, "pasiva": "caquot", "pie": "empotrado" }
+      },
+      "geo5": [
+        "Suelo «Arena»: γ 18, φef 30°, cef 0, δ 15°, γsat 20, estado de tensiones efectivo.",
+        "Perfil: un estrato. Excavación: profundidad 3,00 m.",
+        "Sobrecarga en superficie de 10 kPa, permanente, detrás del muro.",
+        "Agua: el nivel freático está por debajo de la estructura.",
+        "Análisis: muro no anclado, factor de seguridad 1,50, coeficiente de reducción de la presión pasiva 1,00, sin presión mínima de dimensionamiento."
+      ]
+    },
+    {
+      "id": "B",
+      "nombre": "Voladizo en suelo con cohesión y presión mínima",
+      "geotrack": {
+        "H": 3, "q": 10, "nfT": 50, "nfI": 50, "apoyos": [],
+        "estratos": [{ "n": "Arcilla arenosa", "dr": "gran", "e": 40, "g": 19, "gs": 20, "phi": 25, "c": 10, "cu": 0, "N": 15, "dd": 0.5, "kh": 15000 }],
+        "g5": { "fs": 1.5, "reduc": 1, "minimo": true, "pasiva": "caquot", "pie": "empotrado" }
+      },
+      "geo5": [
+        "Suelo «Arcilla arenosa»: γ 19, φef 25°, cef 10, δ 12,5°, γsat 20, estado de tensiones efectivo.",
+        "Perfil, excavación, sobrecarga y agua como en el caso A.",
+        "Análisis: muro no anclado, factor de seguridad 1,50, reducción de la pasiva 1,00, CON presión mínima de dimensionamiento."
+      ]
+    },
+    {
+      "id": "C",
+      "nombre": "Voladizo en arena con agua",
+      "geotrack": {
+        "H": 3, "q": 10, "nfT": 1, "nfI": 0, "apoyos": [],
+        "estratos": [{ "n": "Arena", "dr": "gran", "e": 40, "g": 18, "gs": 20, "phi": 30, "c": 0, "cu": 0, "N": 20, "dd": 0.5, "kh": 20000 }],
+        "g5": { "fs": 1.5, "reduc": 1, "minimo": false, "pasiva": "caquot", "pie": "empotrado" }
+      },
+      "geo5": [
+        "Como el caso A, con agua: detrás a 1,00 m bajo la superficie y delante en el fondo de la excavación (presión hidrostática, sin flujo)."
+      ]
+    },
+    {
+      "id": "D1",
+      "nombre": "Anclada, pie empotrado",
+      "geotrack": {
+        "H": 5, "q": 10, "nfT": 50, "nfI": 50, "apoyos": [{ "z": 1, "tipo": "anclaje", "k": 20000 }],
+        "estratos": [{ "n": "Arena", "dr": "gran", "e": 40, "g": 18, "gs": 20, "phi": 30, "c": 0, "cu": 0, "N": 20, "dd": 0.5, "kh": 20000 }],
+        "g5": { "fs": 1.5, "reduc": 1, "minimo": false, "pasiva": "caquot", "pie": "empotrado" }
+      },
+      "geo5": [
+        "Suelo, sobrecarga y agua del caso A. Excavación: profundidad 5,00 m.",
+        "Anclaje a 1,00 m de profundidad, horizontal (pendiente 0°), espaciado 1,00 m.",
+        "Análisis: muro anclado, pie empotrado (fijo), reducción de la pasiva 1,00, sin presión mínima."
+      ]
+    },
+    {
+      "id": "D2",
+      "nombre": "Anclada, pie apoyado",
+      "geotrack": {
+        "H": 5, "q": 10, "nfT": 50, "nfI": 50, "apoyos": [{ "z": 1, "tipo": "anclaje", "k": 20000 }],
+        "estratos": [{ "n": "Arena", "dr": "gran", "e": 40, "g": 18, "gs": 20, "phi": 30, "c": 0, "cu": 0, "N": 20, "dd": 0.5, "kh": 20000 }],
+        "g5": { "fs": 1.5, "reduc": 1, "minimo": false, "pasiva": "caquot", "pie": "apoyado" }
+      },
+      "geo5": [
+        "Como el caso D1, con el pie apoyado (libre)."
+      ]
+    },
+    {
+      "id": "L1",
+      "nombre": "Listado 1 · puntal en el fondo, pie articulado",
+      "geotrack": {
+        "H": 4, "q": 10, "nfT": 50, "nfI": 50, "apoyos": [{ "z": 4, "tipo": "puntal", "k": 1000000 }],
+        "estratos": [
+          { "n": "Relleno", "dr": "gran", "e": 2.5, "g": 20, "gs": 20, "phi": 35.5, "c": 0, "cu": 0, "N": 15, "dd": 0, "kh": 15000 },
+          { "n": "Arena arcillosa", "dr": "gran", "e": 3.0, "g": 18.5, "gs": 18.5, "phi": 27, "c": 8, "cu": 0, "N": 15, "dd": 0, "kh": 15000 },
+          { "n": "Arena arcillosa", "dr": "gran", "e": 40, "g": 18.5, "gs": 18.5, "phi": 27, "c": 8, "cu": 0, "N": 15, "dd": 0, "kh": 15000 }
+        ],
+        "g5": { "fs": 1, "reduc": 0.6, "minimo": true, "pasiva": "caquot", "pie": "apoyado" }
+      },
+      "geo5": [
+        "Listado de GEO5 5.2020.63 del usuario: «Diseño del muro pantalla anclado con bisagra en la base».",
+        "Relleno 0–2,50 m (φ 35,5°, c 0, γ 20); arena arcillosa por debajo (φ 27°, c 8, γ 18,5); δ = 0 en todos.",
+        "Excavación 4,00 m, soporte a 4,00 m (en el fondo), sobrecarga 10 kPa, sin agua, presión mínima 0,20·σz, reducción de la pasiva 0,60.",
+        "La reacción del soporte del listado (23,35 kN con espaciado 0,10 m) es 233,5 kN/m."
+      ]
+    },
+    {
+      "id": "L2",
+      "nombre": "Listado 2 · voladizo en seis estratos",
+      "geotrack": {
+        "H": 3.5, "q": 10, "nfT": 50, "nfI": 50, "apoyos": [],
+        "estratos": [
+          { "n": "Relleno", "dr": "gran", "e": 1.4, "g": 20, "gs": 20, "phi": 35.5, "c": 0, "cu": 0, "N": 15, "dd": 0, "kh": 15000 },
+          { "n": "Arcilla arenosa", "dr": "gran", "e": 1.35, "g": 18.5, "gs": 18.5, "phi": 24.5, "c": 14, "cu": 0, "N": 15, "dd": 0, "kh": 15000 },
+          { "n": "Grava", "dr": "gran", "e": 1.75, "g": 21, "gs": 21, "phi": 38.5, "c": 0, "cu": 0, "N": 30, "dd": 0, "kh": 30000 },
+          { "n": "Arcilla de baja plasticidad", "dr": "gran", "e": 3.9, "g": 21, "gs": 21, "phi": 19, "c": 12, "cu": 0, "N": 15, "dd": 0, "kh": 15000 },
+          { "n": "Arcilla de alta plasticidad", "dr": "coh", "e": 5.6, "g": 20.5, "gs": 20.5, "phi": 15, "c": 5, "cu": 0, "N": 10, "dd": 0, "kh": 10000 },
+          { "n": "Relleno", "dr": "gran", "e": 40, "g": 20, "gs": 20, "phi": 35.5, "c": 0, "cu": 0, "N": 15, "dd": 0, "kh": 15000 }
+        ],
+        "g5": { "fs": 1, "reduc": 0.6, "minimo": true, "pasiva": "caquot", "pie": "empotrado" }
+      },
+      "geo5": [
+        "Listado de GEO5 5.2020.63 del usuario: «Diseño de muro no anclado».",
+        "Estratos: relleno 0–1,40; arcilla arenosa 1,40–2,75 (φ 24,5°, c 14); grava 2,75–4,50 (φ 38,5°); arcilla CL 4,50–8,40 (φ 19°, c 12); arcilla CH 8,40–14,00 (φ 15°, c 5); relleno por debajo. δ = 0.",
+        "Excavación 3,50 m, sobrecarga 10 kPa, sin agua, presión mínima 0,20·σz, reducción de la pasiva 0,60."
+      ]
+    }
+  ],
+  "magnitudes": {
+    "D": "Profundidad requerida de la estructura en el suelo (m)",
+    "L": "Longitud completa de la estructura (m)",
+    "Mmax": "Valor máximo del momento flector (kN·m/m)",
+    "Vmax": "Valor máximo del cortante (kN/m)",
+    "F": "Fuerza del anclaje (kN/m), solo D1 y D2",
+    "u": "Profundidad del punto de carga nula bajo el fondo (m), solo D1 y D2",
+    "pFondo": "Presión total justo encima del fondo de la excavación (kPa), de la tabla de distribución de presiones"
+  }
+}

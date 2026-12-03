@@ -1,0 +1,995 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual de GeoTrack</title>
+<style>
+  :root { --azul: #1f4e79; --azul2: #2e6aa6; --tinta: #1d2733; --gris: #5b6775; --linea: #d5dde6; --fondo: #f4f7fa; --ambar: #fff4dc; --verde: #e6f4ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--tinta); font: 11pt/1.55 "Segoe UI", Arial, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 0 16px 60px; }
+  h1, h2, h3, h4 { color: var(--azul); line-height: 1.25; }
+  h2 { font-size: 20pt; margin: 0 0 6px; padding-top: 28px; border-bottom: 3px solid var(--azul); padding-bottom: 6px; }
+  h2 .num { color: var(--azul2); margin-right: 8px; }
+  h3 { font-size: 14pt; margin: 26px 0 6px; }
+  h4 { font-size: 11.5pt; margin: 18px 0 4px; color: var(--tinta); }
+  p { margin: 6px 0 10px; }
+  figure { margin: 12px 0 18px; break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid var(--linea); border-radius: 4px; display: block; }
+  figcaption { font-size: 9.5pt; color: var(--gris); margin-top: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 14px; font-size: 10pt; break-inside: auto; }
+  th, td { border: 1px solid var(--linea); padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--fondo); color: var(--azul); font-weight: 600; }
+  tr { break-inside: avoid; }
+  kbd { font: 9.5pt Consolas, monospace; background: var(--fondo); border: 1px solid var(--linea); border-bottom-width: 2px; border-radius: 3px; padding: 0 5px; }
+  .boton { display: inline-block; font-size: 9.5pt; background: #fff; border: 1px solid #9fb0c2; border-radius: 3px; padding: 0 6px; white-space: nowrap; }
+  .nota, .ojo, .truco { border-left: 4px solid var(--azul2); background: var(--fondo); padding: 8px 12px; margin: 10px 0 14px; break-inside: avoid; }
+  .ojo { border-color: #d69a1c; background: var(--ambar); }
+  .truco { border-color: #3b8f57; background: var(--verde); }
+  .nota b:first-child, .ojo b:first-child, .truco b:first-child { display: block; margin-bottom: 2px; }
+  ol.pasos > li { margin-bottom: 6px; }
+  .portada { min-height: 92vh; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+  .portada img { width: 120px; margin: 0 auto 18px; }
+  .portada h1 { font-size: 34pt; margin: 0; }
+  .portada .sub { font-size: 15pt; color: var(--gris); margin: 8px 0 30px; }
+  .portada .pie { font-size: 10pt; color: var(--gris); margin-top: 40px; }
+  .indice { columns: 2; column-gap: 32px; font-size: 10.5pt; }
+  .indice ol { margin: 0; padding-left: 20px; }
+  .indice > ol > li { break-inside: avoid; margin-bottom: 6px; font-weight: 600; }
+  .indice li li { font-weight: 400; }
+  .indice a { color: var(--tinta); text-decoration: none; }
+  .capitulo { break-before: page; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .dos { grid-template-columns: 1fr; } .indice { columns: 1; } }
+  @page { size: A4; margin: 16mm 14mm 18mm; }
+  @media print { main { max-width: none; padding: 0; } body { font-size: 10.5pt; } h2 { padding-top: 0; } }
+</style>
+</head>
+<body>
+<main>
+
+<!-- ============================ PORTADA ============================ -->
+<section class="portada">
+  <img src="../../src/img/logo.svg" alt="">
+  <h1>Manual de usuario de GeoTrack</h1>
+  <p class="sub">Muros pantalla y fosos · Muros en voladizo · Losas de cimentación · Zapatas</p>
+  <p>Versión del programa: <b>3.12.3</b> · Edición del manual: diciembre de 2026</p>
+  <p class="pie">© 2026 José Manuel Arnaiz Clemente · Excavaciones y Obras Alpesa S.L.<br>
+  Todos los ejemplos de este manual son proyectos inventados para enseñar el programa.</p>
+</section>
+
+<!-- ============================ ÍNDICE ============================ -->
+<section class="capitulo">
+<h2>Índice</h2>
+<div class="indice">
+<ol>
+  <li><a href="#c1">Qué es GeoTrack</a></li>
+  <li><a href="#c2">Instalar y actualizar</a></li>
+  <li><a href="#c3">La pantalla de trabajo</a>
+    <ol><li>Barra superior</li><li>Pasos</li><li>Vistas</li><li>Zona de datos</li><li>Panel de resultados</li><li>Barra de estado</li></ol></li>
+  <li><a href="#c4">La forma de trabajar, en seis pasos</a></li>
+  <li><a href="#c5">Menús y atajos de teclado</a></li>
+  <li><a href="#c6">Proyectos: crear, abrir, guardar e imprimir</a></li>
+  <li><a href="#c7">El terreno (común a todos los módulos)</a>
+    <ol><li>Tabla de estratos</li><li>Ficha del suelo</li><li>Biblioteca de suelos</li><li>Importar un estudio geotécnico</li><li>Forma del terreno del trasdós</li><li>Fichas de cimentación</li></ol></li>
+  <li><a href="#c8">Módulo de hinca: muros pantalla</a>
+    <ol><li>Ejemplo paso a paso</li><li>Las vistas</li><li>Los resultados</li></ol></li>
+  <li><a href="#c9">Módulo de hinca: fosos</a>
+    <ol><li>Ejemplo: foso de bombeo</li><li>Varios niveles de arriostramiento</li><li>Codales de celosía</li><li>Vistas del foso</li></ol></li>
+  <li><a href="#c10">Módulo de muros en voladizo</a></li>
+  <li><a href="#c11">Módulo de losas de cimentación</a>
+    <ol><li>Ejemplo paso a paso</li><li>El armado simplificado</li><li>Las vistas</li><li>Los resultados</li><li><a href="#c11t">Tráfico rodado</a></li></ol></li>
+  <li><a href="#c12">Módulo de zapatas</a></li>
+  <li><a href="#c13">La nota de cálculo y el PDF</a></li>
+  <li><a href="#c14">Catálogos propios</a></li>
+  <li><a href="#c15">Preguntas frecuentes y avisos</a></li>
+  <li><a href="#c16">Resumen rápido</a></li>
+</ol>
+</div>
+</section>
+
+<!-- ============================ 1 ============================ -->
+<section class="capitulo" id="c1">
+<h2><span class="num">1</span>Qué es GeoTrack</h2>
+<p>GeoTrack es un programa de cálculo geotécnico para la oficina técnica. Calcula cuatro tipos de elementos.
+Cada tipo es un <b>módulo</b>, y todos se manejan igual.</p>
+<table>
+  <tr><th>Módulo</th><th>Para qué sirve</th></tr>
+  <tr><td><b>Hinca de muros pantalla</b></td><td>Tablestacas, carriles y perfiles hincados. Calcula la profundidad de hinca, el perfil necesario, los codales y tirantes y la estabilidad global. Sirve para pantallas corridas (un tramo recto) y para <b>fosos</b> de perímetro cerrado.</td></tr>
+  <tr><td><b>Muros de hormigón en voladizo</b></td><td>Muros de contención de hormigón armado en ménsula. Calcula las dimensiones de la zapata y del alzado, la estabilidad (vuelco, deslizamiento, hundimiento, estabilidad global) y el armado, con plano de armado.</td></tr>
+  <tr><td><b>Losas de cimentación</b></td><td>Losas sobre terreno elástico, calculadas por elementos finitos. Da asientos, presiones, momentos, armado, punzonamiento y plano de armado. Admite recrecidos (zonas de más canto), huecos, pilotes y muros, y <b>tráfico rodado</b>: camiones, carretillas, grúas o cualquier vehículo, que el programa coloca solo en todas sus posiciones.</td></tr>
+  <tr><td><b>Zapatas y capacidad portante</b> <span class="boton">En pruebas</span></td><td>Zapatas aisladas y corridas: hundimiento, deslizamiento, vuelco, asiento, giro, armado y punzonamiento, con dimensionado automático. La capacidad portante se guarda en una <b>ficha</b> que pueden usar los muros y las losas.</td></tr>
+</table>
+<p>El programa funciona sin conexión a internet. Los proyectos se guardan en archivos <b>.hinca</b> en tu ordenador o en la red.</p>
+<div class="ojo"><b>Zapatas está «En pruebas».</b>Sus resultados son correctos en las pruebas hechas, pero conviene contrastarlos con otro método antes de usarlos en un proyecto. El aviso aparece en la cabecera del panel de resultados.</div>
+</section>
+
+<!-- ============================ 2 ============================ -->
+<section class="capitulo" id="c2">
+<h2><span class="num">2</span>Instalar y actualizar</h2>
+<h3>2.1 Primera instalación</h3>
+<ol class="pasos">
+  <li>Ejecuta el instalador <b>GeoTrack-Setup-x.y.z.exe</b> que te ha dado la oficina técnica.</li>
+  <li>Acepta las pantallas del asistente. Se crea un acceso directo en el escritorio y en el menú Inicio.</li>
+  <li>Abre GeoTrack. Verás la pantalla de inicio con los cuatro módulos.</li>
+</ol>
+
+<h3>2.2 Actualizar con un archivo .hiu</h3>
+<p>Las versiones nuevas llegan como un archivo <b>.hiu</b> firmado digitalmente. No hace falta desinstalar nada.</p>
+<ol class="pasos">
+  <li>Guarda el trabajo abierto.</li>
+  <li>Menú <b>Ayuda › Actualizar desde archivo…</b></li>
+  <li>Elige el archivo <b>.hiu</b>. El programa comprueba la firma y te enseña la versión nueva y sus notas.</li>
+  <li>Pulsa <span class="boton">Actualizar ahora</span>. GeoTrack se cierra, se instala la versión nueva y vuelve a abrirse.</li>
+</ol>
+<div class="ojo"><b>Avisos que puedes ver</b>
+«Actualización rechazada»: el archivo no está firmado o está dañado. No se instala. Pide el archivo de nuevo.<br>
+«Instalar una versión anterior…»: el .hiu es más antiguo que tu versión. Si sigues, puede que no se abran proyectos guardados con la versión nueva. Pulsa <span class="boton">Instalar de todas formas</span> solo si sabes por qué lo haces.</div>
+<p>Para saber qué versión tienes: menú <b>Ayuda › Acerca de GeoTrack</b>, o mira el número junto al logo, arriba a la izquierda.</p>
+</section>
+
+<!-- ============================ 3 ============================ -->
+<section class="capitulo" id="c3">
+<h2><span class="num">3</span>La pantalla de trabajo</h2>
+<p>Al abrir GeoTrack aparece la pantalla de inicio: <b>«¿Con qué vas a trabajar?»</b>. Cada tarjeta es un módulo.
+Pulsa <b>Empezar un proyecto nuevo</b> en el que necesites.</p>
+<figure><img src="img/inicio.png" alt=""><figcaption>Figura 3.1 · Pantalla de inicio. Abajo a la izquierda, los catálogos cargados («47 suelos»); abajo a la derecha, «Sin guardar» hasta que guardes el proyecto.</figcaption></figure>
+
+<p>Dentro de un módulo, la pantalla siempre tiene las mismas seis partes:</p>
+<figure><img src="img/pantalla-paso-geometria.png" alt=""><figcaption>Figura 3.2 · Pantalla de trabajo del módulo de hinca.</figcaption></figure>
+
+<h3>3.1 Barra superior</h3>
+<table>
+  <tr><th>Elemento</th><th>Qué hace</th></tr>
+  <tr><td>Logo y versión</td><td>Te dice qué versión estás usando (por ejemplo, v3.12.3).</td></tr>
+  <tr><td><span class="boton">Módulos</span></td><td>Vuelve a la pantalla de inicio para cambiar de módulo (también <kbd>Ctrl</kbd>+<kbd>M</kbd>).</td></tr>
+  <tr><td>Módulo y obra</td><td>Nombre del módulo activo y nombre de la obra, tal como lo escribes en el paso <b>Obra</b>.</td></tr>
+  <tr><td><span class="boton">Calcular · F9</span> / <span class="boton">Calculado</span></td><td>A la derecha. Si cambias algún dato, el botón dice <b>Calcular · F9</b>: los resultados que ves son de los datos anteriores. Púlsalo, o pulsa <kbd>F9</kbd>, para recalcular. Cuando los resultados están al día dice <b>Calculado</b>. En los cálculos que tardan unos segundos (losas con tráfico rodado o con el canto a buscar) dice <b>Calculando…</b> mientras trabaja.</td></tr>
+</table>
+
+<h3>3.2 Pasos (columna izquierda)</h3>
+<p>Son los apartados de datos, numerados en el orden en que conviene rellenarlos: Obra, Geometría, Terreno, etc.
+Pulsa uno para ver sus datos en la zona de datos. El paso activo se marca en azul. Puedes ir y volver tantas veces como quieras.</p>
+
+<h3>3.3 Vistas (pestañas de arriba)</h3>
+<p>Son los dibujos y la nota de cálculo: sección, perspectiva 3D, esfuerzos, plano de armado… Cambia de pestaña para ver cada una. El dibujo se actualiza con los datos.</p>
+
+<h3>3.4 Zona de datos (abajo en el centro)</h3>
+<p>Aquí escribes los datos del paso elegido. Cada apartado tiene un título en mayúsculas y, debajo, una explicación corta en gris. <b>Lee esa explicación</b>: dice qué significa cada dato y desde dónde se mide.</p>
+<p>La zona tiene su propia barra de desplazamiento: si un paso tiene muchos datos, baja con la rueda del ratón para verlos todos.</p>
+<div class="truco"><b>Ayuda de cada casilla</b>Deja el puntero quieto unos 3 segundos sobre cualquier casilla y aparece un recuadro con lo que significa el dato y para qué sirve.</div>Puedes escribir la coma o el punto: <b>2,5</b> y <b>2.5</b> valen lo mismo.</div>
+
+<h3>3.5 Panel de resultados (columna derecha)</h3>
+<p>Titulado <b>RESULTADO</b>. Está dividido en bloques (por ejemplo «La tablestaca», «El sistema con el terreno»). Cada bloque tiene:</p>
+<ul>
+  <li>Una cabecera en verde con <b>✓ Cumple</b>, o en rojo con <b>✗ No cumple</b>.</li>
+  <li>Los valores principales (perfil, profundidad, momento, peso…). El dato más importante va en letra grande.</li>
+  <li><b>COMPROBACIONES</b>: cada comprobación con su ✓ o ✗, el valor obtenido y lo exigido. Ejemplo: «FS = 3,56 · exigido ≥ 1,80».</li>
+</ul>
+<p>El panel también se desplaza: baja para ver todas las comprobaciones.</p>
+<figure><img src="img/pantalla-panel-abajo.png" alt=""><figcaption>Figura 3.3 · Panel de resultados desplazado hasta el final.</figcaption></figure>
+
+<h3>3.6 Barra de estado (abajo del todo)</h3>
+<p>A la izquierda, los catálogos cargados (por ejemplo «46 tablestacas · 9 carriles · 43 perfiles · 47 suelos»). A la derecha, la ruta del archivo del proyecto, o <b>Sin guardar</b> si aún no lo has guardado.</p>
+</section>
+
+<!-- ============================ 4 ============================ -->
+<section class="capitulo" id="c4">
+<h2><span class="num">4</span>La forma de trabajar, en seis pasos</h2>
+<p>Todos los módulos se usan igual:</p>
+<ol class="pasos">
+  <li><b>Elige el módulo</b> en la pantalla de inicio (o en <span class="boton">Módulos</span>).</li>
+  <li><b>Rellena los pasos de arriba abajo</b>: Obra, geometría, terreno, agua, cargas, material, criterios. Todos traen valores de partida razonables; cambia los que no valgan para tu caso.</li>
+  <li><b>Pulsa <kbd>F9</kbd></b> (o <span class="boton">Calcular · F9</span>).</li>
+  <li><b>Revisa el panel de resultados.</b> Si algo sale <b>✗ No cumple</b>, la comprobación dice cuánto falta. Cambia el dato que corresponda y vuelve a calcular.</li>
+  <li><b>Mira las vistas</b> para ver que la geometría, el terreno y el agua están como esperas.</li>
+  <li><b>Guarda</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) y <b>exporta la nota de cálculo a PDF</b> (<kbd>Ctrl</kbd>+<kbd>P</kbd>).</li>
+</ol>
+<div class="truco"><b>Consejo</b>Mira primero la vista de sección: es el modo más rápido de detectar un espesor de estrato o un nivel freático mal escrito.</div>
+</section>
+
+<!-- ============================ 5 ============================ -->
+<section class="capitulo" id="c5">
+<h2><span class="num">5</span>Menús y atajos de teclado</h2>
+<table>
+  <tr><th>Menú</th><th>Opción</th><th>Atajo</th><th>Qué hace</th></tr>
+  <tr><td rowspan="8"><b>Archivo</b></td><td>Módulos…</td><td><kbd>Ctrl</kbd>+<kbd>M</kbd></td><td>Vuelve a la pantalla de inicio.</td></tr>
+  <tr><td>Nuevo proyecto</td><td><kbd>Ctrl</kbd>+<kbd>N</kbd></td><td>Empieza un proyecto nuevo del módulo activo, con los valores de partida.</td></tr>
+  <tr><td>Abrir…</td><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Abre un archivo .hinca. El programa cambia solo al módulo del archivo.</td></tr>
+  <tr><td>Importar estudio geotécnico…</td><td></td><td>Lee los estratos de un estudio en PDF (capítulo 7.4).</td></tr>
+  <tr><td>Guardar</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Guarda el proyecto. La primera vez pregunta dónde.</td></tr>
+  <tr><td>Guardar como…</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Guarda una copia con otro nombre (útil para variantes).</td></tr>
+  <tr><td>Exportar informe a PDF…</td><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Guarda la nota de cálculo en PDF (capítulo 13).</td></tr>
+  <tr><td>Salir</td><td></td><td>Cierra GeoTrack.</td></tr>
+  <tr><td><b>Edición</b></td><td>Deshacer, Rehacer, Cortar, Copiar, Pegar, Seleccionar todo</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd>/<kbd>C</kbd>/<kbd>V</kbd>/<kbd>A</kbd></td><td>Edición de textos y casillas.</td></tr>
+  <tr><td rowspan="3"><b>Ver</b></td><td>Zoom normal, Acercar, Alejar</td><td><kbd>Ctrl</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>+<kbd>+</kbd>, <kbd>Ctrl</kbd>+<kbd>-</kbd></td><td>Cambia el tamaño de toda la pantalla.</td></tr>
+  <tr><td>Pantalla completa</td><td><kbd>F11</kbd></td><td>Oculta el marco de la ventana.</td></tr>
+  <tr><td>Recargar · Herramientas de desarrollo</td><td></td><td>Solo para soporte técnico. No los necesitas.</td></tr>
+  <tr><td><b>Cálculo</b></td><td>Calcular</td><td><kbd>F9</kbd></td><td>Calcula con los datos actuales.</td></tr>
+  <tr><td rowspan="2"><b>Catálogos</b></td><td>Abrir mi carpeta de catálogos</td><td></td><td>Abre la carpeta de tus catálogos propios (capítulo 14).</td></tr>
+  <tr><td>Recargar catálogos</td><td><kbd>F5</kbd></td><td>Vuelve a leer los catálogos sin cerrar el programa.</td></tr>
+  <tr><td rowspan="3"><b>Ayuda</b></td><td>Ayuda de GeoTrack</td><td><kbd>F1</kbd></td><td>Abre la ayuda por módulos.</td></tr></td><td></td><td>Instala una versión nueva desde un .hiu (capítulo 2.2).</td></tr>
+  <tr><td>Acerca de GeoTrack</td><td></td><td>Versión, autor y empresa.</td></tr>
+</table>
+</section>
+
+<!-- ============================ 6 ============================ -->
+<section class="capitulo" id="c6">
+<h2><span class="num">6</span>Proyectos: crear, abrir, guardar e imprimir</h2>
+<h3>6.1 El archivo .hinca</h3>
+<p>Cada proyecto es un archivo <b>.hinca</b> con todos los datos de un elemento: una pantalla, un foso, un muro, una losa o una zapata. Guarda un archivo por elemento calculado; por ejemplo, <i>Muro-acceso-garaje.hinca</i> y <i>Losa-bloque-A.hinca</i>.</p>
+<p>Los resultados no se guardan: se recalculan al abrir. Así un proyecto antiguo, abierto con una versión nueva, se calcula siempre con el programa actual.</p>
+<div class="nota"><b>Proyectos de versiones anteriores</b>Se abren sin hacer nada. Si el formato ha cambiado (por ejemplo, las losas antiguas definidas por rectángulos), el programa los convierte solo. Guárdalos de nuevo para conservar el formato actual.</div>
+
+<h3>6.2 El paso «Obra» (igual en todos los módulos)</h3>
+<p>Es el primer paso. Sus datos solo sirven para la cabecera de la nota de cálculo y para la barra superior; no cambian el cálculo.</p>
+<figure><img src="img/pantalla-paso-obra.png" alt=""><figcaption>Figura 6.1 · Paso Obra.</figcaption></figure>
+<table>
+  <tr><th>Campo</th><th>Ejemplo</th></tr>
+  <tr><td>Obra</td><td>Edificio de viviendas en calle Mayor</td></tr>
+  <tr><td>Cliente</td><td>Promociones Ejemplo S.L.</td></tr>
+  <tr><td>Emplazamiento</td><td>Calle Mayor 12, Logroño</td></tr>
+  <tr><td>Expediente</td><td>EXP-2026-014</td></tr>
+  <tr><td>Nº nota de cálculo</td><td>NC-01</td></tr>
+  <tr><td>Redactor</td><td>Departamento técnico</td></tr>
+  <tr><td>Fecha</td><td>La fecha de la nota. Sale la de hoy si no la cambias.</td></tr>
+  <tr><td>Elemento</td><td>Qué se calcula: «Pantalla de acceso a sótano», «Muro M-2»…</td></tr>
+</table>
+<p>En el módulo de hinca, el paso Obra empieza con el <b>Tipo de cálculo</b>: <i>Pantalla corrida</i> (un tramo recto de contención) o <i>Foso</i> (perímetro cerrado con viga de coronación).</p>
+
+<h3>6.3 Guardar, abrir y hacer variantes</h3>
+<ul>
+  <li><b>Guardar</b>: <kbd>Ctrl</kbd>+<kbd>S</kbd>. La ruta aparece abajo a la derecha.</li>
+  <li><b>Abrir</b>: <kbd>Ctrl</kbd>+<kbd>O</kbd>. Puedes abrir un archivo de cualquier módulo desde cualquier módulo.</li>
+  <li><b>Variantes</b>: para comparar soluciones (otro perfil, otro canto…) usa <b>Guardar como</b> con otro nombre antes de cambiar nada.</li>
+</ul>
+</section>
+
+<!-- ============================ 7 ============================ -->
+<section class="capitulo" id="c7">
+<h2><span class="num">7</span>El terreno (común a todos los módulos)</h2>
+<p>El paso <b>Terreno</b> funciona igual en todos los módulos. Los estratos se escriben <b>de arriba abajo</b>, desde la superficie del terreno retenido (o desde la superficie, en losas y zapatas). <b>El último estrato se prolonga hasta donde haga falta.</b></p>
+
+<h3>7.1 Tabla de estratos</h3>
+<figure><img src="img/pantalla-paso-terreno.png" alt=""><figcaption>Figura 7.1 · Tabla de estratos con tres suelos. Encima, el desplegable de la biblioteca y los botones «Añadir estrato» e «Importar estudio geotécnico…».</figcaption></figure>
+<table>
+  <tr><th>Columna</th><th>Qué es</th><th>Unidad</th></tr>
+  <tr><td>Estrato</td><td>Nombre del suelo. Sale en los dibujos y en la nota.</td><td>—</td></tr>
+  <tr><td>Espesor</td><td>Espesor del estrato. El del último se ignora: se prolonga hasta abajo.</td><td>m</td></tr>
+  <tr><td>Comport.</td><td><b>Granular</b> (tensiones efectivas, φ′ y c′) o <b>Cohesivo</b> (corto plazo, con cu). Decide qué parámetros usa el cálculo.</td><td>—</td></tr>
+  <tr><td>γ</td><td>Peso específico aparente, por encima del agua.</td><td>kN/m³</td></tr>
+  <tr><td>γsat</td><td>Peso específico saturado, por debajo del agua.</td><td>kN/m³</td></tr>
+  <tr><td>φ′</td><td>Ángulo de rozamiento interno efectivo.</td><td>°</td></tr>
+  <tr><td>c′</td><td>Cohesión efectiva.</td><td>kPa</td></tr>
+  <tr><td>cu</td><td>Resistencia al corte sin drenaje (solo cuenta en cohesivos).</td><td>kPa</td></tr>
+  <tr><td>N SPT</td><td>Golpeo del ensayo SPT. Se usa para estimar otros parámetros.</td><td>golpes</td></tr>
+  <tr><td>δ</td><td>Rozamiento entre el suelo y la estructura.</td><td>°</td></tr>
+  <tr><td>kh</td><td>Módulo de balasto horizontal, para el cálculo de la deformación de la pantalla.</td><td>kN/m³</td></tr>
+  <tr><td><span class="boton">Ficha…</span></td><td>Abre la ficha completa del suelo (7.2).</td><td></td></tr>
+  <tr><td><b style="color:#c0392b">×</b></td><td>Borra el estrato.</td><td></td></tr>
+</table>
+<h4>Ejemplo: escribir un perfil de tres estratos</h4>
+<ol class="pasos">
+  <li>En el desplegable de la biblioteca elige <i>Relleno antrópico suelto · Relleno</i> y pulsa <span class="boton">Añadir estrato</span>. Se añade con sus parámetros típicos.</li>
+  <li>Cambia su espesor a <b>2</b>.</li>
+  <li>Repite con <i>Arena media densa (SP/SW)</i>, espesor <b>4</b>, y con <i>Grava arenosa (GW)</i>, espesor <b>8</b>.</li>
+  <li>Corrige los valores de la tabla con los del estudio geotécnico (por ejemplo, φ′ = 33° en la arena).</li>
+  <li>Pulsa <kbd>F9</kbd> y comprueba en la sección que los estratos quedan a la profundidad correcta.</li>
+</ol>
+
+<h3>7.2 Ficha del suelo</h3>
+<p>El botón <span class="boton">Ficha…</span> abre <b>Parámetros del suelo</b>, con los mismos grupos que GEO5. Los datos <b>optativos</b> se pueden dejar en blanco: entonces el cálculo usa los valores de siempre (K0 de Jaky, Eoed a partir de E y ν, coeficiente m general).</p>
+<figure><img src="img/pantalla-ficha-suelo.png" alt=""><figcaption>Figura 7.2 · Ficha del suelo.</figcaption></figure>
+<table>
+  <tr><th>Grupo</th><th>Datos</th></tr>
+  <tr><td>Identificación</td><td>Nombre, clasificación USCS, grupo del catálogo, color en las secciones, espesor.</td></tr>
+  <tr><td>Datos básicos</td><td>Comportamiento (granular · tensiones efectivas, o cohesivo), peso específico γ, φ′, c′, rozamiento suelo-estructura δ (se muestra la relación δ/φ′).</td></tr>
+  <tr><td>Presión en reposo</td><td>Tipo de cálculo de K0 (por defecto Jaky para suelo no cohesivo), coeficiente de Poisson ν, sobreconsolidación OCR, K0 resultante.</td></tr>
+  <tr><td>Levantamiento</td><td>Peso específico saturado γsat y sumergido γsu (se calcula solo).</td></tr>
+  <tr><td>Deformabilidad y asiento</td><td>Módulo de deformación Edef, módulo edométrico Eoed (optativo) y el resto de datos para asientos.</td></tr>
+</table>
+<ul>
+  <li><span class="boton">Tomar del catálogo</span>: elige un suelo en el desplegable de arriba y pulsa el botón para copiar sus valores en la ficha.</li>
+  <li><span class="boton">Guardar en mi catálogo</span>: guarda el suelo en tus <b>Suelos propios</b>, para usarlo en otros proyectos.</li>
+  <li><span class="boton">Aceptar</span> aplica los cambios al estrato; <span class="boton">Cancelar</span> los descarta.</li>
+</ul>
+
+<h3>7.3 Biblioteca de suelos</h3>
+<p>El desplegable de encima de la tabla tiene la biblioteca de fábrica (unos 47 suelos agrupados: rellenos, arenas, gravas, arcillas, limos, rocas…) y tus suelos propios. Los valores son típicos de bibliografía: <b>úsalos solo como punto de partida</b> y sustitúyelos por los del estudio geotécnico.</p>
+
+<h3>7.4 Importar un estudio geotécnico</h3>
+<p>Copia la tabla de estratos de un informe sin teclearla. Está en <b>Archivo › Importar estudio geotécnico…</b> y en el botón <span class="boton">Importar estudio geotécnico…</span> del paso Terreno.</p>
+<ol class="pasos">
+  <li>Elige el PDF del estudio. GeoTrack lee el texto y busca la tabla de estratos con su modelo geotécnico, que funciona en tu ordenador, sin internet.</li>
+  <li>Aparece una tabla para revisar. <b>Las celdas en ámbar llevan un aviso</b>: el valor se ha deducido o tomado de la biblioteca de suelos. Pasa el ratón por cada celda para ver de qué página y de qué texto sale.</li>
+  <li>Corrige lo que haga falta. Marca <b>No importar este estrato</b> en las filas que sobren.</li>
+  <li>Aplica. Los estratos sustituyen a los de la tabla.</li>
+</ol>
+<h4>Si el estudio está escaneado</h4>
+<p>Si la tabla es una imagen dentro del PDF, el programa no ve texto. Pulsa <span class="boton">Reconocer el texto de las páginas…</span> o marca <b>Leer las páginas como imagen</b>. GeoTrack usa el reconocimiento de texto de Windows. Tarda unos segundos por página.</p>
+<h4>Si la lectura falla</h4>
+<ul>
+  <li><b>«Lectura pobre»</b>: el modelo apenas ha encontrado datos. Usa la opción siguiente.</li>
+  <li><b>Pegar la tabla a mano</b> («La tabla no es la correcta · pegar otra a mano»): copia la tabla del informe o de una hoja de cálculo, pégala y pulsa <span class="boton">Interpretar lo pegado</span>. Si no reconoce las columnas, añade arriba una línea de cabecera, separada por tabuladores, por ejemplo: <code>Nº Litología Espesor (m) γ γsat φ′ c′ cu</code>.</li>
+  <li><b>Que lo interprete otra persona</b>: <span class="boton">Guardar el texto del estudio…</span> guarda el texto en un archivo. Otra persona puede devolverte un archivo interpretado, que se importa igual.</li>
+</ul>
+<div class="ojo"><b>Revisa siempre lo importado.</b>La importación ahorra tiempo, pero la responsabilidad de los parámetros es del redactor. Compara la tabla final con el estudio.</div>
+
+<h3>7.5 Forma del terreno del trasdós</h3>
+<p>En hinca y en muros, el terreno detrás de la contención puede tener cuatro formas. Elige el dibujo y rellena sus medidas:</p>
+<table>
+  <tr><th>Forma</th><th>Datos</th></tr>
+  <tr><td>Horizontal</td><td>Ninguno.</td></tr>
+  <tr><td>Talud</td><td>Ángulo del talud β (°).</td></tr>
+  <tr><td>Talud y meseta</td><td>Ángulo β y altura del talud (m).</td></tr>
+  <tr><td>Berma, talud y meseta</td><td>Ancho de la berma (m), ángulo β y altura del talud.</td></tr>
+</table>
+
+<h3>7.6 Fichas de cimentación (compartir el terreno entre módulos)</h3>
+<p>Una <b>ficha de cimentación</b> guarda el perfil del terreno, el nivel freático y la tensión admisible σadm calculada en el módulo de zapatas. Sirve para no escribir el mismo terreno varias veces.</p>
+<ol class="pasos">
+  <li>En <b>Zapatas</b>, calcula y pulsa <span class="boton">Guardar ficha</span> en el panel de resultados. El botón pasa a «Ficha guardada ✓». Con <span class="boton">Exportar…</span> la guardas en un archivo para otro ordenador.</li>
+  <li>En el paso Terreno de <b>Losas</b> o de <b>Zapatas</b>, en «Terreno de una ficha», elige la ficha y pulsa <span class="boton">Traer el terreno</span> (copia estratos y agua) o <span class="boton">Usar su σadm</span>.</li>
+  <li>En <b>Muros</b>: <span class="boton">Traer los estratos</span> en el paso Terreno, y <span class="boton">Usar su σadm</span> en Criterios.</li>
+  <li>Para usar una ficha recibida de otra persona: <span class="boton">Importar archivo…</span> junto al desplegable de fichas.</li>
+</ol>
+<div class="nota"><b>Cuándo vale la σadm de una ficha</b>Vale para una cimentación de tamaño y profundidad parecidos a los de la zapata con que se calculó. En una losa grande suele mandar el asiento, no la σadm.</div>
+</section>
+
+<!-- ============================ 8 ============================ -->
+<section class="capitulo" id="c8">
+<h2><span class="num">8</span>Módulo de hinca: muros pantalla</h2>
+<p>Calcula una pantalla corrida hincada (tablestacas, carriles o perfiles), en voladizo o con codales y tirantes.
+Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilidad global, el sifonamiento y el fondo de excavación.</p>
+
+<h3>8.1 Ejemplo paso a paso</h3>
+<p><b>Caso:</b> excavación de 3,00 m para un sótano, en un tramo recto de 20 m. Sobrecarga de 10 kPa en el trasdós. Terreno: 2 m de relleno, 4 m de arena media densa y grava arenosa debajo. Agua a 2,0 m en el trasdós. Tablestacas en voladizo, CTE.</p>
+
+<h4>Paso 1 · Obra</h4>
+<p>Tipo de cálculo: <b>Pantalla corrida</b>. Rellena los datos de la obra (capítulo 6.2).</p>
+
+<h4>Paso 2 · Geometría</h4>
+<figure><img src="img/pantalla-paso-geometria.png" alt=""><figcaption>Figura 8.1 · Geometría: H = 3 m, longitud 20 m, terreno horizontal.</figcaption></figure>
+<table>
+  <tr><th>Dato</th><th>Significado</th><th>Ejemplo</th></tr>
+  <tr><td>Altura libre H (m)</td><td>Desnivel entre la coronación del terreno retenido y el fondo de la excavación.</td><td>3</td></tr>
+  <tr><td>Longitud de pantalla (m)</td><td>Longitud del tramo en planta. Se usa para el peso total de acero y para las mediciones.</td><td>20</td></tr>
+  <tr><td>Terreno del trasdós</td><td>Horizontal, talud, talud y meseta, o berma, talud y meseta (capítulo 7.5).</td><td>Horizontal</td></tr>
+</table>
+
+<h4>Paso 3 · Terreno</h4>
+<p>Escribe los estratos como en el capítulo 7.1.</p>
+<figure><img src="img/pantalla-paso-terreno.png" alt=""><figcaption>Figura 8.2 · Terreno del ejemplo.</figcaption></figure>
+
+<h4>Paso 4 · Agua</h4>
+<figure><img src="img/pantalla-paso-agua.png" alt=""><figcaption>Figura 8.3 · Niveles freáticos.</figcaption></figure>
+<table>
+  <tr><th>Dato</th><th>Significado</th></tr>
+  <tr><td>Nivel freático en trasdós (m)</td><td>Profundidad del agua bajo la coronación del terreno retenido.</td></tr>
+  <tr><td>Agua bajo el fondo, intradós (m)</td><td>Profundidad del agua bajo el fondo de la excavación, en el lado excavado (con bombeo suele ser 0 o algo más).</td></tr>
+</table>
+<p>La diferencia entre los dos niveles produce flujo bajo la pantalla. Con ella se comprueba el <b>sifonamiento</b>.</p>
+<p><b>Tener en cuenta el sifonamiento</b> (marcada por defecto). Desmarcada, el programa sigue calculando y escribiendo el FS frente al sifonamiento, pero solo como información: no cuenta en el veredicto ni alarga la hinca. La línea sale con «–» en el panel y «NO SE TIENE EN CUENTA» en la nota. Si no llegaría a lo exigido, un aviso lo dice. Desmárcala solo si el proyecto lo justifica: agotamiento por fuera del recinto, un estrato impermeable bajo la punta, o agua del intradós por debajo de la punta.</p>
+
+<h4>Paso 5 · Cargas</h4>
+<figure><img src="img/pantalla-paso-cargas.png" alt=""><figcaption>Figura 8.4 · Cargas en el trasdós.</figcaption></figure>
+<ul>
+  <li><b>Sobrecarga uniforme q (kPa)</b>: tráfico, acopios o edificios ligeros detrás de la pantalla. Ejemplo: 10.</li>
+  <li><b>Empuje activo mínimo en cohesivos (0,25·σv)</b>: evita que un suelo con cohesión dé empuje nulo.</li>
+  <li><b>Grieta de tracción rellena de agua</b>: en cohesivos, supone la grieta superior llena de agua (más desfavorable).</li>
+</ul>
+
+<h4>Paso 6 · Codales y tirantes</h4>
+<figure><img src="img/pantalla-paso-codales-y-tirantes.png" alt=""><figcaption>Figura 8.5 · Codales y tirantes. Sin apoyos, la pantalla trabaja en voladizo.</figcaption></figure>
+<p>Añade apoyos si la pantalla en voladizo no basta o se mueve demasiado. Cada apoyo puede ser:</p>
+<table>
+  <tr><th>Tipo</th><th>Datos</th></tr>
+  <tr><td><b>Codal / viga riostra</b></td><td>Cota, límite elástico fy, perfil del codal, luz libre que cruza, separación entre codales y separación máxima admitida.</td></tr>
+  <tr><td><b>Tirante o anclaje</b></td><td>Cota, inclinación β sobre la horizontal, separación horizontal, diámetro de perforación, rozamiento del bulbo τ, seguridad al arrancamiento, longitud libre mínima. El programa da la longitud del bulbo y la longitud libre.</td></tr>
+  <tr><td><b>Viga de atado</b></td><td>Casilla «Hay viga de atado repartiendo la reacción entre apoyos», con su perfil y fy.</td></tr>
+</table>
+<p>Con apoyos se elige también el <b>pie de la pantalla</b>: <i>Apoyado · soporte libre</i> (menos hinca, más momento) o <i>Empotrado · viga equivalente</i> (más hinca, menos momento).</p>
+
+<h4>Paso 7 · Material</h4>
+<figure><img src="img/pantalla-paso-material.png" alt=""><figcaption>Figura 8.6 · Material: qué elemento resuelve la contención.</figcaption></figure>
+<table>
+  <tr><th>Elemento</th><th>Cuándo usarlo</th></tr>
+  <tr><td><b>Tablestacas</b></td><td>Pantalla continua. Sirve con agua y en cualquier terreno.</td></tr>
+  <tr><td><b>Carriles hincados</b></td><td>Elementos discretos separados. <b>Solo en cohesivos sin agua</b>: el terreno hace arco entre ellos. El programa calcula la separación.</td></tr>
+  <tr><td><b>Perfiles metálicos</b></td><td>Perfiles H hincados, también discretos.</td></tr>
+</table>
+<p>Otros datos: grado de acero, límite elástico, cara ancha del perfil (carriles y perfiles), coeficiente del material γM y <b>Limitar la elección automática al catálogo propio</b> (para que solo elija perfiles que tenéis en el parque).</p>
+<p>Si ningún perfil aguanta el momento, el cálculo no se para: enseña el más resistente con «No cumple» y un aviso que lo dice. Si el límite es el catálogo propio, el aviso nombra el perfil de fuera que valdría.</p>
+<p><b>Elegir el perfil también por el desplazamiento</b>: desmarcada (por defecto), el perfil se elige por resistencia y, si el movimiento en cabeza no llega, un aviso dice qué perfil más rígido lo cumpliría. Marcada, el programa adopta ese perfil. Márcala si hay edificios o servicios cerca.</p>
+
+<h4>Paso 8 · Verificación</h4>
+<figure><img src="img/pantalla-paso-verificacion.png" alt=""><figcaption>Figura 8.7 · Dimensionar o verificar.</figcaption></figure>
+<ul>
+  <li><b>Dimensionar</b>: el programa calcula la longitud (y, en carriles y perfiles, la separación) y elige el perfil más ligero que cumple. Si la estabilidad global o el sifonamiento piden más hinca que el equilibrio de la pantalla, la alarga (apartado 8.3).</li>
+  <li><b>Verificar una solución</b>: das tú el perfil, la longitud y la separación. El programa compara la hinca disponible con la necesaria, el factor sobre el pasivo alcanzado, los esfuerzos y todo lo que depende de la longitud. Úsalo para comprobar lo que hay en obra o una solución impuesta. Aquí no se alarga nada: lo que no llegue sale «No cumple».</li>
+</ul>
+
+<h4>Paso 9 · Criterios</h4>
+<figure><img src="img/pantalla-paso-criterios.png" alt=""><figcaption>Figura 8.8 · Criterios: marco de verificación.</figcaption></figure>
+<p>Elige la <b>metodología</b>. Cada una pide sus coeficientes:</p>
+<table>
+  <tr><th>Metodología</th><th>Qué pide</th></tr>
+  <tr><td><b>CTE DB SE-C, tabla 2.1</b></td><td>Situación (persistente o transitoria / extraordinaria), edificios o servicios sensibles próximos, coeficiente sobre el pasivo, estabilidad global, sifonamiento y fondo de excavación.</td></tr>
+  <tr><td><b>Eurocódigos 7 y 3</b> (UNE-EN 1997-1 + UNE-EN 1993-5)</td><td>Enfoque 1, combinación 1 (A1+M1+R1) o combinación 2 (A2+M2+R1); coeficientes parciales γφ′, γc′, γcu, γG, γQ, γR; estabilidad global, sifonamiento, fondo.</td></tr>
+  <tr><td><b>GEO5 · Diseño de muros pantalla</b></td><td>Factor de seguridad del voladizo (Mres/Mvol), coeficiente de reducción de la pasiva (0,67 reduce la deformación a la mitad, aproximadamente), presión pasiva (Caquot-Kérisel o Coulomb), pie de las pantallas ancladas, presión mínima de dimensionamiento. Da los mismos resultados que GEO5 (diferencias menores del 2 % en los casos probados). Abajo, «Comprobaciones que GEO5 no hace en este programa»: estabilidad global, sifonamiento y fondo.</td></tr>
+  <tr><td><b>Criterios del redactor</b></td><td>Fijas tú todos los coeficientes.</td></tr>
+</table>
+<p>En todas: <b>Desplazamiento máximo en cabeza (% de H)</b>, límite del movimiento admitido.</p>
+
+<h4>Calcular</h4>
+<p>Pulsa <kbd>F9</kbd>. En el ejemplo sale una <b>ZN 31/6</b> con <b>4,77 m</b> de hinca (longitud total 7,77 m), momento de cálculo 114,2 kN·m/m frente a 138,2 admisibles, estabilidad global FS = 3,56, sifonamiento FS = 6,92 y 43,4 mm de movimiento en cabeza. Todo cumple en estado límite último. El movimiento pasa del 0,50 % de H, y un aviso dice qué perfil lo cumpliría (paso Material).</p>
+
+<h3>8.2 Las vistas</h3>
+<div class="dos">
+<figure><img src="img/pantalla-vista-seccion-transversal.png" alt=""><figcaption><b>Sección transversal</b>: estratos, agua, sobrecarga, pantalla con su perfil y cotas H y D.</figcaption></figure>
+<figure><img src="img/pantalla-vista-perspectiva-3d.png" alt=""><figcaption><b>Perspectiva 3D</b>: la pantalla y el terreno en tres dimensiones.</figcaption></figure>
+<figure><img src="img/pantalla-vista-esfuerzos-y-deformada.png" alt=""><figcaption><b>Esfuerzos y deformada</b>: empujes, cortantes, momentos y deformada a lo largo de la pantalla.</figcaption></figure>
+<figure><img src="img/pantalla-vista-estabilidad-global.png" alt=""><figcaption><b>Estabilidad global</b>: el círculo de deslizamiento más desfavorable y su factor de seguridad.</figcaption></figure>
+<figure><img src="img/pantalla-vista-seccion-del-perfil.png" alt=""><figcaption><b>Sección del perfil</b>: dibujo a escala del perfil elegido, con sus propiedades.</figcaption></figure>
+<figure><img src="img/pantalla-vista-nota-de-calculo.png" alt=""><figcaption><b>Nota de cálculo</b>: el informe completo, tal como saldrá en el PDF (capítulo 13).</figcaption></figure>
+</div>
+
+<h3>8.3 Los resultados</h3>
+<p>El panel tiene dos bloques. <b>La tablestaca</b> (o el carril o el perfil): perfil, profundidad de hinca, longitud total, momento de cálculo y admisible, módulo resistente, peso por m² y acero total. <b>El sistema con el terreno</b>: estabilidad global, sifonamiento, movimiento en cabeza, equilibrio de la pantalla, equilibrio vertical y fondo de excavación. Con apoyos aparecen también los bloques del codal, del tirante y de la viga de atado.</p>
+<h4>Lo que el programa alarga solo</h4>
+<p>Al dimensionar, la hinca sale del equilibrio de la pantalla. Hay dos comprobaciones del conjunto que también dependen de ella:</p>
+<ul>
+  <li><b>Estabilidad global</b>: el círculo pasa por debajo de la punta. Cada codal o tirante de más acorta la hinca del equilibrio, y la global empeora.</li>
+  <li><b>Sifonamiento</b>: con agua más alta en el trasdós que en el intradós, el agua rodea la punta. Con poca hinca el camino es corto y el fondo se levanta.</li>
+</ul>
+<p>Si alguna no llega, el programa alarga la hinca hasta que lleguen las dos, con la longitud en múltiplos de 5 cm, y rehace todo el cálculo con ella. El panel lo dice en la profundidad de hinca («por estabilidad global» o «por sifonamiento»), da también la hinca del equilibrio y explica en un aviso cuál gobierna y con qué FS se partía. Si ni alargando llega, lo dice con un aviso y la salida. Si en el paso Agua está desmarcada «Tener en cuenta el sifonamiento», solo alarga por la estabilidad global.</p>
+<figure><img src="img/pantalla-alargada-sifonamiento.png" alt=""><figcaption>Figura 8.9 · Pantalla de 5 m con un codal y agua alta. El equilibrio pide 3,66 m, pero con ellos el sifonamiento da FS 1,93. La hinca se alarga a 3,80 m.</figcaption></figure>
+<h4>Cómo se escriben las cifras</h4>
+<p>En cada comprobación, las cifras dicen lo mismo que el veredicto. Lo que se compara con «≥» (factores de seguridad, resistencias) se escribe truncado, y lo que se compara con «≤» (esfuerzos, movimientos), redondeado hacia arriba. Si así las dos cifras de una comprobación que cumple se cruzarían, se escriben con un decimal más. El panel y la nota de cálculo dan las mismas cifras.</p>
+<div class="truco"><b>Si no cumple</b>
+· Momento excesivo: deja que el programa dimensione, o elige un perfil mayor. Si ningún perfil aguanta, añade un nivel de apoyo o reduce la altura libre.<br>
+· Mucho movimiento en cabeza: marca «Elegir el perfil también por el desplazamiento» en Material, o añade un codal o un tirante cerca de la coronación.<br>
+· Sifonamiento: al dimensionar se alarga la hinca sola. Si ni así llega, rebaja el agua del trasdós (pozos) o empotra la pantalla en un estrato impermeable.<br>
+· Estabilidad global: al dimensionar se alarga sola. Si ni así llega, reduce la excavación, la sobrecarga o el agua.</div>
+</section>
+
+<!-- ============================ 9 ============================ -->
+<section class="capitulo" id="c9">
+<h2><span class="num">9</span>Módulo de hinca: fosos</h2>
+<p>Un foso es un recinto rectangular cerrado de tablestacas con una viga de coronación (anillo) que arriostra la cabeza. Por debajo puedes añadir más anillos, cada uno con sus codales (apartado 9.2). Los codales muy largos pueden ir en celosía (apartado 9.3). Se elige en el paso Obra, <b>Tipo de cálculo: Foso</b>. Los pasos son: Obra, Foso, Terreno, Agua, Cargas, Material y Criterios.</p>
+
+<h3>9.1 Ejemplo: foso de bombeo</h3>
+<h4>Paso «Foso»: recinto</h4>
+<figure><img src="img/foso-paso-foso.png" alt=""><figcaption>Figura 9.1 · Recinto del foso.</figcaption></figure>
+<table>
+  <tr><th>Dato</th><th>Significado</th></tr>
+  <tr><td>Altura libre H (m)</td><td>Profundidad de la excavación.</td></tr>
+  <tr><td>Luz B (m) y Luz L (m)</td><td>Dimensiones interiores del recinto en planta.</td></tr>
+  <tr><td>Hay viga de coronación arriostrando la cabeza</td><td>Activa el anillo. Datos: cota de la viga z, fy y perfil.</td></tr>
+  <tr><td>Arriostramiento interior · Disposición</td><td><i>Solo el anillo</i> (los lados se empotran en las esquinas) o <i>Codales interiores cruzando el foso, con el alma vertical</i>.</td></tr>
+  <tr><td>Codales que cruzan B / L, perfil del codal</td><td>Número de codales en cada dirección y su perfil.</td></tr>
+</table>
+<p>Los demás pasos (Terreno, Agua, Cargas, Material, Criterios) son iguales que en la pantalla (capítulo 8).</p>
+<div class="dos">
+<figure><img src="img/foso-paso-terreno.png" alt=""><figcaption>Terreno</figcaption></figure>
+<figure><img src="img/foso-paso-agua.png" alt=""><figcaption>Agua</figcaption></figure>
+<figure><img src="img/foso-paso-cargas.png" alt=""><figcaption>Cargas</figcaption></figure>
+<figure><img src="img/foso-paso-material.png" alt=""><figcaption>Material</figcaption></figure>
+</div>
+<figure><img src="img/foso-paso-criterios.png" alt=""><figcaption>Figura 9.2 · Criterios del foso.</figcaption></figure>
+
+<h3>9.2 Varios niveles de arriostramiento</h3>
+<p>En los fosos profundos un solo anillo en cabeza no basta. En el paso <b>Foso</b>, debajo de la viga de coronación, está el apartado <b>Niveles de arriostramiento inferiores</b>:</p>
+<ol class="pasos">
+  <li>Pulsa <span class="boton">Añadir nivel</span>. Aparece un nivel nuevo a media altura entre el último y el fondo, con la misma disposición de codales que la coronación.</li>
+  <li>Escribe su <b>Cota del nivel z (m)</b>, medida desde la coronación hacia abajo.</li>
+  <li>Elige el <b>Perfil de la viga</b> (o déjalo en automático) y la <b>Disposición</b>: solo el anillo, o codales interiores cruzando el foso con su número en B y L y su perfil.</li>
+  <li>Repite para cada nivel. <span class="boton">Quitar</span> elimina un nivel.</li>
+</ol>
+<figure><img src="img/foso-niveles-paso.png" alt=""><figcaption>Figura 9.3 · Foso de 7 m con tres niveles: coronación a 0,30 m y anillos a 2,80 y 5,00 m, todos con codales. Arriba, la sección con cada anillo, su perfil y su carga.</figcaption></figure>
+<table>
+  <tr><th>Cómo lo calcula</th><th></th></tr>
+  <tr><td>La pared</td><td>Se calcula con todos los niveles como apoyos. Cuantos más niveles, menos hinca y menos momento en la tablestaca.</td></tr>
+  <tr><td>Carga de cada nivel</td><td>La mayor entre la reacción del modelo de la pared y el reparto por zonas de influencia. Los niveles bajos suelen llevar mucha más carga que la coronación.</td></tr>
+  <tr><td>Cada anillo</td><td>Se dimensiona como el de coronación: viga de reparto, esfuerzos en los lados y codales con su pandeo.</td></tr>
+  <tr><td>Acero</td><td>El panel y la nota dan el acero de cada anillo y el total de anillos y de codales.</td></tr>
+</table>
+<p>Cada nivel debe quedar por debajo de la coronación y por encima del fondo, y a 50 cm o más de los demás; si no, el programa avisa antes de calcular.</p>
+<div class="ojo"><b>Solo el estado final</b>Se comprueba el foso excavado hasta el fondo con todos los niveles colocados. No se comprueban las fases intermedias (excavar por debajo de un nivel antes de poner el siguiente). Si esas fases te preocupan, calcula aparte el foso a esa profundidad con los niveles que ya estarían puestos.</div>
+<div class="dos">
+<figure><img src="img/foso-niveles-3d.png" alt=""><figcaption><b>Perspectiva 3D</b> con los tres anillos y sus codales.</figcaption></figure>
+<figure><img src="img/foso-niveles-planta.png" alt=""><figcaption><b>Planta del foso</b>: enseña el nivel más cargado.</figcaption></figure>
+</div>
+<figure><img src="img/foso-niveles-nota.png" alt=""><figcaption>Figura 9.4 · Nota de cálculo: tabla de los niveles con su cota, carga, viga, aprovechamiento, codales y veredicto, y después el detalle de cada nivel. A la derecha, el bloque «Los anillos de arriostramiento» del panel.</figcaption></figure>
+<p>En este ejemplo, con agua a 2 m, la hinca del equilibrio (2,06 m) no llega ni a la estabilidad global ni al sifonamiento. El programa la alarga a 4,65 m, que es lo que pide el sifonamiento, y con ella cumple todo.</p>
+
+<h3>9.3 Codales de celosía</h3>
+<p>Un codal largo y cargado no lo resiste ningún perfil laminado: pandea por su eje débil. Para esos casos el programa tiene un catálogo de celosías que solo se usan como codales del foso, nunca como vigas ni en la pantalla corrida.</p>
+<table>
+  <tr><th>Forma</th><th>Tipos</th><th>Cómo es</th></tr>
+  <tr><td><b>Plana</b>, la habitual</td><td>P500 a P1200, de 55 a 283 kg/m</td><td>Puesta en vertical: dos cordones IPE (de IPE 200 a IPE 600) arriba y abajo, con el alma horizontal, y diagonales de angular alternas en su plano, sin montantes.</td></tr>
+  <tr><td><b>Cuadrada</b>, último recurso</td><td>C300 a C1400, de 39 a 358 kg/m</td><td>Cuatro angulares en las esquinas (de L 60×6 a L 200×20) y diagonales en las cuatro caras. Solo compensa en codales muy cargados de más de unos 22 m.</td></tr>
+</table>
+<h4>Cuándo la elige el programa</h4>
+<p>Lo decide el dato <b>Perfil del codal</b> del paso Foso (y el de cada nivel inferior):</p>
+<table>
+  <tr><th>Opción</th><th>Qué hace</th></tr>
+  <tr><td>Automático · el laminado más ligero que no pandea; si ninguno, celosía</td><td>El laminado más ligero que resiste. Si ninguno resiste el pandeo, la celosía plana más ligera que cumple, y si tampoco llega ninguna plana, la cuadrada más ligera que cumple. Cuando el codal no va en laminado, un aviso lo dice.</td></tr>
+  <tr><td>Automático · siempre en celosía</td><td>La celosía plana más ligera que cumple, aunque valga un laminado. Si ninguna plana llega, o el codal es corto para ellas, la cuadrada. Si es tan corto que ninguna celosía tiene tres recuadros, va en laminado y se avisa.</td></tr>
+  <tr><td>Un perfil o una celosía de la lista</td><td>Se calcula con el elegido. En la lista, las celosías están en sus grupos «Celosías planas» y «Celosías cuadradas · último recurso».</td></tr>
+</table>
+<h4>Cómo se comprueba</h4>
+<p>Como barra compuesta en celosía según EN 1993-1-1, 6.4: imperfección L/500 más el peso propio, y momento de segundo orden con la carga crítica de la celosía y la rigidez a cortante de sus diagonales. De ahí salen el axil del cordón más comprimido y el de cada diagonal, que se comprueban a pandeo.</p>
+<table>
+  <tr><th>Pieza</th><th>Comprobación</th></tr>
+  <tr><td>Plana · cordón en su plano</td><td>A pandeo entre nudos (longitud a), por su eje débil.</td></tr>
+  <tr><td>Plana · cordón fuera del plano</td><td>A pandeo con toda la longitud del codal, por su eje fuerte, con el axil entero del cordón y sin contar con que el otro cordón lo sujete. Casi siempre es lo que manda. Si el codal se arriostra en horizontal, la comprobación queda del lado seguro.</td></tr>
+  <tr><td>Cuadrada · angular</td><td>Es igual en las dos direcciones y no tiene pandeo fuera del plano. El angular más comprimido, N/4 + MEd/(2·h0), se comprueba entre nudos por su radio de giro mínimo.</td></tr>
+  <tr><td>Diagonal</td><td>A pandeo con su longitud y su radio de giro mínimo, con el cortante VEd = 4·MEd/L.</td></tr>
+  <tr><td>Axil útil</td><td>El axil del codal con el que la pieza que manda llega justo a su resistencia. El panel lo compara con el axil del codal.</td></tr>
+</table>
+<p>El método necesita tres recuadros como mínimo: la longitud del codal ha de ser al menos tres veces la distancia entre nudos. Si eliges a mano una celosía para un codal más corto, el programa avisa. No se comprueban las uniones de las diagonales ni las placas de testa; el peso de cada celosía lleva un 10 % más por ellas.</p>
+<figure><img src="img/foso-celosia-3d.png" alt=""><figcaption>Figura 9.5 · Foso de 12 × 16 m con 3 codales que cruzan B y 2 que cruzan L. Los de 12 m van en HEB 360. Ningún laminado resiste los de 16 m, que van en la celosía plana P700 (2 IPE 330). En el panel, el codal con su axil útil, el cordón en su plano, el cordón fuera del plano y la diagonal.</figcaption></figure>
+<figure><img src="img/foso-celosia-nota.png" alt=""><figcaption>Figura 9.6 · La nota de cálculo detalla cada codal de celosía: por qué se ha elegido, la sección, la geometría, el peso, el momento de segundo orden y cada pieza con su pandeo.</figcaption></figure>
+<figure><img src="img/foso-celosia-cuadrada-seccion.png" alt=""><figcaption>Figura 9.7 · Foso de 24 × 28 m con un solo codal en cada dirección, de 24 y 28 m y unos 3200 y 2750 kN. Ni los laminados ni las planas llegan y el programa va, como último recurso, a la celosía cuadrada C1400 (4 L 200×20).</figcaption></figure>
+<figure><img src="img/foso-celosia-cuadrada-panel-3d.png" alt=""><figcaption>Figura 9.8 · El mismo foso: en el panel, el angular entre nudos y la diagonal de cada codal, y el aviso del último recurso; en la perspectiva, los cuatro angulares y las diagonales de las cuatro caras.</figcaption></figure>
+
+<h3>9.4 Vistas del foso</h3>
+<p>Tiene las mismas vistas que la pantalla y una más: <b>Planta del foso</b>, con el recinto, el anillo y los codales a escala.</p>
+<div class="dos">
+<figure><img src="img/foso-vista-planta-del-foso.png" alt=""><figcaption><b>Planta del foso</b></figcaption></figure>
+<figure><img src="img/foso-vista-perspectiva-3d.png" alt=""><figcaption><b>Perspectiva 3D</b></figcaption></figure>
+<figure><img src="img/foso-vista-seccion-transversal.png" alt=""><figcaption><b>Sección transversal</b></figcaption></figure>
+<figure><img src="img/foso-vista-esfuerzos-y-deformada.png" alt=""><figcaption><b>Esfuerzos y deformada</b></figcaption></figure>
+<figure><img src="img/foso-vista-estabilidad-global.png" alt=""><figcaption><b>Estabilidad global</b></figcaption></figure>
+<figure><img src="img/foso-vista-seccion-del-perfil.png" alt=""><figcaption><b>Sección del perfil</b></figcaption></figure>
+</div>
+<figure><img src="img/foso-panel-abajo.png" alt=""><figcaption>Figura 9.9 · Resultados del foso: tablestaca, comprobaciones del conjunto y anillo de coronación con sus esfuerzos.</figcaption></figure>
+</section>
+
+<!-- ============================ 10 ============================ -->
+<section class="capitulo" id="c10">
+<h2><span class="num">10</span>Módulo de muros en voladizo</h2>
+<p>Calcula un muro de contención de hormigón armado en ménsula: alzado y zapata con puntera y talón. Da las dimensiones, la estabilidad, los esfuerzos y el armado con su plano.
+Los pasos son: Obra, Geometría, Terreno, Agua, Cargas, Material y Criterios.</p>
+
+<h3>10.1 Ejemplo paso a paso</h3>
+<p><b>Caso:</b> muro de 4 m de altura y 20 m de longitud, agua a 2,5 m bajo la coronación, sobrecarga en el trasdós y un diente bajo el talón contra el deslizamiento.</p>
+
+<h4>Paso Geometría</h4>
+<figure><img src="img/muro-paso-geometria.png" alt=""><figcaption>Figura 10.1 · Geometría del muro.</figcaption></figure>
+<table>
+  <tr><th>Dato</th><th>Significado</th></tr>
+  <tr><td>Dimensiones</td><td><i>Automáticas · las busca el programa</i> (el programa elige ancho de zapata, puntera, cantos y espesores, buscando el menor coste) o <i>Manuales · las fijo yo</i>.</td></tr>
+  <tr><td>Altura del alzado H (m)</td><td>Desde la cara superior de la zapata hasta la coronación.</td></tr>
+  <tr><td>Espesor en coronación (m)</td><td>Ancho del alzado arriba.</td></tr>
+  <tr><td>Tierras delante, sobre la zapata (m)</td><td>Altura de tierras sobre la puntera.</td></tr>
+  <tr><td>Longitud del muro (m)</td><td>Longitud en planta, para mediciones y juntas.</td></tr>
+  <tr><td>Paramento inclinado</td><td><i>Trasdós · cara vista vertical</i> o <i>Cara vista · trasdós vertical</i>.</td></tr>
+  <tr><td>Espesor del alzado en la base, canto de la zapata, ancho B, puntera (m)</td><td>Solo en modo manual (en automático salen como resultado).</td></tr>
+  <tr><td>Diente bajo la zapata, contra el deslizamiento</td><td>Ancho, altura y posición: <i>En el extremo del talón</i> o <i>Bajo el alzado</i>.</td></tr>
+  <tr><td>Terreno del trasdós</td><td>Horizontal, talud, talud y meseta, o berma (capítulo 7.5).</td></tr>
+</table>
+
+<h4>Paso Terreno</h4>
+<figure><img src="img/muro-paso-terreno.png" alt=""><figcaption>Figura 10.2 · Terreno. Con «Traer los estratos» se copian de una ficha de cimentación.</figcaption></figure>
+
+<h4>Paso Agua</h4>
+<figure><img src="img/muro-paso-agua.png" alt=""><figcaption>Figura 10.3 · Agua: en el trasdós (bajo la coronación) y delante (bajo el terreno).</figcaption></figure>
+
+<h4>Paso Cargas</h4>
+<figure><img src="img/muro-paso-cargas.png" alt=""><figcaption>Figura 10.4 · Cargas.</figcaption></figure>
+<table>
+  <tr><th>Grupo</th><th>Datos</th></tr>
+  <tr><td>Cargas en el trasdós</td><td>Sobrecarga uniforme q (kPa).</td></tr>
+  <tr><td>Sobrecarga en franja</td><td>Carga de la franja (kPa), distancia al trasdós en coronación (m), ancho de la franja (m). Por ejemplo, una zapata corrida o un vial cerca del muro.</td></tr>
+  <tr><td>En la coronación del muro</td><td>Carga vertical permanente N (kN/m), fuerza horizontal variable H (kN/m), momento variable M (kN·m/m). Por ejemplo, una barandilla o un forjado apoyado.</td></tr>
+  <tr><td>Empuje activo mínimo en cohesivos (0,25·σv)</td><td>Igual que en hinca.</td></tr>
+</table>
+
+<h4>Paso Material</h4>
+<figure><img src="img/muro-paso-material.png" alt=""><figcaption>Figura 10.5 · Hormigón y acero.</figcaption></figure>
+<p>Hormigón, acero de armar, clase de exposición, recubrimiento del alzado y de la zapata (mm), peso del hormigón armado (kN/m³) y los <b>diámetros que se pueden emplear</b>.</p>
+
+<h4>Paso Criterios</h4>
+<figure><img src="img/muro-paso-criterios.png" alt=""><figcaption>Figura 10.6 · Criterios del muro.</figcaption></figure>
+<table>
+  <tr><th>Grupo</th><th>Datos</th></tr>
+  <tr><td>Coeficientes de seguridad</td><td><i>CTE DB SE-C, tabla 2.1</i> o <i>Criterios del redactor</i>: vuelco, deslizamiento, hundimiento, estabilidad global, γG y γQ del armado, excentricidad máxima de la resultante.</td></tr>
+  <tr><td>Comprobación del terreno</td><td><i>Hundimiento · Brinch-Hansen (CTE)</i> o <i>Tensión admisible del estudio</i> (σadm en kPa). «Contar la profundidad del cimiento» solo con 2 m o más de tierras sobre la base. «Usar su σadm» toma la de una ficha.</td></tr>
+  <tr><td>Empujes y rozamiento en la base</td><td>Empuje en el trasdós: <i>Activo · el muro puede girar</i> o <i>En reposo · muro coaccionado</i>. Tierras de delante: <i>No se cuentan</i>, <i>Empuje en reposo</i>, <i>Pasivo reducido</i> o <i>Pasivo completo</i>, con la fracción del pasivo. Rozamiento δ/φ′, adherencia a/c′ y a/cu en la base. «Contar el peso de las tierras sobre la puntera».</td></tr>
+  <tr><td>Acciones en el armado</td><td><i>CTE · γE 1,6</i>, <i>CTE · γE 1,8</i> o <i>Código Estructural · 1,35 / 1,5</i>; ψ2 de las sobrecargas (fisuración).</td></tr>
+  <tr><td>Armado</td><td>Vertical de la cara vista: <i>Como el trasdós si añade poco acero</i>, <i>Mismo diámetro y separación</i> o <i>Misma separación, diámetro según cuantía</i>. Cuantía máxima en el arranque del alzado. Juntas verticales de contracción a 7,5 m o menos (la mitad de cuantía horizontal).</td></tr>
+</table>
+
+<h3>10.2 Las vistas</h3>
+<div class="dos">
+<figure><img src="img/muro-vista-seccion-del-muro.png" alt=""><figcaption><b>Sección del muro</b>: geometría acotada, terreno, agua y cargas.</figcaption></figure>
+<figure><img src="img/muro-vista-perspectiva-3d.png" alt=""><figcaption><b>Perspectiva 3D</b> con órbita libre.</figcaption></figure>
+<figure><img src="img/muro-vista-fuerzas-y-estabilidad.png" alt=""><figcaption><b>Fuerzas y estabilidad</b>: <i>Fuerzas y resultante</i> o <i>Círculo pésimo</i>.</figcaption></figure>
+<figure><img src="img/muro-vista-plano-de-armado.png" alt=""><figcaption><b>Plano de armado</b>: barras del alzado y de la zapata con diámetros y separaciones.</figcaption></figure>
+<figure><img src="img/muro-vista-esfuerzos.png" alt=""><figcaption><b>Esfuerzos</b>: momentos y cortantes en alzado, puntera y talón.</figcaption></figure>
+<figure><img src="img/muro-vista-nota-de-calculo.png" alt=""><figcaption><b>Nota de cálculo</b></figcaption></figure>
+</div>
+<h4>Cómo mover la perspectiva 3D</h4>
+<table>
+  <tr><th>Acción</th><th>Resultado</th></tr>
+  <tr><td>Arrastrar con el ratón</td><td>Gira la vista alrededor del muro (órbita libre).</td></tr>
+  <tr><td>Rueda del ratón</td><td>Acerca o aleja.</td></tr>
+  <tr><td>Doble clic</td><td>Vuelve a la vista inicial.</td></tr>
+  <tr><td>Selector del terreno</td><td>Terreno <i>opaco</i>, <i>transparente</i> (por defecto) u <i>oculto</i>.</td></tr>
+</table>
+<figure><img src="img/muro-panel-abajo.png" alt=""><figcaption>Figura 10.7 · Resultados del muro: dimensiones obtenidas, estabilidad, terreno y armado.</figcaption></figure>
+</section>
+
+<!-- ============================ 11 ============================ -->
+<section class="capitulo" id="c11">
+<h2><span class="num">11</span>Módulo de losas de cimentación</h2>
+<p>Calcula una losa sobre terreno elástico (Winkler-Pasternak) por elementos finitos. Da asientos, presiones, momentos, punzonamiento, armado simplificado y plano de armado. Puede <b>calcular el canto</b> o <b>comprobar uno dado</b>.
+Los pasos son: Obra, Planta, Terreno, Subsuelo, Cargas, Tráfico, Material y Criterios. El paso Tráfico solo hace falta si pasan vehículos por encima (apartado 11.5).</p>
+
+<h3>11.1 Ejemplo paso a paso</h3>
+<p><b>Caso:</b> losa en L de 18 × 12 m con la esquina de arriba a la derecha recortada (6 × 5 m), ocho pilares, dos recrecidos bajo los pilares más cargados, un hueco de ascensor y agua a 2,2 m. El programa calcula el canto.</p>
+
+<h4>Paso Planta</h4>
+<figure><img src="img/losa-paso-planta.png" alt=""><figcaption>Figura 11.1 · Planta y canto. La vista Planta dibuja la forma al momento, con los pilares encima.</figcaption></figure>
+<p>Las medidas van en metros, con el <b>origen en la esquina inferior izquierda</b>.</p>
+<table>
+  <tr><th>Dato</th><th>Significado</th></tr>
+  <tr><td>Forma de la planta</td><td><i>Rectangular</i>, <i>En L</i>, <i>En T</i>, <i>En U</i> o <i>Por su contorno (vértices)</i>. Los proyectos antiguos aparecen como <i>Varios rectángulos (proyecto anterior)</i>.</td></tr>
+  <tr><td>Largo en x, Lx · Ancho en y, Ly (m)</td><td>Rectángulo que envuelve la losa. Ejemplo: 18 y 12.</td></tr>
+  <tr><td>Esquina recortada / lado</td><td>En L: <i>Arriba a la derecha</i>, <i>Arriba a la izquierda</i>, <i>Abajo a la derecha</i>, <i>Abajo a la izquierda</i>. En T y U: <i>Arriba</i>, <i>Abajo</i>, <i>A la derecha</i>, <i>A la izquierda</i>.</td></tr>
+  <tr><td>Recorte en x, a · Recorte en y, b (m)</td><td>Tamaño del recorte. Ejemplo: 6 y 5.</td></tr>
+  <tr><td>El canto</td><td><i>Lo calcula el programa: el menor que cumple</i> o <i>Lo doy yo y se comprueba</i>.</td></tr>
+  <tr><td>Canto de partida (m)</td><td>Con «lo calcula el programa», el canto desde el que empieza a buscar. Con «lo doy yo», el canto que se comprueba.</td></tr>
+  <tr><td>Cara inferior bajo el terreno D (m)</td><td>Profundidad de apoyo.</td></tr>
+  <tr><td>Tamaño de la malla (m)</td><td>Tamaño de los elementos finitos. Más fino es más preciso y más lento.</td></tr>
+  <tr><td>Sin armadura de punzonamiento (sin cercos)</td><td>Si está marcado, el canto calculado debe resistir el punzonamiento sin cercos.</td></tr>
+  <tr><td>Zonas de canto distinto</td><td>Recrecidos: centro x, y, tamaño bx, by y canto h. Se mantienen relativos al canto de partida cuando el programa lo cambia.</td></tr>
+  <tr><td>Huecos</td><td>Centro x, y y tamaño bx, by. Ejemplo: hueco de ascensor de 1,4 × 1,6 m en (11; 9,6).</td></tr>
+</table>
+<p>El cálculo del canto prueba entre 0,30 y 2,50 m, de 5 en 5 cm, y se queda con el menor que cumple. Suele necesitar de 2 a 6 cálculos (1 a 3 segundos). El resultado indica cuántos cantos ha probado.</p>
+
+<h4>Paso Terreno</h4>
+<figure><img src="img/losa-paso-terreno.png" alt=""><figcaption>Figura 11.2 · Terreno: estratos, nivel freático y «Terreno de una ficha».</figcaption></figure>
+<p>Si el agua queda por encima de la cara inferior, empuja hacia arriba (<b>subpresión</b>). Se descuenta de la presión sobre el terreno, carga la losa y se comprueba el equilibrio 0,9·G ≥ U (CTE 7.4.3).</p>
+
+<h4>Paso Subsuelo</h4>
+<figure><img src="img/losa-paso-subsuelo.png" alt=""><figcaption>Figura 11.3 · Modelo del terreno.</figcaption></figure>
+<p>C1 representa la respuesta del terreno a la flecha; C2 reparte la carga hacia los lados, como el terreno real. Elige el modelo:</p>
+<table>
+  <tr><th>Modelo</th><th>Datos</th></tr>
+  <tr><td><b>C1 y C2 calculados del perfil</b> (recomendado)</td><td>Se calculan con los estratos (método de Kuklík, como GEO5), con el coeficiente de resistencia estructural m.</td></tr>
+  <tr><td><b>C1 y C2 dados</b></td><td>Escribes C1 (kN/m³) y C2 (kN/m).</td></tr>
+  <tr><td><b>Módulo de balasto (Winkler)</b></td><td>Escribes k (kN/m³). Solo hay C1.</td></tr>
+  <tr><td><b>Ensayo de carga con placa</b></td><td>Diámetro de la placa, Ev1 y Ev2 (MPa) o categoría de explanada (E1, E2, E3), y el módulo con que se calcula (Ev1, más seguro, o Ev2). Terreno granular, cohesivo o según estrato.</td></tr>
+</table>
+<p>Opciones: <b>El terreno no trabaja a tracción</b> (zonas que se levantan sin apoyo) y <b>Contar el terreno de fuera de la losa</b>.</p>
+
+<h4>Paso Cargas</h4>
+<figure><img src="img/losa-paso-cargas.png" alt=""><figcaption>Figura 11.4 · Cargas. G permanente y Q variable, en valor característico. El peso propio de la losa se añade solo.</figcaption></figure>
+<table>
+  <tr><th>Tabla</th><th>Datos</th></tr>
+  <tr><td>Repartida en toda la losa</td><td>G y Q (kPa). Ejemplo: 3 y 5.</td></tr>
+  <tr><td>Pilares · axil en kN</td><td>x, y (m), tamaño bx, by (m) y axiles G y Q (kN). <span class="boton">Añadir pilar</span>. Ejemplo: P5 en (8; 6) con 1500 + 550 kN.</td></tr>
+  <tr><td>Momentos y cortantes en la base de los pilares</td><td>Para cada pilar P1, P2…: Mx, My (kN·m) y Hx, Hy (kN), G y Q. Mx es el del plano xz, positivo cuando aprieta la cara +x.</td></tr>
+  <tr><td>Muros · carga lineal en kN/m</td><td>Extremos x0, y0 – x1, y1, carga G y Q, espesor t y altura hw. Con t y hw, un muro paralelo a los ejes rigidiza la losa como una viga; con hw = 0 solo es carga. <span class="boton">Añadir muro</span>.</td></tr>
+  <tr><td>Zonas cargadas · kPa</td><td>Rectángulos x0, y0 – x1, y1 con G y Q (acopios, maquinaria). <span class="boton">Añadir zona</span>.</td></tr>
+  <tr><td>Pilotes bajo la losa</td><td>x, y, diámetro D (m), rigidez de la cabeza K (MN/m) y carga admisible Radm (kN). La losa, el terreno y los pilotes se reparten la carga según sus rigideces; con Radm se comprueba cada pilote en servicio. <span class="boton">Añadir pilote</span>.</td></tr>
+</table>
+
+<h4>Paso Material</h4>
+<figure><img src="img/losa-paso-material.png" alt=""><figcaption>Figura 11.5 · Hormigón, acero, exposición, recubrimiento inferior y superior, cercos de punzonamiento.</figcaption></figure>
+
+<h4>Paso Criterios</h4>
+<figure><img src="img/losa-paso-criterios.png" alt=""><figcaption>Figura 11.6 · Criterios de la losa.</figcaption></figure>
+<table>
+  <tr><th>Dato</th><th>Significado</th></tr>
+  <tr><td>Acciones en el armado</td><td>CTE γE 1,6 / 1,8 o Código Estructural 1,35 / 1,5.</td></tr>
+  <tr><td>Tensión admisible σadm (kPa)</td><td>Del estudio geotécnico, o «Usar su σadm» de una ficha.</td></tr>
+  <tr><td>Asiento máximo (mm) · Distorsión angular límite</td><td>Límites de deformación (por ejemplo, 1/500).</td></tr>
+  <tr><td>ψ2 de las cargas variables</td><td>Para asientos y fisuración.</td></tr>
+  <tr><td>Momentos bajo pilares y pilotes</td><td><i>Los de la cara del apoyo (EC2 5.3.2.2)</i>, recomendado, o <i>Los de pico, sin recortar</i>.</td></tr>
+  <tr><td>Armado</td><td>Ver 11.2.</td></tr>
+  <tr><td>Acero de más admitido para simplificar el armado (%)</td><td>Por defecto 25 %. Cuanto mayor, más sencillo el armado.</td></tr>
+</table>
+
+<h3>11.2 El armado simplificado</h3>
+<p>El programa busca el armado <b>más sencillo</b> que no gaste más acero que el porcentaje admitido sobre el más ajustado. Siempre usa los mismos diámetros y separaciones en x y en y. Solo cambia entre la cara superior y la inferior cuando hace falta. Los esquemas, de más sencillo a más ajustado:</p>
+<table>
+  <tr><th>Esquema</th><th>Descripción</th></tr>
+  <tr><td><b>Única</b></td><td>La misma malla en las dos caras, en x y en y.</td></tr>
+  <tr><td><b>Por caras</b></td><td>Una malla por cara, igual en x y en y.</td></tr>
+  <tr><td><b>Con refuerzo</b></td><td>Malla base y un refuerzo por cara, igual en x y en y.</td></tr>
+  <tr><td><b>Por capas</b></td><td>Malla base y un refuerzo en cada capa (el más ajustado).</td></tr>
+</table>
+<p>Con la opción <i>El más sencillo que no pase del porcentaje de acero de más</i> elige el programa; también puedes imponer uno. Las separaciones de las mallas son 10, 15, 20 o 25 cm.</p>
+
+<h3>11.3 Las vistas</h3>
+<div class="dos">
+<figure><img src="img/losa-vista-planta.png" alt=""><figcaption><b>Planta</b>: forma, malla, pilares, recrecidos y huecos.</figcaption></figure>
+<figure><img src="img/losa-vista-seccion-transversal.png" alt=""><figcaption><b>Sección transversal</b>: corte por el eje de pilares que elijas o por el centro, a escala, con estratos, recrecidos, huecos, agua, cotas, mallas y zonas de armado.</figcaption></figure>
+<figure><img src="img/losa-vista-asientos.png" alt=""><figcaption><b>Asientos</b>: mapa de colores en mm.</figcaption></figure>
+<figure><img src="img/losa-vista-momentos.png" alt=""><figcaption><b>Momentos</b>: mx, my o mxy, en la cara inferior o superior.</figcaption></figure>
+<figure><img src="img/losa-vista-presiones.png" alt=""><figcaption><b>Presiones</b> sobre el terreno, en kPa.</figcaption></figure>
+<figure><img src="img/losa-vista-cortes.png" alt=""><figcaption><b>Cortes</b>: leyes de asientos y esfuerzos a lo largo de los ejes.</figcaption></figure>
+<figure><img src="img/losa-vista-armado.png" alt=""><figcaption><b>Armado</b>: zonas de refuerzo de cada cara.</figcaption></figure>
+<figure><img src="img/losa-vista-plano-de-armado.png" alt=""><figcaption><b>Plano de armado</b>: mallas y refuerzos acotados.</figcaption></figure>
+</div>
+<figure><img src="img/losa-vista-nota-de-calculo.png" alt=""><figcaption>Figura 11.7 · Nota de cálculo de la losa.</figcaption></figure>
+<p>Con tráfico rodado hay además la vista <b>Tráfico</b>, con las posiciones que mandan, y la envolvente de los vehículos en <b>Momentos</b> y en <b>Presiones</b> (apartado 11.5).</p>
+
+<h3>11.4 Los resultados</h3>
+<p>En el ejemplo, el canto calculado es <b>0,75 m</b> («el menor que cumple la estructura sin cercos, de 4 probados»), con recrecidos de 1,05 m. Asiento máximo 16,3 mm, presión máxima 92,4 kPa, distorsión angular 1/1238, hundimiento FS = 22,55.</p>
+<figure><img src="img/losa-panel-abajo.png" alt=""><figcaption>Figura 11.8 · Resultados de la losa: la losa, el terreno, punzonamiento y armado.</figcaption></figure>
+<div class="nota"><b>Esquinas y huecos</b>En las esquinas entrantes, las esquinas de huecos y las de recrecidos, el modelo da picos de momento que no son reales. El programa los limita al valor a una distancia igual al canto, como en la cara de los pilares.</div>
+
+<h3 id="c11t">11.5 Tráfico rodado</h3>
+<p>Para losas por las que pasan vehículos: aparcamientos, muelles de carga, naves con carretillas, soleras industriales, viales sobre la cimentación o zonas de maniobra de grúas. Tú eliges los vehículos y por dónde circulan. El programa coloca cada uno en <b>todas las posiciones en que cabe</b> y se queda con lo peor de cada punto de la losa: momentos, armado, fisuración, cortante, presión sobre el terreno y punzonamiento.</p>
+
+<h4>Activarlo</h4>
+<p>En el paso <b>Tráfico</b>, marca <b>Comprobar el tráfico rodado sobre la losa</b>. Sin la casilla el tráfico no se calcula. Los proyectos de versiones anteriores se abren con la casilla apagada.</p>
+<figure><img src="img/losa-trafico-paso.png" alt=""><figcaption>Figura 11.9 · Paso Tráfico: la casilla, el catálogo y las fichas de los vehículos. Arriba, la vista Tráfico con las posiciones que mandan.</figcaption></figure>
+
+<h4>Elegir vehículos del catálogo</h4>
+<p>Elige un vehículo en el desplegable y pulsa <span class="boton">Añadir del catálogo</span>. Puedes añadir varios: se comprueban <b>de uno en uno</b> y en cada punto manda el peor. El catálogo trae 34 vehículos, por grupos:</p>
+<table>
+  <tr><th>Grupo</th><th>Vehículos</th><th>Valores por defecto</th></tr>
+  <tr><td>Modelos de norma</td><td>Garaje de vehículos ligeros del CTE, categoría E: 2 kN/m² y dos cargas de 10 kN a 1,8 m sobre cuadrados de 200 mm · UNE-EN 1991-1-1, categoría F (2,5 kN/m² y un eje de 20 kN) y categoría G (5 kN/m² y un eje de 90 kN) · vehículo pesado de la IAP-11, carril 1 (2 ejes de 300 kN y 9 kN/m²) y carril 2 (2 ejes de 200 kN)</td><td>φ 1: ya incluyen el impacto</td></tr>
+  <tr><td>Camiones y autobuses</td><td>Turismo de 2 t, furgoneta de 3,5 t, camiones rígidos de 2 y 3 ejes (18 y 26 t), hormigonera de 4 ejes (32 t), articulados de 5 y 6 ejes (40 y 44 t), autobús urbano (19 t)</td><td>φ 1,2 · ψ2 0,3 (turismo y furgoneta, 0,6)</td></tr>
+  <tr><td>Bomberos</td><td>CTE DB SE-AE 4.2: 20 kN/m² en 3 × 8 m, y la carga local de 100 kN en un círculo de 20 cm (no van a la vez) · autobomba pesada de 26 t</td><td>ψ2 0</td></tr>
+  <tr><td>Carretillas elevadoras (UNE-EN 1991-1-1)</td><td>Clases FL1 a FL6, con el eje de 26 a 170 kN de la tabla 6.6 en dos ruedas</td><td>φ 1,4 con neumáticos; ponlo a 2,0 con bandas macizas</td></tr>
+  <tr><td>Equipos de almacén</td><td>Transpaleta eléctrica de 2 t · carretilla retráctil de 1,6 t</td><td>φ 2,0 (ruedas macizas)</td></tr>
+  <tr><td>Maquinaria de obra</td><td>Retroexcavadora mixta de 9 t, pala cargadora de 18 t, dúmper de 6 t, manipulador telescópico, miniexcavadora y excavadora de cadenas</td><td>φ 1,2 · ψ2 0</td></tr>
+  <tr><td>Grúas, bombas y plataformas</td><td>Grúa autopropulsada de 4 ejes en traslación · plantillas de grúa y de camión bomba de hormigón sobre estabilizadores · plataforma elevadora de tijera</td><td>estabilizadores: φ 1</td></tr>
+  <tr><td>Propios</td><td>Los que guardes tú desde una ficha</td><td>—</td></tr>
+</table>
+<div class="ojo"><b>Valores orientativos</b>Las cargas por eje de los vehículos reales son las habituales: contrástalas con la ficha técnica del vehículo. Las plantillas de estabilizadores hay que rellenarlas con las reacciones del fabricante para la maniobra prevista.</div>
+
+<h4>La ficha de cada vehículo</h4>
+<p>Cada vehículo añadido tiene su ficha, con un color que es el suyo en la vista Tráfico. A la derecha se dibuja su planta, con la marcha hacia la derecha, las huellas a escala y la carga de cada eje. Se redibuja mientras escribes.</p>
+<figure><img src="img/losa-trafico-camion.png" alt=""><figcaption>Figura 11.10 · Ficha del camión rígido de 3 ejes, definido por ejes: un eje delantero de 75 kN y un tándem de ruedas gemelas de 2 × 92,5 kN.</figcaption></figure>
+<table>
+  <tr><th>Dato</th><th>Qué es</th></tr>
+  <tr><td>Nombre</td><td>Se puede cambiar. Sale en los resultados y en la nota.</td></tr>
+  <tr><td>Coeficiente de impacto φ</td><td>Multiplica las cargas, que se dan estáticas. 1 en los modelos de norma, que ya lo incluyen; 1,2 para un vehículo real en movimiento; en carretillas, 1,4 con neumáticos y 2,0 con bandas macizas.</td></tr>
+  <tr><td>ψ2 (casi permanente)</td><td>La parte del vehículo que cuenta en la fisuración: 0,6 en garajes, 0,3 en vehículos pesados, 0 para lo excepcional (bomberos, grúas, maquinaria de obra).</td></tr>
+  <tr><td>Repartida a la vez en la zona q (kN/m²)</td><td>La carga uniforme que acompaña al vehículo en las zonas de circulación (o en toda la losa, si no hay zonas). Se suma a las del paso Cargas.</td></tr>
+  <tr><td>Se define</td><td><i>Por ejes</i> o <i>Por huellas libres</i>.</td></tr>
+  <tr><td>Largo y ancho del vehículo (m)</td><td>El gálibo: el rectángulo del vehículo, que no puede pisar pilares ni muros. Vacíos, el de las ruedas.</td></tr>
+  <tr><td>Ejes (por ejes)</td><td>Para cada eje: distancia al frontal x (m), carga del eje (kN), vía entre centros de ruedas (m; 0 para una sola rueda centrada), <i>Gemelas</i> (dos ruedas a cada lado) y su separación, y la huella de cada rueda: l en el sentido de la marcha y b de ancho (m).</td></tr>
+  <tr><td>Huellas (por huellas libres)</td><td>Para cada huella: x desde el frontal, y desde el eje del vehículo (positiva a la izquierda), largo l, ancho b y carga P. Sirve para ruedas sueltas, orugas o zapatas de estabilizadores.</td></tr>
+  <tr><td><span class="boton">Guardar en mi catálogo</span></td><td>Lo guarda en «Vehículos propios», para usarlo en otros proyectos (capítulo 14).</td></tr>
+  <tr><td><b style="color:#c0392b">×</b></td><td>Quita el vehículo del proyecto.</td></tr>
+</table>
+<p>El proyecto guarda una copia completa de cada vehículo: aunque cambie el catálogo, el proyecto se calcula igual.</p>
+
+<h4>Un vehículo propio</h4>
+<p>Pulsa <span class="boton">Vehículo propio</span>: aparece un camión de dos ejes para empezar. Cámbialo eje a eje, o elige <i>Por huellas libres</i> para cualquier disposición: al pasar de ejes a huellas, las ruedas se copian y no hay que empezar de cero.</p>
+<figure><img src="img/losa-trafico-propio.png" alt=""><figcaption>Figura 11.11 · Carretilla eléctrica de tres ruedas definida por huellas: dos ruedas delanteras de 30 kN y una trasera de 12 kN, con φ 2,0 por ser de bandas macizas.</figcaption></figure>
+
+<h4>Por dónde circulan</h4>
+<figure><img src="img/losa-trafico-circulacion.png" alt=""><figcaption>Figura 11.12 · Sentido de la marcha, distancia de las ruedas al borde, pavimento, paso entre posiciones y zonas de circulación.</figcaption></figure>
+<table>
+  <tr><th>Dato</th><th>Qué es</th></tr>
+  <tr><td>Sentido de la marcha</td><td><i>A lo largo de x y de y, en los dos sentidos</i> (lo normal), o solo a lo largo de x o de y (un carril, un pasillo).</td></tr>
+  <tr><td>Distancia mínima de las ruedas al borde (m)</td><td>Lo más cerca que llegan las ruedas al borde de la losa y de los huecos, por ejemplo por un bordillo o una barrera. 0 si pueden llegar al borde.</td></tr>
+  <tr><td>Pavimento sobre la losa (m)</td><td>El espesor del pavimento o de la solera de encima, que reparte la carga de la rueda a 45°.</td></tr>
+  <tr><td>Paso entre posiciones calculadas (m)</td><td>Vacío: lo elige el programa. Más pequeño es más preciso y más lento.</td></tr>
+  <tr><td>Zonas de circulación</td><td>Rectángulos por su centro y medidas. Sin zonas, los vehículos van por toda la losa; con zonas, solo por ellas: un carril, la banda de 5 m de los bomberos, el pasillo de las carretillas.</td></tr>
+</table>
+<div class="nota"><b>Por dónde no pasan</b>Las ruedas no pisan huecos, y ni ellas ni el gálibo pisan pilares ni muros. Si un vehículo no cabe en ninguna posición, se avisa y no se comprueba.</div>
+
+<h4>Cómo calcula</h4>
+<ul>
+  <li>Cada huella se reparte a 45° por el pavimento y hasta el plano medio de la losa (UNE-EN 1991-2, 4.3.6).</li>
+  <li>El vehículo se coloca en todas las posiciones en que cabe: a lo largo de x y de y, y en los dos sentidos si no es igual por delante que por detrás. Se calcula una posición lejos de bordes, huecos, recrecidos, pilotes y muros, y las que esos rasgos distinguen: a lo largo del borde del espacio libre (pegado al borde de la losa, a los huecos y a los pilares) cada 2 m como mucho, y una malla más suelta en el resto. Entre dos posiciones, el efecto del vehículo se traslada con él, así que la envolvente no deja huecos.</li>
+  <li>Cada posición se suma a las combinaciones de la losa sin tráfico. El tráfico es una acción variable: con γQ en el armado, entero en la combinación característica y con su ψ2 en la casi permanente.</li>
+  <li>En cada punto se toma lo peor: momentos de cálculo para el armado y la fisuración, cortante y presión sobre el terreno. Con esa envolvente se arma la losa, como siempre (apartado 11.2).</li>
+  <li>Se comprueba el punzonamiento bajo cada rueda (y de las que van juntas, a menos de 4d) en sus posiciones más desfavorables: en el interior y lo más cortada por el borde. No se admiten cercos, que tendrían que ir en toda la zona de paso: si no basta el hormigón, hace falta más canto. También el de los pilares con ruedas al lado, que cargan dentro de su perímetro.</li>
+  <li>Con el canto «a calcular», primero se busca el canto sin tráfico y desde ahí se sube hasta que cumple con el tráfico.</li>
+  <li>No entran los asientos, la distorsión entre pilares ni la consolidación, que son de las cargas que se quedan, ni las fuerzas de frenado.</li>
+</ul>
+<div class="nota"><b>Precisión y tiempo</b>Comparado con calcular una a una todas las posiciones posibles, el armado necesario sale igual o algo mayor (hasta un 10 %), nunca menor, y el punzonamiento bajo las ruedas, el mismo. El cálculo tarda unos segundos: de 3 a 8 s en una losa corriente y algo más con el canto a calcular. Mientras, el botón dice «Calculando…».</div>
+
+<h4>Ejemplo paso a paso: aparcamiento y muelle de carga</h4>
+<p><b>Caso:</b> la losa en L del apartado 11.1, por la que circulan un camión rígido de 3 ejes de 26 t, una carretilla FL4 y una carretilla eléctrica de tres ruedas propia. Las ruedas quedan a 0,30 m o más del borde y hay 5 cm de pavimento. El canto lo calcula el programa.</p>
+<ol class="pasos">
+  <li>Paso <b>Tráfico</b>: marca <b>Comprobar el tráfico rodado sobre la losa</b>.</li>
+  <li>En el desplegable elige <i>Camión rígido de 3 ejes · 26 t</i> y pulsa <span class="boton">Añadir del catálogo</span>. Repite con <i>Carretilla FL4</i>.</li>
+  <li>Pulsa <span class="boton">Vehículo propio</span>, cámbiale el nombre, elige <i>Por huellas libres</i> y escribe las tres ruedas de la figura 11.11, con φ 2,0.</li>
+  <li>En <b>Por dónde circulan</b>: distancia mínima al borde 0,3 m y pavimento 0,05 m.</li>
+  <li>Pulsa <kbd>F9</kbd>.</li>
+</ol>
+<p><b>Resultado:</b> sin tráfico el canto era 0,75 m; con el tráfico sube a <b>0,80 m</b>, porque con una rueda junto al pilar P6 su punzonamiento pediría cercos. Bajo las ruedas el punzonamiento queda en un 2 % para el camión, un 16 % para la FL4 y un 10 % para la carretilla propia.</p>
+<figure><img src="img/losa-trafico-resultados.png" alt=""><figcaption>Figura 11.13 · El bloque «El tráfico» del panel: la carga de cada vehículo con el impacto, las posiciones calculadas, el punzonamiento bajo las ruedas y sus comprobaciones.</figcaption></figure>
+
+<h4>Las vistas y la nota con tráfico</h4>
+<table>
+  <tr><th>Vista</th><th>Qué enseña</th></tr>
+  <tr><td><b>Tráfico</b></td><td>Las zonas de circulación (rayado verde) y cada vehículo, con su color, en las posiciones que mandan: <b>a</b> el mayor momento abajo, <b>b</b> arriba, <b>c</b> la mayor presión sobre el terreno, <b>d</b> el peor punzonamiento bajo las ruedas. Se ve en las figuras 11.9 a 11.13.</td></tr>
+  <tr><td><b>Momentos</b></td><td>Además de mx, my y mxy sin el tráfico, los botones <i>Envolvente abajo x/y</i> y <i>Envolvente arriba x/y</i>: los momentos con que se arma cada capa, ya con el tráfico.</td></tr>
+  <tr><td><b>Presiones</b></td><td>La presión máxima sobre el terreno con las cargas de servicio y el tráfico.</td></tr>
+  <tr><td><b>Armado</b> y <b>Plano de armado</b></td><td>El armado de la envolvente, como siempre.</td></tr>
+  <tr><td><b>Nota de cálculo</b></td><td>Tres hojas más: <i>Tráfico rodado</i> (zonas, método y tabla de vehículos con sus fuentes), <i>vehículos</i> (las huellas de cada uno con su planta) y <i>resultados</i> (las posiciones que mandan y el punzonamiento bajo las ruedas).</td></tr>
+</table>
+<div class="dos">
+<figure><img src="img/losa-trafico-envolvente-abajo.png" alt=""><figcaption><b>Envolvente abajo x</b>: el momento con que se arma la capa inferior en x, con el tráfico.</figcaption></figure>
+<figure><img src="img/losa-trafico-envolvente-arriba.png" alt=""><figcaption><b>Envolvente arriba y</b>: la capa superior en y.</figcaption></figure>
+<figure><img src="img/losa-trafico-presiones.png" alt=""><figcaption><b>Presiones</b>: la presión máxima sobre el terreno con el tráfico.</figcaption></figure>
+<figure><img src="img/losa-trafico-plano.png" alt=""><figcaption><b>Plano de armado</b> con el tráfico.</figcaption></figure>
+</div>
+<figure><img src="img/losa-trafico-nota.png" alt=""><figcaption>Figura 11.14 · La hoja de resultados del tráfico en la nota de cálculo.</figcaption></figure>
+
+<h4>Avisos que puedes ver</h4>
+<table>
+  <tr><th>Aviso</th><th>Qué hacer</th></tr>
+  <tr><td>«El vehículo … no cabe en ninguna posición de la losa»</td><td>Sus ruedas no caben en la losa o en las zonas de circulación a la distancia pedida, o su gálibo choca con pilares o muros en todas partes. Revisa las zonas, la distancia al borde o el largo y ancho del vehículo.</td></tr>
+  <tr><td>«Las huellas de las ruedas … miden menos que la malla»</td><td>Afina la malla (paso Planta): con elementos más pequeños que la huella el momento bajo la rueda sale mejor.</td></tr>
+  <tr><td>«… la losa tendería a despegarse en algún punto»</td><td>Con ese vehículo, una zona de la losa se levantaría. El resultado ahí es aproximado; suele pasar con losas ligeras y cargas muy grandes cerca de un borde.</td></tr>
+  <tr><td>«Ni con 2,50 m de canto cumple la estructura con el tráfico»</td><td>El vehículo es demasiado para la losa: revisa sus cargas, sus huellas o el impacto, o admite cercos en los pilares.</td></tr>
+</table>
+<div class="truco"><b>Consejos</b>
+· IAP-11: los 9 kN/m² son los del carril 1, de 3 m de ancho. Define el carril como zona de circulación, o baja q fuera de él.<br>
+· Bomberos: define la banda de 5 m y las zonas de maniobra como zonas de circulación.<br>
+· Grúa con estabilizadores: parte de la plantilla y pon las reacciones del fabricante. La más cargada suele ser la del lado hacia el que gira la pluma.<br>
+· Carretillas con ruedas macizas: φ 2,0. Las clases FL siguen el modelo del Eurocódigo, solo con el eje cargado.</div>
+</section>
+
+<!-- ============================ 12 ============================ -->
+<section class="capitulo" id="c12">
+<h2><span class="num">12</span>Módulo de zapatas</h2>
+<p>Calcula zapatas aisladas bajo pilar y corridas bajo muro: hundimiento, deslizamiento, vuelco, excentricidad, asiento, giro, armado y punzonamiento. Puede dimensionar solo. Los pasos son: Obra, Geometría, Terreno, Cargas, Material y Criterios.</p>
+<div class="ojo"><b>En pruebas</b>Contrasta los resultados antes de usarlos en un proyecto.</div>
+
+<h3>12.1 Ejemplo paso a paso</h3>
+<p><b>Caso:</b> zapata aislada bajo un pilar con 600 kN permanentes y 250 kN variables, apoyada a 1,20 m, agua a 2,0 m.</p>
+
+<h4>Paso Geometría</h4>
+<figure><img src="img/zapata-paso-geometria.png" alt=""><figcaption>Figura 12.1 · Geometría de la zapata.</figcaption></figure>
+<table>
+  <tr><th>Dato</th><th>Significado</th></tr>
+  <tr><td>Tipo</td><td><i>Aislada, bajo pilar</i> o <i>Corrida, bajo muro (por metro)</i>.</td></tr>
+  <tr><td>Dimensiones</td><td><i>Las busca el programa</i> (el menor ancho que cumple) o <i>Las doy yo</i>.</td></tr>
+  <tr><td>Profundidad de la base bajo la superficie D (m)</td><td>Ejemplo: 1,20.</td></tr>
+  <tr><td>Pilar en x, cx · en y, cy (m)</td><td>Dimensiones del pilar o del muro.</td></tr>
+  <tr><td>Peso del relleno sobre la zapata (kN/m³)</td><td>Tierras encima de la zapata.</td></tr>
+  <tr><td>Ancho B · Longitud L · Canto h (m)</td><td>En manual, las dimensiones; en automático, salen como resultado.</td></tr>
+  <tr><td>Relación L/B que se mantiene</td><td>En automático, la proporción de la planta (1 = cuadrada).</td></tr>
+</table>
+
+<h4>Paso Terreno</h4>
+<figure><img src="img/zapata-paso-terreno.png" alt=""><figcaption>Figura 12.2 · Terreno y nivel freático bajo la superficie.</figcaption></figure>
+
+<h4>Paso Cargas</h4>
+<figure><img src="img/zapata-paso-cargas.png" alt=""><figcaption>Figura 12.3 · Cargas en la cabeza de la zapata.</figcaption></figure>
+<p>Cada fila es un <b>caso</b>, con valores permanentes (G) y variables (Q) en kN y kN·m: N, Mx, My, Hx, Hy. Mx es el momento del plano xz, positivo cuando aprieta la cara +x; My, el del plano yz. Los cortantes, en el sentido de los ejes. Pulsa <span class="boton">Añadir caso</span> para añadir más.</p>
+<p>Cada caso se comprueba con G + Q, y también sin el axil variable, que puede ser lo peor para la excentricidad, el deslizamiento y el vuelco. El asiento se calcula con G + ψ2·Q del caso de más axil; el armado, con las cargas mayoradas.</p>
+
+<h4>Paso Material</h4>
+<figure><img src="img/zapata-paso-material.png" alt=""><figcaption>Figura 12.4 · Hormigón, acero, exposición, recubrimiento, peso del hormigón.</figcaption></figure>
+
+<h4>Paso Criterios</h4>
+<figure><img src="img/zapata-paso-criterios.png" alt=""><figcaption>Figura 12.5 · Criterios de la zapata.</figcaption></figure>
+<table>
+  <tr><th>Dato</th><th>Significado</th></tr>
+  <tr><td>Comprobación del terreno</td><td><i>Hundimiento · Brinch-Hansen (CTE, anejo F)</i> con su seguridad (≥ 3), o <i>Tensión admisible del estudio</i>.</td></tr>
+  <tr><td>Contar la profundidad del cimiento</td><td>Solo con 2 m o más de tierras sobre la base.</td></tr>
+  <tr><td>Comprobar el estrato más débil bajo la base (reparto 2:1)</td><td>Comprueba un estrato blando bajo la zapata.</td></tr>
+  <tr><td>Deslizamiento ≥ · Vuelco ≥ · Excentricidad máxima</td><td>Coeficientes de estabilidad.</td></tr>
+  <tr><td>Asiento admitido (mm) · Giro admitido 1/n</td><td>Límites; con giro 0, solo se informa.</td></tr>
+  <tr><td>ψ2 de las cargas variables · Resistencia estructural m</td><td>Para el asiento.</td></tr>
+  <tr><td>Acciones en el armado</td><td>Código Estructural 1,35·G + 1,5·Q, o CTE γE 1,6 / 1,8.</td></tr>
+</table>
+
+<h3>12.2 Las vistas</h3>
+<div class="dos">
+<figure><img src="img/zapata-vista-seccion.png" alt=""><figcaption><b>Sección</b>: zapata, pilar, estratos, agua, presiones bajo la base y profundidad de influencia del asiento.</figcaption></figure>
+<figure><img src="img/zapata-vista-perspectiva-3d.png" alt=""><figcaption><b>Perspectiva 3D</b> con órbita libre. Con el terreno opaco se quita el cuarto que mira a la cámara.</figcaption></figure>
+<figure><img src="img/zapata-vista-planta-y-asientos.png" alt=""><figcaption><b>Planta y asientos</b></figcaption></figure>
+<figure><img src="img/zapata-vista-plano-de-armado.png" alt=""><figcaption><b>Plano de armado</b></figcaption></figure>
+</div>
+<figure><img src="img/zapata-vista-nota-de-calculo.png" alt=""><figcaption>Figura 12.6 · Nota de cálculo de la zapata.</figcaption></figure>
+
+<h3>12.3 Resultados y ficha</h3>
+<p>En el ejemplo sale una zapata de <b>1,60 × 1,60 m</b> y 0,40 m de canto (rígida), σmáx 439,1 kPa, hundimiento FS = 3,08 y deslizamiento FS = 20,41.</p>
+<figure><img src="img/zapata-panel-abajo.png" alt=""><figcaption>Figura 12.7 · Final del panel de resultados: asiento, armado y los botones «Guardar ficha» y «Exportar…».</figcaption></figure>
+<p>Pulsa <span class="boton">Guardar ficha</span> para usar este terreno y su σadm en muros y losas (capítulo 7.6).</p>
+</section>
+
+<!-- ============================ 13 ============================ -->
+<section class="capitulo" id="c13">
+<h2><span class="num">13</span>La nota de cálculo y el PDF</h2>
+<p>La vista <b>Nota de cálculo</b> enseña el informe completo del módulo: datos de la obra, datos de partida, terreno, hipótesis, método, resultados, comprobaciones con su valor y su límite, y dibujos. Lo que ves es lo que sale en el PDF.</p>
+<ol class="pasos">
+  <li>Calcula (<kbd>F9</kbd>) y comprueba que el botón dice <b>Calculado</b>.</li>
+  <li>Revisa el paso <b>Obra</b>: los datos salen en la cabecera.</li>
+  <li><b>Archivo › Exportar informe a PDF…</b> (<kbd>Ctrl</kbd>+<kbd>P</kbd>).</li>
+  <li>Elige la carpeta y el nombre. El PDF se genera en A4.</li>
+</ol>
+<div class="nota"><b>Varios elementos</b>Cada proyecto da su propia nota. Para una obra con varios muros o zapatas, exporta un PDF por elemento y numéralos con el campo «Nº nota de cálculo».</div>
+<p>Con tráfico rodado, la nota de la losa lleva tres hojas más: los datos y el método del tráfico, los vehículos con sus huellas y su planta, y los resultados con las posiciones que mandan y el punzonamiento bajo las ruedas (apartado 11.5).</p>
+</section>
+
+<!-- ============================ 14 ============================ -->
+<section class="capitulo" id="c14">
+<h2><span class="num">14</span>Catálogos propios</h2>
+<p>GeoTrack trae catálogos de fábrica: tablestacas (general, Ischebeck, SBH), carriles, perfiles de hinca, vigas, celosías para los codales del foso, aceros y suelos. Puedes añadir los tuyos sin esperar a una actualización.</p>
+<ol class="pasos">
+  <li>Menú <b>Catálogos › Abrir mi carpeta de catálogos</b>.</li>
+  <li>En la carpeta hay un ejemplo comentado: <b>EJEMPLO-tablestacas-propias.json.txt</b>. Cópialo, quítale el «.txt» del final y edítalo con el Bloc de notas.</li>
+  <li>Rellena cada perfil: nombre, serie, familia (Zeta, Omega, Chapa KANALA, Perfil ligero LP, U), ancho útil, canto, espesor y demás datos que indica el ejemplo.</li>
+  <li>Guarda y pulsa <kbd>F5</kbd> (<b>Catálogos › Recargar catálogos</b>). La barra de estado muestra el nuevo recuento.</li>
+</ol>
+<ul>
+  <li>Cualquier archivo <b>.json</b> de esa carpeta se carga al arrancar.</li>
+  <li>Si un perfil propio tiene el <b>mismo nombre</b> que uno de fábrica, manda el tuyo. Sirve para corregir un dato de catálogo.</li>
+  <li>Los suelos guardados desde la ficha del suelo van a <b>suelos-propios.json</b>, en la misma carpeta.</li>
+  <li>Los vehículos guardados con <span class="boton">Guardar en mi catálogo</span> en el paso Tráfico de las losas van a <b>vehiculos-propios.json</b>, y salen en el grupo «Propios» del desplegable. También puedes escribir un .json con una lista «vehiculos», con el formato del catálogo de fábrica <b>vehiculos.json</b>, que explica cada campo en su nota.</li>
+  <li>Para añadir celosías de codal hay otro ejemplo en la carpeta, <b>EJEMPLO-celosias-propias.json.txt</b>, con una plana y una cuadrada. Explica cada dato: canto, distancia entre nudos, área, radios de giro y curvas de pandeo de los cordones y las diagonales. Si no pones el peso, se calcula con la geometría.</li>
+  <li>Con «Limitar la elección automática al catálogo propio» (paso Material de hinca), el dimensionado solo elige perfiles de tus catálogos.</li>
+</ul>
+<div class="ojo"><b>Formato</b>Si un archivo tiene un error de formato, no se carga y el programa sigue con los demás. Comprueba el recuento de la barra de estado después de recargar.</div>
+</section>
+
+<!-- ============================ 15 ============================ -->
+<section class="capitulo" id="c15">
+<h2><span class="num">15</span>Preguntas frecuentes y avisos</h2>
+<h4>He cambiado un dato y los resultados no cambian.</h4>
+<p>El botón de arriba dice <b>Calcular · F9</b>. Pulsa <kbd>F9</kbd>. Los resultados solo se actualizan al calcular.</p>
+<h4>No veo todos los datos de un paso.</h4>
+<p>La zona de datos tiene barra de desplazamiento. Baja con la rueda del ratón. Lo mismo vale para el panel de resultados.</p>
+<h4>El último estrato tiene 8 m pero la pantalla mide más.</h4>
+<p>Es correcto: el último estrato se prolonga hasta donde haga falta.</p>
+<h4>¿Puedo usar carriles con agua?</h4>
+<p>No. Los carriles y perfiles discretos solo valen en cohesivos sin agua, porque cuentan con el efecto arco del terreno entre elementos. Con agua usa tablestacas.</p>
+<h4>¿Coincide con GEO5?</h4>
+<p>En hinca, con la metodología <b>GEO5 · Diseño de muros pantalla</b>, las diferencias han sido menores del 2 % en los informes de GEO5 comparados. En losas, C1 y C2 se calculan con el mismo método que GEO5 (Kuklík).</p>
+<h4>La losa sale con un canto muy grande.</h4>
+<p>Mira qué comprobación manda en el panel. Si es el punzonamiento sin cercos, desmarca «Sin armadura de punzonamiento» o añade recrecidos bajo los pilares más cargados. Si es el asiento o la distorsión, revisa el modelo del terreno.</p>
+<h4>¿Por qué el armado de la losa lleva algo más de acero del estricto?</h4>
+<p>Porque el programa simplifica el armado (mismas barras en x y en y, pocas zonas) hasta el porcentaje de acero de más admitido (25 % por defecto). Puedes bajarlo en Criterios.</p>
+<h4>He abierto un proyecto antiguo y sale distinto.</h4>
+<p>Los resultados se recalculan con la versión actual del programa, que puede incluir mejoras. Revisa las notas de la versión.</p>
+<h4>¿Dónde están mis catálogos y fichas?</h4>
+<p>En <b>Catálogos › Abrir mi carpeta de catálogos</b>. Haz copia de esa carpeta si cambias de ordenador.</p>
+<h4>Un vehículo «no cabe» en la losa.</h4>
+<p>Sus ruedas no caben en la losa o en las zonas de circulación a la distancia pedida, o su gálibo (largo × ancho) choca con pilares o muros en todas las posiciones. Una grúa con los estabilizadores abiertos no cabe entre pilares a 6 × 4 m, por ejemplo. Revisa las zonas, la distancia al borde o el gálibo.</p>
+<h4>¿El tráfico cambia los asientos?</h4>
+<p>No. Los vehículos son cargas que pasan: entran en el armado, la fisuración, el cortante, el punzonamiento y la presión sobre el terreno, pero no en el asiento, la distorsión entre pilares ni la consolidación.</p>
+<h4>Con tráfico tarda más en calcular.</h4>
+<p>Es normal: el programa prueba cientos de posiciones de cada vehículo. Una losa corriente tarda de 3 a 8 segundos, y algo más con el canto a calcular. Mientras, el botón dice «Calculando…».</p>
+<h4>Un codal del foso sale en celosía.</h4>
+<p>Es que ningún perfil laminado del catálogo resiste su pandeo; pasa en codales largos y cargados. Si no la quieres, pon más codales en esa dirección (cada uno lleva menos axil) o acórtalo con un apoyo intermedio. Si la quieres siempre, elige «Automático · siempre en celosía» en «Perfil del codal» (apartado 9.3).</p>
+<h4>La importación del estudio no encuentra nada.</h4>
+<p>Si es un escaneo, usa «Leer las páginas como imagen». Si sigue fallando, pega la tabla a mano (capítulo 7.4).</p>
+<div class="ojo"><b>Responsabilidad</b>GeoTrack es una herramienta de ayuda al cálculo. Los datos de partida, la elección de criterios y la revisión de los resultados son responsabilidad del técnico redactor.</div>
+</section>
+
+<!-- ============================ 16 ============================ -->
+<section class="capitulo" id="c16">
+<h2><span class="num">16</span>Resumen rápido</h2>
+<table>
+  <tr><th>Quiero…</th><th>Cómo</th></tr>
+  <tr><td>Empezar un cálculo</td><td>Pantalla de inicio › tarjeta del módulo › Empezar un proyecto nuevo</td></tr>
+  <tr><td>Cambiar de módulo</td><td><span class="boton">Módulos</span> o <kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
+  <tr><td>Calcular</td><td><kbd>F9</kbd></td></tr>
+  <tr><td>Guardar · abrir</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd> · <kbd>Ctrl</kbd>+<kbd>O</kbd></td></tr>
+  <tr><td>Sacar la nota en PDF</td><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td></tr>
+  <tr><td>Meter el terreno de un estudio</td><td>Paso Terreno › Importar estudio geotécnico…</td></tr>
+  <tr><td>Ver todos los parámetros de un suelo</td><td>Paso Terreno › Ficha…</td></tr>
+  <tr><td>Usar el terreno de una zapata en una losa o un muro</td><td>Zapatas › Guardar ficha; luego Traer el terreno / Usar su σadm</td></tr>
+  <tr><td>Comprobar una solución dada</td><td>Hinca: paso Verificación › Verificar una solución. Muros y zapatas: dimensiones manuales. Losas: «Lo doy yo y se comprueba».</td></tr>
+  <tr><td>Calcular como GEO5</td><td>Hinca › Criterios › GEO5 · Diseño de muros pantalla</td></tr>
+  <tr><td>Comprobar camiones, carretillas o grúas sobre una losa</td><td>Losas › paso Tráfico: marca la casilla, añade los vehículos y pulsa <kbd>F9</kbd></td></tr>
+  <tr><td>Definir un vehículo cualquiera</td><td>Paso Tráfico › Vehículo propio, por ejes o por huellas libres; Guardar en mi catálogo para otros proyectos</td></tr>
+  <tr><td>Girar la vista 3D</td><td>Arrastrar; rueda para acercar; doble clic para volver</td></tr>
+  <tr><td>Añadir mis perfiles</td><td>Catálogos › Abrir mi carpeta de catálogos; luego <kbd>F5</kbd></td></tr>
+  <tr><td>Actualizar el programa</td><td>Ayuda › Actualizar desde archivo… (.hiu)</td></tr>
+</table>
+</section>
+
+</main>
+</body>
+</html>

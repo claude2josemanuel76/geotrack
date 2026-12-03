@@ -240,7 +240,7 @@ export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
   const Bc = Math.min(G.B, Number.isFinite(sinQv.contacto) ? sinQv.contacto : G.B);
   const Rbase = und
     ? hip.adhCu * Lb.cu * Bc
-    : Math.max(Nn, 0) * Math.tan(rad(hip.deltaBase * Lb.phi)) + hip.adhBase * Lb.c * Bc;
+    : Math.max(Nn, 0) * Math.tan(rad(hip.deltaBase * Lb.phi)) + Math.min(hip.adhBase * Lb.c, 50) * Bc;            // c* ≤ 0,05 MPa (CTE 6.19)
   const FSd = Hd > 0 ? (Rbase + Rfr) / Hd : Infinity;
   const desliz = G.diente
     ? { ...deslizamientoDiente(ctx, fase, F, Bc, EX, paso), sinDiente: { FS: FSd, R: Rbase + Rfr, H: Hd } }
@@ -360,7 +360,7 @@ export function deslizamientoDiente(ctx, fase, F, Bc, EX, paso = 0.02) {
   const resiste = Ls => {
     const und = fase === 'CP' && Ls.dr === 'coh' && Ls.cu > 0;
     const Rb = und ? hip.adhCu * Ls.cu * Lp
-      : Nn * Math.tan(rad(hip.deltaBase * Ls.phi)) + hip.adhBase * Ls.c * Lp;
+      : Nn * Math.tan(rad(hip.deltaBase * Ls.phi)) + Math.min(hip.adhBase * Ls.c, 50) * Lp;
     return { Ls, und, Rb };
   };
   const r = candidatos.map(resiste).reduce((a, b) => (b.Rb < a.Rb ? b : a));

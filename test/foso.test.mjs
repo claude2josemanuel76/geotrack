@@ -124,5 +124,78 @@ ok(!validar(mLm).some(e => e.includes('longitud de pantalla')),
    'en un foso la longitud de pantalla no se pide: la da el perímetro');
 console.log('12 validación del foso → luces, cota de la viga y codales');
 
+/* 13 · varios niveles de arriostramiento */
+const hondo = (niveles, extra = {}) => {
+  const m = modeloPorDefecto();
+  m.tipo = 'foso'; m.geom.H = 7;
+  m.foso = { ...m.foso, B: 6, L: 8, arriostramiento: 'codales', nB: 1, nL: 1, niveles, ...extra };
+  return { m, F: calcularFoso(m) };
+};
+const uno = hondo([]).F, dos = hondo([{ z: 3.5, arriostramiento: 'codales', nB: 1, nL: 1 }]).F;
+ok(uno.niveles.length === 1 && dos.niveles.length === 2, 'un nivel por anillo, coronación incluida');
+ok(dos.pared.apoyosProyecto.length === 2, 'la pared debe recibir los dos niveles como apoyos');
+ok(dos.niveles.every(x => x.q > 0 && x.vigaElegida), 'cada nivel con su carga y su viga');
+ok(dos.niveles[1].z === 3.5 && dos.niveles[0].coronacion, 'ordenados de arriba abajo, coronación primero');
+/* el segundo nivel acorta la hinca del equilibrio; la final puede gobernarla el sifonamiento,
+   que no depende de los apoyos, y entonces es la misma */
+const Deq = F => F.pared.alargada ? F.pared.alargada.Deq : F.pared.D;
+ok(Deq(dos) < Deq(uno), 'un segundo nivel debe acortar la hinca del equilibrio');
+ok(dos.pared.alargada && dos.pared.alargada.gobierna === 'sifonamiento' && Math.abs(dos.pared.D - uno.pared.D) < 1e-6,
+   'con este agua gobierna el sifonamiento: la misma hinca con uno y con dos niveles');
+ok(dos.niveles[1].q > dos.niveles[0].q, 'el nivel bajo recoge más empuje que la coronación');
+ok(Math.abs(dos.acero - dos.niveles.reduce((t, x) => t + x.acero, 0)) < 1e-9,
+   'el acero total de anillos es la suma de los niveles');
+ok(Math.abs(dos.aceroCodales - dos.niveles.reduce((t, x) => t + x.aceroCodales, 0)) < 1e-9,
+   'y el de codales también');
+ok(dos.q === dos.niveles[0].q && dos.vigaElegida === dos.niveles[0].vigaElegida,
+   'arriba quedan los datos de la coronación, como siempre');
+const tres = hondo([{ z: 5.0 }, { z: 2.6, arriostramiento: 'codales', nB: 1, nL: 1 }]).F;
+ok(tres.niveles.map(x => x.z).join() === '0.3,2.6,5', 'los niveles se ordenan por cota');
+ok(tres.niveles[2].codales.length === 0, 'un nivel de solo anillo no lleva codales');
+const solo = hondo([{ z: 1.0, arriostramiento: 'codales', nB: 1, nL: 1 }], { viga: false }).F;
+ok(solo.niveles.length === 1 && solo.niveles[0].z === 1 && solo.niveles[0].nombre === 'Nivel 1',
+   'sin coronación, un nivel inferior sostiene la pared y no se llama coronación');
+const valeN = (niveles, extra = {}) => { const m = hondo(niveles, extra).m; return validar(m); };
+ok(!valeN([{ z: 3.5 }]).length, 'un nivel intermedio bien puesto valida');
+ok(valeN([{ z: 7.5 }]).some(e => e.includes('fondo')), 'un nivel bajo el fondo hay que avisarlo');
+ok(valeN([{ z: 0.2 }]).some(e => e.includes('coronación')), 'por encima de la coronación tampoco');
+ok(valeN([{ z: 0.6 }]).some(e => e.includes('50 cm')), 'dos niveles casi juntos: aviso');
+ok(valeN([{ z: 3, arriostramiento: 'codales', nB: 0, nL: 0 }]).some(e => e.includes('ninguno')),
+   'codales pedidos en un nivel sin poner ninguno: aviso');
+const mViejo = migrar({ esquema: ESQUEMA, tipo: 'foso', foso: { B: 5, L: 5 } });
+ok(Array.isArray(mViejo.foso.niveles) && !mViejo.foso.niveles.length,
+   'un proyecto anterior abre sin niveles inferiores');
+console.log('13 varios niveles → hinca del equilibrio', f2(Deq(uno)), '→', f2(Deq(dos)), 'm, por sifonamiento', f2(dos.pared.D), 'm · q',
+  dos.niveles.map(x => f2(x.q)).join(' / '), 'kN/m');
+
+/* 14 · la estabilidad global alarga la hinca, y el foso admite verificar una longitud dada */
+const bajo = (niveles, extra = {}) => {
+  const m = modeloPorDefecto();
+  m.tipo = 'foso'; m.geom.H = 3; m.agua = { nfT: 2, nfI: 0.5 }; m.cargas.q = 10;
+  m.foso = { ...m.foso, B: 6, L: 8, zViga: 0.3, arriostramiento: 'codales', nB: 1, nL: 1, niveles };
+  Object.assign(m, extra);
+  return m;
+};
+const exigeGlo = R => R.EX.glo;
+const g1 = calcularFoso(bajo([])).pared;
+const g2 = calcularFoso(bajo([{ z: 1.7, arriostramiento: 'codales', nB: 1, nL: 1 }])).pared;
+ok(g1.glob.crit.FS >= exigeGlo(g1) - 1e-9, 'con un nivel la estabilidad global debe cumplir');
+ok(!!g2.alargada, 'con dos niveles la hinca del equilibrio no llega a la estabilidad global: hay que alargarla');
+ok(g2.alargada && g2.alargada.FSeq < exigeGlo(g2) && g2.alargada.D > g2.alargada.Deq,
+   'se alarga desde la hinca del equilibrio, que no cumplía');
+ok(g2.glob.crit.FS >= exigeGlo(g2) - 1e-9, 'con la hinca alargada la estabilidad global cumple');
+ok(Math.abs((g2.inp.H + g2.D) * 20 - Math.round((g2.inp.H + g2.D) * 20)) < 1e-6, 'la longitud alargada va en múltiplos de 5 cm');
+ok(g2.dic.todo, 'y el foso cumple entero');
+ok(g2.modelo.verif.activa !== true, 'el proyecto no pasa a verificación: el alargamiento es del cálculo');
+ok(g2.alargada && Math.abs(g2.alargada.L - (g2.inp.H + g2.D)) < 1e-6, 'el resultado guarda la longitud alargada para explicarla');
+const gv = calcularFoso(bajo([{ z: 1.7, arriostramiento: 'codales', nB: 1, nL: 1 }],
+  { verif: { activa: true, L: 4.6, s: null } })).pared;
+ok(gv.modoVerif && !gv.alargada && Math.abs(gv.D - 1.6) < 1e-6, 'en el foso se puede verificar una longitud dada, sin alargarla');
+ok(gv.dic.R.some(x => x.c.includes('global') && !x.ok), 'y si la global no llega, la verificación lo dice');
+ok(validar(bajo([], { verif: { activa: true, L: 2.5, s: null } })).some(e => e.includes('Verificación')),
+   'en el foso también se valida la longitud de la verificación');
+console.log('14 estabilidad global → D', f2(g2.alargada && g2.alargada.Deq), '(FS', f2(g2.alargada && g2.alargada.FSeq),
+  ') alargada a', f2(g2.D), 'm (FS', f2(g2.glob.crit.FS) + ') · verificando L 4,60 → FS', f2(gv.glob.crit.FS));
+
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

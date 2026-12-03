@@ -1,0 +1,220 @@
+/* ============================================================
+   HINCA Suite · Escena 3D con órbita libre
+   ------------------------------------------------------------
+   Lo común a las perspectivas de los muros y de las zapatas:
+   · una cámara que gira alrededor de un punto, con acimut libre,
+     elevación de casi cenital a algo por debajo del horizonte y
+     acercamiento;
+   · sólidos cerrados (prismas de sección cualquiera) cuyas caras
+     ocultas se descartan antes de pintar, y el resto se pinta de
+     la más lejana a la más cercana;
+   · el terreno por estratos, cortando cada bloque por bandas
+     horizontales;
+   · el manejo con el ratón: arrastrar para girar, rueda para
+     acercar y doble clic para volver al punto de vista inicial.
+
+   Ejes: x e y en planta, z hacia arriba.
+   ============================================================ */
+import { norma, cruz, esc3 } from './vista3d.js';
+import { tono, ARISTA } from './formas.js';
+
+/* ---------- cámara ---------- */
+export function camaraOrbita(obj, dist, az, el) {
+  const o = { x: obj[0] - dist * Math.sin(az) * Math.cos(el),
+              y: obj[1] - dist * Math.cos(az) * Math.cos(el),
+              z: obj[2] + dist * Math.sin(el) };
+  const d = norma([obj[0] - o.x, obj[1] - o.y, obj[2] - o.z]);
+  /* mirando casi en vertical, la derecha se toma del acimut para que no salte */
+  const r0 = cruz(d, [0, 0, 1]);
+  const r = Math.hypot(...r0) > 1e-6 ? norma(r0) : [Math.cos(az), -Math.sin(az), 0];
+  return { o, d, r, u: cruz(r, d) };
+}
+
+export function proyectar3(C, p) {
+  const v = [p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z];
+  const prof = Math.max(esc3(v, C.d), 0.05);
+  return [esc3(v, C.r) / prof, -esc3(v, C.u) / prof, prof];
+}
+
+/* ---------- sólidos ---------- */
+const area2 = pol => pol.reduce((a, p, i) => { const q = pol[(i + 1) % pol.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+const antihorario = pol => (area2(pol) < 0 ? pol.slice().reverse() : pol.slice());
+
+/**
+ * Prisma de una sección plana cualquiera (convexa o no), extruida en perpendicular.
+ * @param {number[][]} sec  polígono [u, v] de la sección
+ * @param {(u, v, t) => number[]} a3  lleva (u, v) y la coordenada de extrusión t a 3D
+ * @param {number} t0, t1   extremos de la extrusión
+ * @param {number[]} eje    dirección 3D de la extrusión (de t0 a t1)
+ * @param {object} o        {color, orden, op, trazo, tapa: color de las caras de la sección}
+ */
+export function prismaSeccion(sec, a3, t0, t1, eje, o = {}) {
+  let pol = antihorario(sec.filter((p, i, A) => i === 0 || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 1e-9));
+  if (pol.length < 3) return [];
+  /* lados largos en trozos (o.trozo, m): con caras pequeñas el orden por distancia no falla */
+  if (o.trozo > 0) {
+    const fino = [];
+    pol.forEach((a, i) => {
+      const b = pol[(i + 1) % pol.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / o.trozo));
+      for (let k = 0; k < n; k++) fino.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    });
+    pol = fino;
+  }
+  const caras = [];
+  const color = o.color || '#c9ced6', orden = o.orden || 0, op = o.op ?? 1, trazo = o.trazo || ARISTA;
+  /* normal de cada lado: hacia fuera de la sección, en 3D */
+  const U = a3(1, 0, 0), V = a3(0, 1, 0), O = a3(0, 0, 0);
+  const eu = [U[0] - O[0], U[1] - O[1], U[2] - O[2]], ev = [V[0] - O[0], V[1] - O[1], V[2] - O[2]];
+  for (let i = 0; i < pol.length; i++) {
+    const a = pol[i], b = pol[(i + 1) % pol.length];
+    const du = b[0] - a[0], dv = b[1] - a[1], l = Math.hypot(du, dv);
+    if (l < 1e-9) continue;
+    const nu = dv / l, nv = -du / l;
+    const nor = norma([nu * eu[0] + nv * ev[0], nu * eu[1] + nv * ev[1], nu * eu[2] + nv * ev[2]]);
+    const luz = 0.70 + 0.22 * Math.abs(nor[0]) + 0.10 * Math.abs(nor[1]) + 0.30 * Math.max(nor[2], 0);
+    caras.push({ pts: [a3(a[0], a[1], t0), a3(b[0], b[1], t0), a3(b[0], b[1], t1), a3(a[0], a[1], t1)],
+                 nor, fill: o.lados ? o.lados(nor) : tono(color, luz), orden, op, trazo });
+  }
+  /* las tapas; un tramo intermedio de una pieza troceada no las lleva (sinTapas: [en t0, en t1]) */
+  const tapa = o.tapa || tono(color, 1.08), sin = o.sinTapas || [false, false];
+  if (!sin[1]) caras.push({ pts: pol.map(p => a3(p[0], p[1], t1)), nor: eje, fill: tapa, orden, op, trazo });
+  if (!sin[0]) caras.push({ pts: pol.slice().reverse().map(p => a3(p[0], p[1], t0)), nor: [-eje[0], -eje[1], -eje[2]], fill: tapa, orden, op, trazo });
+  return caras;
+}
+
+/** Caja de esquinas (x0, y0, z0) – (x1, y1, z1). */
+export function caja(x0, y0, z0, x1, y1, z1, o = {}) {
+  return prismaSeccion([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], (u, v, t) => [u, v, t], z0, z1, [0, 0, 1], o);
+}
+
+/**
+ * Parte de un polígono [u, v] entre dos cotas v (Sutherland-Hodgman con dos
+ * semiplanos). El polígono debe ser monótono en v (cada horizontal lo corta en
+ * un solo tramo), como los bloques de terreno que se le pasan.
+ */
+export function entreCotas(pol, vInf, vSup) {
+  const corta = (P, dentro, cruce) => {
+    const out = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], da = dentro(a), db = dentro(b);
+      if (da) out.push(a);
+      if (da !== db) out.push(cruce(a, b));
+    }
+    return out;
+  };
+  const enV = v => (a, b) => { const t = (v - a[1]) / (b[1] - a[1]); return [a[0] + t * (b[0] - a[0]), v]; };
+  let P = corta(pol, p => p[1] <= vSup + 1e-9, enV(vSup));
+  if (P.length) P = corta(P, p => p[1] >= vInf - 1e-9, enV(vInf));
+  return P.length >= 3 && Math.abs(area2(P)) > 1e-6 ? P : null;
+}
+
+/* ---------- pintar ---------- */
+/**
+ * La escena en SVG.
+ * @param {object[]} caras  {pts, nor, fill, orden, op, trazo}
+ * @param {object} C        cámara
+ * @param {object} o        {zoom, defs, rotulos: [{p, t, color, anc, tam}], titulo, pie, alto}
+ */
+export function escenaSVG(caras, C, o = {}) {
+  const visible = c => {
+    let gx = 0, gy = 0, gz = 0;
+    c.pts.forEach(p => { gx += p[0]; gy += p[1]; gz += p[2]; });
+    const n = c.pts.length;
+    return c.nor[0] * (C.o.x - gx / n) + c.nor[1] * (C.o.y - gy / n) + c.nor[2] * (C.o.z - gz / n) > 1e-9;
+  };
+  const pintables = caras.filter(visible);
+  const W = o.ancho || 900, mg = { izq: 40, der: 40, sup: 46, inf: 40 };
+  if (!pintables.length) return `<svg viewBox="0 0 ${W} 300" xmlns="http://www.w3.org/2000/svg"></svg>`;
+  const todos = [];
+  pintables.forEach(c => c.pts.forEach(p => todos.push(proyectar3(C, p))));
+  const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
+  const X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys);
+  const HS = o.alto || Math.round(Math.max(440, Math.min(640, (W - mg.izq - mg.der) * (Y1 - Y0) / Math.max(X1 - X0, 1e-6) + mg.sup + mg.inf)));
+  const zoom = Math.min(Math.max(o.zoom || 1, 0.3), 5);
+  const esc = zoom * Math.min((W - mg.izq - mg.der) / Math.max(X1 - X0, 1e-6), (HS - mg.sup - mg.inf) / Math.max(Y1 - Y0, 1e-6));
+  const dx = (mg.izq + W - mg.der) / 2 - (X0 + X1) / 2 * esc, dy = (mg.sup + HS - mg.inf) / 2 - (Y0 + Y1) / 2 * esc;
+  const pr = p => { const q = proyectar3(C, p); return [dx + q[0] * esc, dy + q[1] * esc]; };
+  const poly = pts => pts.map(p => pr(p).map(v => v.toFixed(1)).join(',')).join(' ');
+  const dist = c => c.pts.reduce((d, p) => d + Math.hypot(p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z), 0) / c.pts.length;
+  let s = `<svg viewBox="0 0 ${W} ${HS}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img"`
+        + ` aria-label="${o.titulo || 'Perspectiva'}" font-family="Segoe UI, sans-serif">`
+        + `<defs>${o.defs || ''}</defs><rect width="${W}" height="${HS}" fill="#ffffff"/>`;
+  pintables.map(c => ({ c, d: dist(c) })).sort((a, b) => (a.c.orden || 0) - (b.c.orden || 0) || b.d - a.d).forEach(({ c }) => {
+    s += `<polygon points="${poly(c.pts)}" fill="${c.fill}" fill-opacity="${c.op}" stroke="${c.trazo}" stroke-width="0.6" stroke-linejoin="round"/>`;
+  });
+  const n1 = v => v.toFixed(1);
+  const esct = t => String(t).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+  (o.lineas || []).forEach(l => {
+    const a = pr(l.a), b = pr(l.b);
+    s += `<line x1="${n1(a[0])}" y1="${n1(a[1])}" x2="${n1(b[0])}" y2="${n1(b[1])}" stroke="${l.color || '#2f5f96'}" stroke-width="${l.ancho || 1.2}"${l.discontinua ? ' stroke-dasharray="5 3"' : ''}/>`;
+  });
+  (o.rotulos || []).forEach(r => {
+    const q = proyectar3(C, r.p);
+    if (q[2] <= 0.05) return;
+    const [x, y] = pr(r.p);
+    const tam = r.tam || 11;
+    s += `<text x="${n1(x)}" y="${n1(y)}" font-size="${tam}" fill="${r.color || '#1d2733'}" font-weight="${r.peso || 600}"`
+       + ` text-anchor="${r.anc || 'middle'}" stroke="#ffffff" stroke-width="3" paint-order="stroke">${esct(r.t)}</text>`;
+  });
+  if (o.titulo) s += `<text x="${mg.izq}" y="26" font-size="12.5" font-weight="700" fill="#1e3a32">${esct(o.titulo)}</text>`;
+  s += `<text x="${W - 12}" y="${HS - 12}" font-size="10" fill="#7b8694" text-anchor="end">`
+     + `${esct(o.pie || 'Arrastra para girar · rueda para acercar · doble clic para volver')}</text>`;
+  return s + '</svg>';
+}
+
+/* ---------- órbita con el ratón ---------- */
+/**
+ * Monta el giro sobre el lienzo: arrastrar gira (acimut libre, elevación entre
+ * −20° y 85°), la rueda acerca y el doble clic vuelve al punto de partida.
+ * @param {object} o {activa: () => bool, camara: () => {az, el, zoom}, inicial: () => {az, el, zoom}, repintar}
+ */
+export function montarOrbitaLibre(o) {
+  const c = document.querySelector('#lienzoContenido');
+  if (!c) return;
+  let gira = false, ux = 0, uy = 0, pendiente = false;
+  const repintar = () => {
+    if (pendiente) return;
+    pendiente = true;
+    requestAnimationFrame(() => { pendiente = false; if (o.activa()) o.repintar(); });
+  };
+  c.addEventListener('pointerdown', e => {
+    if (!o.activa() || e.button !== 0 || e.target.closest('button, select, input')) return;
+    gira = true; ux = e.clientX; uy = e.clientY;
+    try { c.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
+    c.style.cursor = 'grabbing';
+  });
+  c.addEventListener('pointermove', e => {
+    if (!gira) return;
+    const K = o.camara();
+    K.az += (e.clientX - ux) * 0.008;
+    K.el = Math.min(Math.max(K.el + (e.clientY - uy) * 0.006, -0.35), 1.48);
+    ux = e.clientX; uy = e.clientY;
+    repintar();
+  });
+  const soltar = e => {
+    if (!gira) return;
+    gira = false;
+    try { c.releasePointerCapture(e.pointerId); } catch { /* ya liberado */ }
+    c.style.cursor = o.activa() ? 'grab' : '';
+  };
+  c.addEventListener('pointerup', soltar);
+  c.addEventListener('pointercancel', soltar);
+  c.addEventListener('wheel', e => {
+    if (!o.activa()) return;
+    e.preventDefault();
+    const K = o.camara();
+    K.zoom = Math.min(Math.max(K.zoom * Math.exp(-e.deltaY * 0.0012), 0.3), 5);
+    repintar();
+  }, { passive: false });
+  c.addEventListener('dblclick', e => {
+    if (!o.activa() || e.target.closest('button, select, input')) return;
+    Object.assign(o.camara(), o.inicial());
+    repintar();
+  });
+}
+
+/** Botones encima de la perspectiva (terreno opaco, transparente u oculto). */
+export function selectorTerreno(actual) {
+  return `<div class="selector-mapa">${[['opaco', 'Terreno opaco'], ['transparente', 'Terreno transparente'], ['oculto', 'Sin terreno']]
+    .map(([id, t]) => `<button type="button" data-terreno="${id}" class="${id === actual ? 'activo' : ''}">${t}</button>`).join('')}</div>`;
+}

@@ -7,3 +7,6 @@ publicadas/
 # Estudios geotécnicos de clientes y lo que se deriva de ellos: nunca al repositorio
 entrenamiento/estudios/
 entrenamiento/privado/
+
+# Los PDF del manual se regeneran desde manual-geotrack.html y se reparten por el NAS
+docs/manual/*.pdf

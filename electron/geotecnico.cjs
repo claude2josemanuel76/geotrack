@@ -191,6 +191,7 @@ async function abrir(win) {
     ],
     properties: ['openFile'],
   });
+  if (win && !win.isDestroyed()) win.webContents.focus();
   if (r.canceled || !r.filePaths.length) return null;
   const avisar = p => {
     if (win && !win.isDestroyed()) win.webContents.send('geoProgreso', p);
@@ -276,6 +277,7 @@ async function exportarTexto(win, filas, nombre) {
     defaultPath: base + '-texto.txt',
     filters: [{ name: 'Texto', extensions: ['txt'] }],
   });
+  if (win && !win.isDestroyed()) win.webContents.focus();
   if (r.canceled || !r.filePath) return null;
   const texto = (filas || []).map(f => f.join('\t')).join('\n');
   await fs.writeFile(r.filePath, PLANTILLA_HGEO + texto, 'utf8');

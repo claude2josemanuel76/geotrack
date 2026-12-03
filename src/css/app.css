@@ -41,7 +41,8 @@ html, body {
   background: linear-gradient(#3a6ea5, var(--azul-oscuro));
   color: #fff; border-bottom: 1px solid #1b3a5c;
 }
-#barra .marca { font-size: 15px; font-weight: 600; letter-spacing: .3px; }
+#barra .marca { font-size: 15px; font-weight: 600; letter-spacing: .3px; display: flex; align-items: center; white-space: nowrap; }
+#barra .marca .logo { width: 24px; height: 24px; margin-right: 8px; flex: none; }
 #barra .marca span { opacity: .75; font-weight: 400; font-size: 12px; margin-left: 6px; }
 #barra .nombre-obra {
   flex: 1; min-width: 0; opacity: .9;
@@ -190,6 +191,7 @@ button.quitar {
 .comprob .marca { font-weight: 700; }
 .comprob.ok  .marca { color: var(--verde); }
 .comprob.mal .marca { color: var(--rojo); }
+.comprob.nc  .marca, .comprob.nc .c { color: var(--texto-tenue); }
 .comprob .c { flex: 1; }
 .comprob .v { color: var(--texto-tenue); margin-left: 21px; }
 
@@ -229,6 +231,12 @@ button.quitar {
   border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.10); color: #fff;
 }
 #barra .modulos:hover { background: rgba(255,255,255,.22); }
+/* ayuda: a la derecha, también en la pantalla de inicio */
+#barra .ayuda-boton {
+  flex: none; margin-left: auto; padding: 4px 12px; border-radius: 3px; cursor: pointer; font: inherit; font-size: 12px;
+  border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.10); color: #fff;
+}
+#barra .ayuda-boton:hover { background: rgba(255,255,255,.22); }
 #barra .nombre-modulo {
   flex: none; font-weight: 600; padding-left: 12px; border-left: 1px solid rgba(255,255,255,.3);
 }
@@ -247,7 +255,8 @@ body.en-inicio #barra .modulos { display: none; }
 .inicio-caja { width: min(1060px, 100%); }
 .inicio-caja h1 { margin: 0 0 6px; font-size: 22px; font-weight: 600; color: var(--azul-oscuro); }
 .inicio-sub { margin: 0 0 22px; color: var(--texto-tenue); }
-.tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+.tarjetas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 700px) { .tarjetas { grid-template-columns: 1fr; } }
 .tarjeta-modulo {
   display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 8px;
   padding: 16px; font: inherit; cursor: pointer; border-radius: 4px;
@@ -376,6 +385,29 @@ table.ficha tr:nth-child(even) th, table.ficha tr:nth-child(even) td { backgroun
 .resumen-marco dd { margin: 0; font-variant-numeric: tabular-nums; }
 .resumen-marco p { margin: 8px 0 0; color: var(--texto-tenue); }
 
+body.calculando, body.calculando * { cursor: progress !important; }
+.informe .fila-vehiculo { display: flex; gap: 12px; align-items: flex-start; }
+.informe .fila-vehiculo > div:first-child { flex: 1 1 55%; }
+.informe .fila-vehiculo > div:last-child { flex: 1 1 45%; }
+.informe .fila-vehiculo svg { width: 100%; height: auto; display: block; }
+
+/* ---------- vehículos del tráfico rodado ---------- */
+.ficha-vehiculo {
+  margin: 0 0 12px; padding: 8px 10px 6px; border: 1px solid var(--borde-suave);
+  border-left: 4px solid var(--azul); border-radius: 3px; background: #fbfcfd;
+}
+.ficha-cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ficha-cab > b { font-size: 15px; min-width: 14px; }
+.ficha-nombre { flex: 1 1 260px; min-width: 0; font: inherit; font-weight: 600; padding: 3px 6px;
+  border: 1px solid transparent; border-radius: 2px; background: transparent; }
+.ficha-nombre:hover, .ficha-nombre:focus { border-color: var(--borde); background: #fff; }
+.ficha-msg { color: var(--texto-tenue); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ficha-fuente { margin: 3px 0 4px; font-size: 11.5px; }
+.ficha-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; align-items: start; }
+.ficha-dibujo { border: 1px solid var(--borde-suave); border-radius: 3px; background: #fff; }
+.ficha-dibujo svg { width: 100%; height: auto; display: block; }
+@media (max-width: 1100px) { .ficha-cuerpo { grid-template-columns: 1fr; } }
+
 /* ---------- leyes de esfuerzos ---------- */
 .esfuerzos { height: 100%; overflow: auto; padding: 8px 10px; background: #fff; }
 .esfuerzos > svg { width: 100%; height: auto; max-height: 100%; display: block; }
@@ -435,6 +467,7 @@ table.tabla-informe.ajustada { font-size: 7.8pt; }
 table.tabla-informe.verif td:nth-child(5) { color: var(--texto-tenue); font-size: 7.8pt; }
 table.tabla-informe td.ok { color: var(--verde); font-weight: 700; }
 table.tabla-informe td.mal { color: var(--rojo); font-weight: 700; }
+table.tabla-informe td.nc { color: var(--texto-tenue); font-weight: 700; }
 
 .veredicto-informe {
   padding: 5px 9px; font-weight: 700; border-radius: 2px; margin: 4px 0 2px;
@@ -450,6 +483,7 @@ figure.fig figcaption {
 }
 
 /* ---------- modo impresión: la página es la nota de cálculo ---------- */
+@page { size: A4; margin: 0.6in 0.55in; background: #fff; }   /* hoja entera en blanco, márgenes incluidos */
 body.imprimiendo { overflow: visible; height: auto; background: #fff; }
 html:has(body.imprimiendo) { background: #fff; }   /* bajo la última hoja, papel y no ventana */
 body.imprimiendo #barra,
@@ -526,3 +560,43 @@ table.datos.importa td.leido.recomendado { background: #e3f1e6; }
 
 /* nombre bajo el croquis de cada forma de terreno (sin style= en el HTML: lo bloquea la CSP) */
 .nombre-forma { font-size: 11px; color: var(--texto); }
+
+/* ---------- ayuda: recuadro flotante de cada campo y ventana por módulos ---------- */
+.ayuda-flotante {
+  position: fixed; z-index: 80; max-width: 340px; padding: 8px 11px 9px; pointer-events: none;
+  background: #1f2d3d; color: #f2f5f8; border-radius: 4px; box-shadow: 0 6px 22px rgba(0,0,0,.28);
+  font-size: 12px; line-height: 1.45;
+}
+.ayuda-flotante b { display: block; margin-bottom: 3px; color: #ffd38a; font-weight: 600; }
+.ayuda-flotante span { display: block; }
+.ayuda-modal { width: min(1100px, 94vw); height: min(780px, 88vh); display: flex; flex-direction: column; padding: 14px 18px 10px; }
+.ayuda-cab { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--borde-suave); }
+.ayuda-cab h2 { margin: 0; white-space: nowrap; }
+.ayuda-buscar { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--borde); border-radius: 3px; font: inherit; }
+.ayuda-cuerpo { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; padding-top: 10px; }
+.ayuda-indice { overflow-y: auto; border-right: 1px solid var(--borde-suave); padding-right: 8px; }
+.ayuda-grupo { margin: 10px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--texto-tenue); }
+.ayuda-grupo:first-child { margin-top: 0; }
+.ayuda-indice button {
+  display: block; width: 100%; text-align: left; padding: 6px 9px; margin: 1px 0; border: 0; border-radius: 3px;
+  background: none; font: inherit; cursor: pointer; color: var(--texto);
+}
+.ayuda-indice button:hover { background: var(--azul-claro); }
+.ayuda-indice button.activo { background: var(--azul-claro); color: var(--azul-oscuro); font-weight: 600; }
+.ayuda-texto { overflow-y: auto; padding-right: 6px; line-height: 1.55; }
+.ayuda-texto h3 { margin: 0 0 8px; font-size: 17px; color: var(--azul-oscuro); }
+.ayuda-texto h4 { margin: 16px 0 6px; font-size: 13px; color: var(--azul-oscuro); text-transform: uppercase; letter-spacing: .4px; }
+.ayuda-texto dl { display: grid; grid-template-columns: minmax(150px, 230px) 1fr; gap: 5px 14px; margin: 6px 0; }
+.ayuda-texto dt { font-weight: 600; }
+.ayuda-texto dd { margin: 0; }
+.ayuda-texto dl.ayuda-campos dt { font-weight: 500; color: var(--azul-oscuro); }
+.ayuda-texto dt small { color: var(--texto-tenue); font-weight: 400; }
+.ayuda-texto ol { margin: 6px 0; padding-left: 22px; }
+.ayuda-nota { margin: 10px 0; padding: 7px 11px; border-left: 3px solid var(--ambar, #c97f12); background: #fdf6e8; }
+.ayuda-lista { margin: 4px 0; padding-left: 20px; }
+.ayuda-pie { padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--borde-suave); font-size: 12px; }
+
+/* Foso · cabecera de cada nivel de arriostramiento inferior, con su botón de quitar */
+.nivel-foso { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nivel-foso .subtitulo { flex: 1; }
+.nivel-foso .accion { padding: 3px 10px; }

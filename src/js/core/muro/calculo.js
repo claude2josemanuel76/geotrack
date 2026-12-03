@@ -12,6 +12,7 @@ import { estabilidadMuro } from './estabilidad.js';
 import { armarMuro, medirMuro } from './armado.js';
 import { estabilidadGlobalMuro } from './global.js';
 import { dimensionarMuro } from './dimensionado.js';
+import { abajo, arriba, pareja, minimo } from '../formato.js';
 
 /* Coeficientes de las acciones en el armado con el marco CTE: la tabla 2.1
    da γE = 1,6 para la capacidad estructural (1,8 con control de ejecución
@@ -84,7 +85,37 @@ const f1 = x => (isFinite(x) ? x.toFixed(1).replace('.', ',') : '∞');
 const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : '∞');
 
 /** Cálculo completo del muro. */
-export function calcularMuro(m) {
+/* Las dos alternativas a una zapata que crece por el deslizamiento. */
+function alternativasDeslizamiento(m, G) {
+  const out = [];
+  const ahorro = B => `${Math.round(100 * (1 - B / G.B))} %`;
+  const g = m.geom;
+  if (!(g.diente && g.diente.usar)) {
+    let mejor = null;
+    for (const pos of ['alzado', 'talon']) {
+      const b = Math.max(0.30, Math.round(G.tb * 20) / 20), h = Math.max(0.30, Math.round(G.hz * 20) / 20);
+      const m2 = { ...m, geom: { ...g, diente: { usar: true, b, h, pos } } };
+      const R2 = calcularMuro(m2, { sinAlternativas: true });
+      if (R2.ok && R2.G && R2.G.B < G.B - 0.10 && (!mejor || R2.G.B < mejor.B)) mejor = { tipo: 'diente', B: R2.G.B, diente: m2.geom.diente };
+    }
+    if (mejor) {
+      const d = mejor.diente;
+      mejor.texto = `Con un diente de ${f2(d.b)} × ${f2(d.h)} m ${d.pos === 'alzado' ? 'bajo el alzado' : 'en el extremo del talón'} `
+        + `la zapata bajaría a B = ${f2(mejor.B)} m (${ahorro(mejor.B)} menos).`;
+      out.push(mejor);
+    }
+  }
+  if (m.hip.empuje === 'reposo') {
+    const R2 = calcularMuro({ ...m, hip: { ...m.hip, empuje: 'activo' } }, { sinAlternativas: true });
+    if (R2.ok && R2.G && R2.G.B < G.B - 0.10) {
+      out.push({ tipo: 'activo', B: R2.G.B, texto: `El empuje en reposo es bastante mayor que el activo; si el muro puede girar `
+        + `lo bastante (lo normal en un muro en voladizo), con empuje activo saldría B = ${f2(R2.G.B)} m (${ahorro(R2.G.B)} menos).` });
+    }
+  }
+  return out;
+}
+
+export function calcularMuro(m, opciones = {}) {
   const EX = exigenciasMuro(m.normativa);
   const avisos = [];
   let dims = null, G;
@@ -105,43 +136,56 @@ export function calcularMuro(m) {
   const med = medirMuro(G, arm, ctx.mat);
 
   const comp = [];
+  const [vuF, vuE] = minimo(V.vuelco.FS, EX.vuelco, V.vuelco.ok);
   comp.push({ g: 'estabilidad', c: 'Vuelco alrededor de la puntera', ok: V.vuelco.ok,
-    v: `FS = ${f2(V.vuelco.FS)} · Mest ${f1(V.vuelco.Mstb)} / Mvol ${f1(V.vuelco.Mdst)} kN·m/m`, e: '≥ ' + f2(EX.vuelco) });
+    v: `FS = ${vuF} · Mest ${f1(V.vuelco.Mstb)} / Mvol ${f1(V.vuelco.Mdst)} kN·m/m`, e: '≥ ' + vuE });
   const Dd = V.desliz.diente;
-  comp.push({ g: 'estabilidad', ok: V.desliz.ok, e: '≥ ' + f2(EX.desliz),
+  const [deF, deE] = minimo(V.desliz.FS, EX.desliz, V.desliz.ok);
+  comp.push({ g: 'estabilidad', ok: V.desliz.ok, e: '≥ ' + deE,
     c: Dd ? 'Deslizamiento con diente (CTE, figura 6.15)' : 'Deslizamiento por la base',
     v: Dd && !isFinite(V.desliz.FS)
       ? `el muro no puede subir por el plano de la puntera al pie del diente (α = ${f1(Dd.alfa)}°)`
-      : `FS = ${f2(V.desliz.FS)} · resiste ${f1(V.desliz.R)} frente a ${f1(V.desliz.H)} kN/m`
+      : `FS = ${deF} · resiste ${f1(V.desliz.R)} frente a ${f1(V.desliz.H)} kN/m`
         + (Dd && !Dd.enPunta ? ` · plano a ${f1(Dd.alfa)}°` : '') });
   if (Dd && !isFinite(V.desliz.FS)) {
     avisos.push(`El plano de la puntera al pie del diente sale a ${f1(Dd.alfa)}° y el muro no puede deslizar `
       + 'subiendo por él, así que el CTE (figura 6.15) da el deslizamiento por resuelto. Sin contar el diente, '
       + `por la cara inferior de la zapata, el coeficiente sería ${f2(V.desliz.sinDiente.FS)}.`);
   }
+  const [eT, eLT] = pareja(Math.abs(V.base.e), V.base.eLim, V.base.okExc);
   comp.push({ g: 'estabilidad', c: 'Excentricidad de la resultante', ok: V.base.okExc,
-    v: `e = ${f2(Math.abs(V.base.e))} m · límite B/${EX.excentricidad} = ${f2(V.base.eLim)} m`, e: 'dentro del límite' });
+    v: `e = ${eT} m · límite B/${EX.excentricidad} = ${eLT} m`, e: 'dentro del límite' });
   if (V.hund.modo === 'admisible') {
     comp.push({ g: 'estabilidad', c: 'Tensión sobre el terreno', ok: V.hund.ok,
-      v: `σmáx ${f1(V.hund.smax)} y σmed ${f1(V.hund.sigmaMed)} kPa · σadm ${f1(V.hund.sadm)} kPa`,
+      v: `σmáx ${arriba(V.hund.smax, 1)} y σmed ${arriba(V.hund.sigmaMed, 1)} kPa · σadm ${f1(V.hund.sadm)} kPa`,
       e: 'σmed ≤ σadm · σmáx ≤ 1,25·σadm' });
   } else {
+    const [hF, hE] = minimo(V.hund.FS, EX.hund, V.hund.ok);
     comp.push({ g: 'estabilidad', c: 'Hundimiento del cimiento', ok: V.hund.ok,
-      v: `FS = ${f2(V.hund.FS)} · qh ${f1(V.hund.qh)} frente a ${f1(V.hund.sigmaRef)} kPa en B* = ${f2(V.hund.Bs)} m`,
-      e: '≥ ' + f2(EX.hund) });
+      v: `FS = ${hF} · qh ${f1(V.hund.qh)} frente a ${f1(V.hund.sigmaRef)} kPa en B* = ${f2(V.hund.Bs)} m`,
+      e: '≥ ' + hE });
   }
-  if (glob) comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: glob.FS >= EX.glo,
-    v: `FS = ${f2(glob.FS)}`, e: '≥ ' + f2(EX.glo) });
+  if (glob) { const [gF, gE] = minimo(glob.FS, EX.glo);
+    comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: glob.FS >= EX.glo, v: `FS = ${gF}`, e: '≥ ' + gE }); }
   arm.comp.forEach(x => comp.push(x));
 
   if (dims && dims.globalSinResolver) {
     avisos.push('La estabilidad global no llega a lo exigido y ensanchar la zapata no la arregla: el círculo pésimo '
       + 'pasa por el terreno, no por el muro. Hay que mejorar el terreno, rebajar el talud o drenar.');
   }
-  if (G.B > 1.2 * G.Htot) {
-    avisos.push(`La zapata sale muy ancha (B = ${f2(G.B)} m, ${f1(G.B / G.Htot)} veces la altura). `
-      + (V.desliz.FS / EX.desliz <= Math.min(V.vuelco.FS / EX.vuelco, 1.15)
-        ? 'Manda el deslizamiento: un diente bajo la zapata o contar con la resistencia de las tierras de delante la reducirían.'
+  /* Si en automático manda el deslizamiento, se dimensiona aparte con diente y, si el
+     empuje es en reposo, con empuje activo: son las dos causas habituales de una
+     zapata ancha, y el redactor decide con los números delante. */
+  if (dims && dims.ok && dims.gobierna === 'deslizamiento' && !opciones.sinAlternativas) {
+    dims.alternativas2 = alternativasDeslizamiento(m, G);
+  }
+  const alt2 = (dims && dims.alternativas2) || [];
+  if (G.B > 1.2 * G.Htot || alt2.length) {
+    const desliz = V.desliz.FS / EX.desliz <= Math.min(V.vuelco.FS / EX.vuelco, 1.15) || alt2.length;
+    avisos.push((G.B > 1.2 * G.Htot ? `La zapata sale muy ancha (B = ${f2(G.B)} m, ${f1(G.B / G.Htot)} veces la altura). ` : '')
+      + (desliz
+        ? 'Manda el deslizamiento, con δ = ' + f2(+m.hip.deltaBase) + '·φ′ en la base (CTE 6.3.3.2.3) y sin el pasivo de delante. '
+          + (alt2.length ? alt2.map(a => a.texto).join(' ') : 'Un diente bajo la zapata la reduciría.')
         : 'Revisa si otra plantilla aprovecha mejor el peso de las tierras.'));
   }
   if (G.terreno.forma !== 'horizontal' && G.terreno.beta > 0) {

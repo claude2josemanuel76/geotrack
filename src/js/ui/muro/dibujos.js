@@ -11,6 +11,7 @@ import { xIntrados, espesorAlzado } from '../../core/muro/modelo.js';
 import { textoBarras, momentoUltimo } from '../../core/muro/seccion.js';
 import { areaPorMetro } from '../../core/muro/materiales.js';
 import { empujePlano } from '../../core/muro/empujes.js';
+import { abajo } from '../../core/formato.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -23,7 +24,7 @@ const ACERO = '#b0362b';
 /* color de cada estrato, como en la sección de la hinca */
 function colores(estratos) {
   let iG = 0, iC = 0;
-  return estratos.map(s => (s.dr === 'coh' ? COLOR_COH[iC++ % COLOR_COH.length] : COLOR_GRAN[iG++ % COLOR_GRAN.length]));
+  return estratos.map(s => s.color || (s.dr === 'coh' ? COLOR_COH[iC++ % COLOR_COH.length] : COLOR_GRAN[iG++ % COLOR_GRAN.length]));
 }
 
 /* Transformación del mundo (x desde la punta hacia el trasdós, y hacia arriba)
@@ -151,7 +152,7 @@ export function seccionMuro(m, G, R, o = {}) {
     const Et = pf.E.EhG + pf.E.EhQ;
     const yE = Et > 0 ? (pf.E.MyG + pf.E.MyQ) / Et : 0;
     s += linea(XB - 46, T.Y(yE), XB - 4, T.Y(yE), '#9c3d2e', 2) + `<path d="M${n1(XB - 4)} ${n1(T.Y(yE))} l-8 -4 l0 8 z" fill="#9c3d2e"/>`;
-    s += texto(XB - 50, T.Y(yE) - 5, `Ea = ${f1(Et)} kN/m`, { tam: 10, anc: 'end', color: '#9c3d2e', peso: 600 });
+    s += texto(XB - 50, T.Y(yE) - 5, `${m.hip && m.hip.empuje === 'reposo' ? 'E0' : 'Ea'} = ${f1(Et)} kN/m`, { tam: 10, anc: 'end', color: '#9c3d2e', peso: 600 });
     /* sin talón, el plano es el propio trasdós del alzado */
     if (G.Lt > 0.01) s += texto(XB + 11, T.Y(pf.E.yTop) + 6, 'trasdós virtual', { tam: 9, color: '#7b8694', rot: 90 });
     /* tensiones en la base */
@@ -363,7 +364,7 @@ export function circuloMuroSVG(m, R, o = {}) {
   }
   s += `<polyline points="${pts.join(' ')}" fill="none" stroke="#e0662a" stroke-width="2.6"/>`;
   const exigido = R.EX && R.EX.glo;
-  s += texto(T.X(x0) - 10, 34, `Bishop · FS = ${f2(c.FS)}` + (exigido ? ` (exigido ${f2(exigido)})` : ''),
+  s += texto(T.X(x0) - 10, 34, `Bishop · FS = ${abajo(c.FS)}` + (exigido ? ` (exigido ${f2(exigido)})` : ''),
              { tam: 12, peso: 700, color: c.FS >= (exigido || 0) ? '#1f6f4a' : '#b0362b', anc: 'end' });
   s += '</svg>';
   return s;
@@ -398,16 +399,25 @@ export function planoArmado(m, R, o = {}) {
      es un nudo que se abre, y la barra traccionada ha de anclarse en la zona
      comprimida de la zapata; sin talón, hacia la puntera. */
   const sT = G.Lt > 0 ? 1 : -1, sF = G.Lp > 0 ? -1 : 1;
-  /* ① vertical del trasdós */
+  /* ① vertical del trasdós, con patilla hacia la cara vista en la coronación */
   const top = G.Htot - c;
-  s += barra([[xBack(top) - oV, top], [xBack(G.hz) - oV, G.hz], [G.xB0 - oV, yPata], [G.xB0 - oV + sT * pataV, yPata]], Az.vertical.phi);
+  const Co = Az.coronacion, pc = Co ? Co.patilla / 1000 : 0;
+  const yTv = top - phiH - phiV / 2, yTf = yTv - Math.max(phiV, phiF);
+  const xTv = xBack(top) - oV, xTf = xFront(top) + oF;
+  s += barra([...(Co ? [[xTv - pc, yTv]] : []), [xTv, Co ? yTv : top], [xBack(G.hz) - oV, G.hz], [G.xB0 - oV, yPata], [G.xB0 - oV + sT * pataV, yPata]], Az.vertical.phi);
   /* ② refuerzo de arranque, junto a la anterior */
   if (Az.refuerzo) {
     const yr = G.hz + Az.refuerzo.h, d = 3 / T.esc;
     s += barra([[xBack(yr) - oV - d, yr], [G.xB0 - oV - d, G.hz], [G.xB0 - oV - d, yPata + d], [G.xB0 - oV + sT * pataV - d, yPata + d]], Az.refuerzo.phi);
   }
   /* ③ vertical de la cara vista */
-  s += barra([[xFront(top) + oF, top], [xFront(G.hz) + oF, G.hz], [G.xF0 + oF, yPata], [G.xF0 + oF + sF * pataF, yPata]], Az.frente.phi);
+  s += barra([...(Co ? [[xTf + pc, yTf]] : []), [xTf, Co ? yTf : top], [xFront(G.hz) + oF, G.hz], [G.xF0 + oF, yPata], [G.xF0 + oF + sF * pataF, yPata]], Az.frente.phi);
+  /* ⑧ los dos redondos de coronación, en las esquinas de las patillas */
+  if (Co) {
+    const r = Co.phi / 2000;
+    s += punto(xTv - phiV / 2 - r, yTv - phiV / 2 - r, Co.phi);
+    s += punto(xTf + phiF / 2 + r, yTf - phiF / 2 - r, Co.phi);
+  }
   /* ④ horizontales: puntos en las dos caras */
   if (Az.horiz) {
     const sh = Az.horiz.s / 100;
@@ -437,27 +447,29 @@ export function planoArmado(m, R, o = {}) {
   s += marca(5, G.B * 0.3, yIn, T.X(G.B * 0.3), T.Y(yMin) + 22);
   s += marca(6, G.B * 0.8, ySu, T.X(G.B * 0.8), T.Y(G.Htot * 0.15 + G.hz) - 4);
   if (Z.repartoInf) s += marca(7, G.B * 0.55, yIn + phiI, T.X(G.B * 0.55), T.Y(yMin) + 22);
+  if (Co) s += marca(8, xTv - phiV / 2 - Co.phi / 2000, yTv, T.X(xBack(G.Htot)) + 34, T.Y(G.Htot) - 4);
 
   /* leyenda */
   const filas = [
-    [1, 'Vertical del trasdós', verticalCorrida(Az), 'altura completa, patilla en la zapata'],
+    [1, 'Vertical del trasdós', verticalCorrida(Az), Co ? 'patillas en la zapata y en coronación' : 'altura completa, patilla en la zapata'],
     ...(Az.refuerzo ? [[2, 'Refuerzo de arranque', Az.refuerzo, `hasta ${f2(Az.refuerzo.h)} m sobre la zapata`]] : []),
-    [3, 'Vertical de la cara vista', Az.frente, 'altura completa'],
+    [3, 'Vertical de la cara vista', Az.frente, Co ? 'patillas en la zapata y en coronación' : 'altura completa'],
     [4, 'Horizontal, cada cara', Az.horiz, 'a lo largo del muro'],
     [5, 'Zapata · inferior', Z.inferior, 'transversal, con patillas'],
     [6, 'Zapata · superior', Z.superior, 'transversal, con patillas'],
     [7, 'Zapata · reparto', Z.repartoInf, 'longitudinal, inferior y superior'],
+    ...(Co ? [[8, 'Coronación', Co, `patillas de ${Math.round(Co.patilla)} mm`, `${Co.n} Ø${Co.phi} longitudinales`]] : []),
   ];
   let yl = 34;
   const xl = W - 290;
   s += texto(xl, yl, 'ARMADO', { tam: 12, peso: 700, color: '#1e3a32' });
   yl += 16;
-  filas.forEach(([n, nom, b, nota]) => {
+  filas.forEach(([n, nom, b, nota, txt]) => {
     if (!b) return;
     s += `<circle cx="${xl + 9}" cy="${yl + 9}" r="9" fill="#fff" stroke="${ACERO}" stroke-width="1.2"/>`
       + texto(xl + 9, yl + 12.8, String(n), { tam: 10, anc: 'middle', peso: 700, color: ACERO });
     s += texto(xl + 26, yl + 9, nom, { tam: 10.5, peso: 600 });
-    s += texto(xl + 26, yl + 22, textoBarras(b) + ' · ' + nota, { tam: 9.5, color: '#5d6a7a' });
+    s += texto(xl + 26, yl + 22, (txt || textoBarras(b)) + ' · ' + nota, { tam: 9.5, color: '#5d6a7a' });
     yl += 34;
   });
   s += texto(xl, yl + 8, `Recubrimientos: alzado ${f1(c * 1000)} mm · zapata ${f1(cz * 1000)} mm`, { tam: 9.5, color: '#5d6a7a' });

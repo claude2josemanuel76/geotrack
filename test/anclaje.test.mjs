@@ -237,5 +237,31 @@ ok(Math.abs(RT.atado.niveles[0].s - RT.tirantes.lista[0].sh) < 1e-9,
 console.log('17 sin viga → avisado · con tirantes la separación es '
   + f2(RT.atado.niveles[0].s) + ' m');
 
+/* 18 · pantalla corrida: más apoyos acortan la hinca y la estabilidad global la alarga;
+        un tirante con el bloque de Kranz corto se alarga hasta cumplir */
+const corrida = (H, apoyos, extra = {}) => {
+  const m4 = modeloPorDefecto();
+  m4.geom.H = H; m4.geom.apoyos = apoyos;
+  m4.agua = { nfT: 2, nfI: 0.5 }; m4.cargas.q = 10;
+  m4.obra.elem = 'Pantalla provisional de contención';
+  return calcular({ ...m4, ...extra });
+};
+const dosCodales = [{ z: 0.3, tipo: 'codal', k: 1e6 }, { z: 1.7, tipo: 'codal', k: 1e6 }];
+const c2 = corrida(3, dosCodales);
+ok(!!c2.alargada && c2.alargada.FSeq < c2.EX.glo && c2.D > c2.alargada.Deq,
+   'dos codales: la hinca del equilibrio no llega a la global y se alarga');
+ok(c2.glob.crit.FS >= c2.EX.glo - 1e-9, 'con la hinca alargada la global cumple');
+const c2v = corrida(3, dosCodales, { verif: { activa: true, L: 4.5, s: null } });
+ok(c2v.modoVerif && !c2v.alargada && Math.abs(c2v.D - 1.5) < 1e-6, 'al verificar una longitud dada no se alarga');
+const t1 = corrida(5, [{ z: 1.0, tipo: 'anclaje', k: 1e5 }]);
+ok(t1.kranz && t1.kranz.exigido === 1.3, 'obra provisional: Kranz exige 1,30');
+ok(t1.kranz && t1.kranz.cumple && t1.kranz.FS >= 1.3, 'el bloque de Kranz cumple tras alargar el tirante');
+const t1a = t1.tirantes && t1.tirantes.lista[0];
+ok(t1a && t1a.porKranz && t1a.Lw > t1a.porKranz.LwCuna, 'la longitud libre se ha alargado por Kranz');
+ok(t1a && t1a.avisos.some(a => a.includes('Kranz')), 'y el tirante lo avisa');
+console.log('18 corrida → dos codales D ' + f2(c2.alargada && c2.alargada.Deq) + ' → ' + f2(c2.D)
+  + ' m · tirante libre ' + f2(t1a && t1a.porKranz && t1a.porKranz.LwCuna)
+  + ' → ' + f2(t1a && t1a.Lw) + ' m, Kranz ' + f2(t1.kranz && t1.kranz.FS));
+
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

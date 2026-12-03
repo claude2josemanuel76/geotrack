@@ -1,0 +1,412 @@
+{
+  "modulo": "losa",
+  "esquema": 4,
+  "obra": {
+    "obra": "Edificio de viviendas en calle Mayor",
+    "cliente": "Promociones Ejemplo S.L.",
+    "ubic": "Calle Mayor 12, Logroño",
+    "expte": "EXP-2026-014",
+    "nnc": "NC-04",
+    "elem": "Losa de cimentación del aparcamiento y muelle de carga",
+    "redactor": "Departamento técnico",
+    "fecha": "2026-11-03"
+  },
+  "geom": {
+    "forma": "L",
+    "Lx": 18,
+    "Ly": 12,
+    "a": 6,
+    "b": 5,
+    "lado": "ne",
+    "contorno": [],
+    "huecos": [
+      {
+        "x": 11,
+        "y": 9.6,
+        "bx": 1.4,
+        "by": 1.6
+      }
+    ],
+    "zonas": [
+      {
+        "x": 8,
+        "y": 2,
+        "bx": 2,
+        "by": 2,
+        "h": 0.9
+      },
+      {
+        "x": 8,
+        "y": 6,
+        "bx": 2,
+        "by": 2,
+        "h": 0.9
+      }
+    ],
+    "h": 0.6,
+    "D": 1,
+    "malla": 0.5,
+    "canto": "calcular",
+    "sinCercos": true
+  },
+  "estratos": [
+    {
+      "n": "Relleno antrópico suelto",
+      "dr": "gran",
+      "g": 17,
+      "gs": 19,
+      "phi": 28,
+      "c": 0,
+      "cu": 0,
+      "N": 5,
+      "dd": 0.4,
+      "kh": 5000,
+      "E": 5,
+      "nu": 0.3,
+      "clase": "Relleno",
+      "grupo": "Rellenos",
+      "color": "#d8c7a2",
+      "origen": "Biblioteca de suelos",
+      "e": 1
+    },
+    {
+      "n": "Arena media densa (SP/SW)",
+      "dr": "gran",
+      "g": 18.5,
+      "gs": 20.5,
+      "phi": 33,
+      "c": 0,
+      "cu": 0,
+      "N": 20,
+      "dd": 0.5,
+      "kh": 25000,
+      "E": 30,
+      "nu": 0.3,
+      "clase": "SP",
+      "grupo": "Arenas",
+      "color": "#efe0b4",
+      "origen": "Biblioteca de suelos",
+      "e": 6
+    },
+    {
+      "n": "Arcilla firme (CL/CH)",
+      "dr": "coh",
+      "g": 19.5,
+      "gs": 20.5,
+      "phi": 25,
+      "c": 10,
+      "cu": 120,
+      "N": 15,
+      "dd": 0.5,
+      "kh": 30000,
+      "E": 25,
+      "nu": 0.35,
+      "clase": "CL",
+      "grupo": "Arcillas",
+      "color": "#cbbba2",
+      "origen": "Biblioteca de suelos",
+      "e": 12
+    }
+  ],
+  "agua": {
+    "nf": 2.2
+  },
+  "subsuelo": {
+    "modelo": "perfil",
+    "m": 0.2,
+    "C1": 10000,
+    "C2": 5000,
+    "k": 20000,
+    "sinTraccion": true,
+    "borde": true,
+    "placa": {
+      "Dp": 300,
+      "entrada": "modulos",
+      "Ev1": 40,
+      "Ev2": 100,
+      "categoria": "E2",
+      "ciclo": "Ev1",
+      "terreno": "auto"
+    },
+    "pilotes": []
+  },
+  "cargas": {
+    "pilares": [
+      {
+        "x": 2,
+        "y": 2,
+        "bx": 0.4,
+        "by": 0.4,
+        "G": 700,
+        "Q": 250,
+        "MxG": 0,
+        "MyG": 0,
+        "MxQ": 0,
+        "MyQ": 0,
+        "HxG": 0,
+        "HyG": 0,
+        "HxQ": 0,
+        "HyQ": 0
+      },
+      {
+        "x": 8,
+        "y": 2,
+        "bx": 0.4,
+        "by": 0.4,
+        "G": 1300,
+        "Q": 450,
+        "MxG": 0,
+        "MyG": 0,
+        "MxQ": 0,
+        "MyQ": 0,
+        "HxG": 0,
+        "HyG": 0,
+        "HxQ": 0,
+        "HyQ": 0
+      },
+      {
+        "x": 14,
+        "y": 2,
+        "bx": 0.4,
+        "by": 0.4,
+        "G": 900,
+        "Q": 300,
+        "MxG": 0,
+        "MyG": 0,
+        "MxQ": 0,
+        "MyQ": 0,
+        "HxG": 0,
+        "HyG": 0,
+        "HxQ": 0,
+        "HyQ": 0
+      },
+      {
+        "x": 2,
+        "y": 6,
+        "bx": 0.4,
+        "by": 0.4,
+        "G": 900,
+        "Q": 300,
+        "MxG": 0,
+        "MyG": 0,
+        "MxQ": 0,
+        "MyQ": 0,
+        "HxG": 0,
+        "HyG": 0,
+        "HxQ": 0,
+        "HyQ": 0
+      },
+      {
+        "x": 8,
+        "y": 6,
+        "bx": 0.4,
+        "by": 0.4,
+        "G": 1500,
+        "Q": 550,
+        "MxG": 0,
+        "MyG": 0,
+        "MxQ": 0,
+        "MyQ": 0,
+        "HxG": 0,
+        "HyG": 0,
+        "HxQ": 0,
+        "HyQ": 0
+      },
+      {
+        "x": 14,
+        "y": 6,
+        "bx": 0.4,
+        "by": 0.4,
+        "G": 1100,
+        "Q": 400,
+        "MxG": 0,
+        "MyG": 0,
+        "MxQ": 0,
+        "MyQ": 0,
+        "HxG": 0,
+        "HyG": 0,
+        "HxQ": 0,
+        "HyQ": 0
+      },
+      {
+        "x": 2,
+        "y": 10,
+        "bx": 0.4,
+        "by": 0.4,
+        "G": 600,
+        "Q": 200,
+        "MxG": 0,
+        "MyG": 0,
+        "MxQ": 0,
+        "MyQ": 0,
+        "HxG": 0,
+        "HyG": 0,
+        "HxQ": 0,
+        "HyQ": 0
+      },
+      {
+        "x": 8,
+        "y": 10,
+        "bx": 0.4,
+        "by": 0.4,
+        "G": 900,
+        "Q": 300,
+        "MxG": 0,
+        "MyG": 0,
+        "MxQ": 0,
+        "MyQ": 0,
+        "HxG": 0,
+        "HyG": 0,
+        "HxQ": 0,
+        "HyQ": 0
+      }
+    ],
+    "lineas": [],
+    "zonas": [],
+    "uniforme": {
+      "G": 3,
+      "Q": 5
+    }
+  },
+  "material": {
+    "hormigon": "HA-30",
+    "acero": "B500S",
+    "ambiente": "XC2",
+    "recInf": 50,
+    "recSup": 35,
+    "diametros": [
+      12,
+      16,
+      20,
+      25
+    ],
+    "peso": 25,
+    "nu": 0.2,
+    "phiPunz": 10
+  },
+  "normativa": {
+    "armado": "cte",
+    "sadm": 200,
+    "psi2": 0.3,
+    "distorsion": 500,
+    "asiento": 50,
+    "picos": "cara",
+    "simplificar": 25,
+    "esquema": "auto"
+  },
+  "trafico": {
+    "activo": true,
+    "direccion": "ambas",
+    "margen": 0.3,
+    "pavimento": 0.05,
+    "paso": null,
+    "zonas": [],
+    "vehiculos": [
+      {
+        "id": "camion-3e",
+        "nombre": "Camión rígido de 3 ejes · 26 t",
+        "grupo": "Camiones y autobuses",
+        "fuente": "26 t con suspensión neumática (anexo IX del RGV): 7,5 t delante y un tándem de 2 × 9,25 t a 1,35 m.",
+        "nota": "",
+        "largo": 10,
+        "ancho": 2.55,
+        "phi": 1.2,
+        "psi2": 0.3,
+        "q": 0,
+        "modo": "ejes",
+        "ejes": [
+          {
+            "x": 1.4,
+            "P": 75,
+            "via": 2.05,
+            "gemelas": false,
+            "sep": 0.35,
+            "l": 0.2,
+            "b": 0.3
+          },
+          {
+            "x": 5.9,
+            "P": 92.5,
+            "via": 1.85,
+            "gemelas": true,
+            "sep": 0.35,
+            "l": 0.2,
+            "b": 0.25
+          },
+          {
+            "x": 7.25,
+            "P": 92.5,
+            "via": 1.85,
+            "gemelas": true,
+            "sep": 0.35,
+            "l": 0.2,
+            "b": 0.25
+          }
+        ],
+        "huellas": [],
+        "origen": "Vehículos de cálculo"
+      },
+      {
+        "id": "fl4",
+        "nombre": "Carretilla FL4 · 40 kN de carga (eje de 90 kN)",
+        "grupo": "Carretillas elevadoras (UNE-EN 1991-1-1)",
+        "fuente": "UNE-EN 1991-1-1, tablas 6.5 y 6.6: peso propio 60 kN, carga 40 kN, eje de 90 kN en dos ruedas a 1,20 m; ancho 1,40 m, largo 4,00 m. φ 1,40 con neumáticos y 2,00 con bandas macizas.",
+        "nota": "",
+        "largo": 4,
+        "ancho": 1.4,
+        "phi": 1.4,
+        "psi2": 0.6,
+        "q": 0,
+        "modo": "ejes",
+        "ejes": [
+          {
+            "x": 1.6,
+            "P": 90,
+            "via": 1.2,
+            "gemelas": false,
+            "sep": 0.35,
+            "l": 0.2,
+            "b": 0.2
+          }
+        ],
+        "huellas": [],
+        "origen": "Vehículos de cálculo"
+      },
+      {
+        "id": "propio-tres-ruedas",
+        "nombre": "Carretilla eléctrica de tres ruedas (propia)",
+        "grupo": "Propios",
+        "fuente": "Ficha del fabricante: 2,0 t de carga; reacciones por rueda con la carga máxima a 600 mm",
+        "largo": 3.2,
+        "ancho": 1.1,
+        "phi": 2,
+        "psi2": 0.6,
+        "q": 0,
+        "modo": "huellas",
+        "huellas": [
+          {
+            "x": 1,
+            "y": 0.45,
+            "l": 0.15,
+            "b": 0.12,
+            "P": 30
+          },
+          {
+            "x": 1,
+            "y": -0.45,
+            "l": 0.15,
+            "b": 0.12,
+            "P": 30
+          },
+          {
+            "x": 2.6,
+            "y": 0,
+            "l": 0.15,
+            "b": 0.12,
+            "P": 12
+          }
+        ]
+      }
+    ]
+  }
+}

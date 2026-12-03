@@ -4,7 +4,9 @@
    ALZADO: ménsula empotrada en la zapata, con el empuje sobre su
    propio trasdós. Armadura vertical principal en el trasdós, con
    refuerzo de arranque si sale a cuenta; vertical de la cara vista
-   y horizontal por cuantía mínima.
+   igual que la del trasdós (o a su misma separación), horizontal por
+   cuantía mínima y la cabeza cerrada con patillas y dos redondos.
+   Todas las separaciones salen de la de la vertical del trasdós.
    ZAPATA: la puntera flecta hacia arriba por la reacción del
    terreno (armadura inferior); el talón, hacia abajo por el peso de
    las tierras (armadura superior). Esfuerzos de cálculo con
@@ -16,7 +18,8 @@ import { estratoEn, alturaTerreno } from '../calculo.js';
 import { fuerzasMuro, tensionesBase } from './estabilidad.js';
 import { armaduraFlexion, momentoUltimo, minimaMecanica, cortanteSinArmadura, aberturaFisura,
          elegirBarras } from './seccion.js';
-import { areaPorMetro, anclajeConPatilla, solape, cuantiasMinimas, masaBarra } from './materiales.js';
+import { areaPorMetro, anclajeConPatilla, solape, cuantiasMinimas, masaBarra, SEPARACIONES } from './materiales.js';
+import { pareja } from '../formato.js';
 
 /* cifras con coma decimal, como en el resto de la nota */
 const fx = n => x => x.toFixed(n).replace('.', ',');
@@ -147,10 +150,12 @@ export function armarMuro(ctx, fases, EX) {
   const tB = G.tb * 1000;
   const rhoH = cm.muroHorizontal * (hip.juntas ? 0.5 : 1);
   const AsH = rhoH * tB * 1000 / 2;
-  const horiz = elegirBarras(AsH, { diametros: diam.filter(p => p <= 16), sMax: 30 });
-  const phiH = horiz ? horiz.phi : 12;
+  /* el diámetro de la horizontal hace falta ya para el canto útil de la vertical;
+     su separación se ajusta luego a la de la vertical */
+  const horiz0 = elegirBarras(AsH, { diametros: diam.filter(p => p <= 16), sMax: 30 });
+  const phiH = horiz0 ? horiz0.phi : 12;
 
-  /* --- vertical del trasdós --- */
+  /* --- vertical del trasdós: todos los emparrillados que valen en el arranque --- */
   const rec = mat.rec, recZ = mat.recZ;
   const dDe = (t, phiV) => t * 1000 - rec - phiH - phiV / 2;             // mm
   const cBar = rec + phiH;                                               // recubrimiento de la barra vertical
@@ -160,18 +165,20 @@ export function armarMuro(ctx, fases, EX) {
     const flex = armaduraFlexion(Md[i], d, Hc, Ac);
     return { t, d, flex, As: Math.max(flex.As, minimaMecanica(d, Hc, Ac), cm.muroVertical * t * 1e6) };
   };
-  let vert = null, nBase = null;
+  const candidatos = [];
   for (const phi of diam.slice().sort((a, b) => a - b)) {
     const nb = necesaria(iB, phi);
     if (!nb.flex.ok) continue;
-    const b = elegirBarras(nb.As, {
-      diametros: [phi], sMax: 30,
-      fisura: (p, sep) => aberturaFisura(Mqp[iB], nb.t * 1000, dDe(nb.t, p), cBar, p, sep, Hc).wk <= wmax,
-    });
-    if (b && (!vert || b.As < vert.As - 1e-6)) { vert = b; nBase = nb; }
+    for (const sep of SEPARACIONES) {
+      if (sep > 30 || sep * 10 - phi < 20) continue;                     // hueco libre entre barras ≥ 20 mm
+      const As = areaPorMetro(phi, sep);
+      if (As < nb.As) continue;
+      if (aberturaFisura(Mqp[iB], nb.t * 1000, dDe(nb.t, phi), cBar, phi, sep, Hc).wk > wmax) continue;
+      candidatos.push({ v: { phi, s: sep, As }, nb });
+    }
   }
-  const alz = { s, Md, Vd, Mqp, horiz, AsH, rhoH };
-  if (!vert) {
+  const alz = { s, Md, Vd, Mqp, horiz: horiz0, AsH, rhoH };
+  if (!candidatos.length) {
     const nb = necesaria(iB, diam[diam.length - 1]);
     alz.ok = false;
     alz.motivo = nb.flex.ok ? 'no hay emparrillado que cumpla la fisura' : 'la sección no resiste a flexión sin armadura de compresión';
@@ -180,14 +187,11 @@ export function armarMuro(ctx, fases, EX) {
       e: 'sección dúctil' });
     return { alzado: alz, zapata: null, comp, avisos, ok: false };
   }
-  alz.vertical = vert;
-  alz.dBase = nBase.d;
-  alz.AsNecBase = nBase.As;
-  alz.AsFlexBase = nBase.flex.As;
 
-  /* refuerzo de arranque: la mitad de las barras (cada 2s) arriba, si cabe */
-  alz.refuerzo = null;
-  if (vert.s * 2 <= 30) {
+  /* refuerzo de arranque: la mitad de las barras (cada 2s) arriba, si cabe; las dos
+     son del mismo diámetro y en el arranque quedan a la separación s */
+  const refuerzoDe = (vert, nBase) => {
+    if (vert.s * 2 > 30) return {};
     const AsMitad = areaPorMetro(vert.phi, vert.s * 2);
     let iCorte = -1;
     for (let i = 0; i <= iB; i++) {
@@ -198,34 +202,14 @@ export function armarMuro(ctx, fases, EX) {
         && aberturaFisura(Mqp[i], t * 1000, d, cBar, vert.phi, vert.s * 2, Hc).wk <= wmax;
       if (!basta) { iCorte = i; break; }
     }
-    if (iCorte >= 0) {
-      /* desde la sección donde ya no basta, más el decalaje (d) y el anclaje */
-      const lb = anclajeConPatilla(vert.phi, Hc, Ac, true) / 1000;
-      const hRef = Math.min(G.H, G.H - s[iCorte] + nBase.d / 1000 + lb);
-      if (hRef < 0.75 * G.H) alz.refuerzo = { phi: vert.phi, s: vert.s * 2, h: Math.ceil(hRef * 20) / 20 };
-    } else {
-      alz.refuerzo = { phi: vert.phi, s: vert.s * 2, h: 0 };            // ni siquiera hace falta
-    }
-    if (alz.refuerzo && alz.refuerzo.h === 0) alz.refuerzo = null, alz.verticalCompleta = { phi: vert.phi, s: vert.s * 2 };
-  }
+    if (iCorte < 0) return { verticalCompleta: { phi: vert.phi, s: vert.s * 2 } };   // ni siquiera hace falta
+    /* desde la sección donde ya no basta, más el decalaje (d) y el anclaje */
+    const lb = anclajeConPatilla(vert.phi, Hc, Ac, true) / 1000;
+    const hRef = Math.min(G.H, G.H - s[iCorte] + nBase.d / 1000 + lb);
+    return hRef < 0.75 * G.H ? { refuerzo: { phi: vert.phi, s: vert.s * 2, h: Math.ceil(hRef * 20) / 20 } } : {};
+  };
 
-  comp.push({ g: 'alzado', c: 'Flexión en la base del alzado',
-    ok: true, v: `Md = ${f1(Md[iB])} kN·m/m · As nec ${Math.round(nBase.As)} mm²/m, dispuesta ${Math.round(vert.As)} mm²/m`,
-    e: 'As ≥ As nec' });
-  const VRd = cortanteSinArmadura(nBase.d, vert.As, Hc);
-  comp.push({ g: 'alzado', c: 'Cortante en la base del alzado', ok: Vd[iB] <= VRd,
-    v: `Vd = ${f1(Vd[iB])} kN/m frente a VRd,c = ${f1(VRd)} kN/m`, e: 'sin armadura transversal' });
-  const fis = aberturaFisura(Mqp[iB], G.tb * 1000, nBase.d, cBar, vert.phi, vert.s, Hc);
-  comp.push({ g: 'alzado', c: 'Fisuración en la base del alzado', ok: fis.wk <= wmax, els: true,
-    v: `wk = ${f2(fis.wk)} mm (σs = ${Math.round(fis.sigmaS)} MPa)`, e: `≤ ${f1(wmax)} mm` });
-  alz.fisura = fis;
-  alz.VRd = VRd;
-
-  /* vertical de la cara vista: el 30 % de la mínima de la cara traccionada */
-  const AsF = 0.3 * cm.muroVertical * tB * 1000;
-  alz.frente = elegirBarras(AsF, { diametros: diam.filter(p => p <= 16), sMax: 30 }) || { phi: 10, s: 30, As: areaPorMetro(10, 30) };
-
-  /* --- zapata --- */
+  /* --- esfuerzos de la zapata: no dependen del armado del alzado --- */
   const hzmm = G.hz * 1000;
   let phiZ = 16;
   const dZ = phi => hzmm - recZ - phi / 2;
@@ -239,54 +223,141 @@ export function armarMuro(ctx, fases, EX) {
   const MtNeg = Math.max(0, -Math.min(...Ez.map(z => z.talon.M)));       // talón con tracción abajo
   const MpS = mx(Es, z => z.puntera.M), MtS = mx(Es, z => z.talon.M);
   const AsMinZ = d => Math.max(minimaMecanica(d, Hc, Ac), cm.zapataCara * hzmm * 1000);
-  const disenaCara = (Mdis, Mser) => {
+  const disenaCara = (Mdis, Mser, seps) => {
     let mejor = null;
     for (const phi of diam.slice().sort((a, b) => a - b)) {
       const d = dZ(phi);
       const fl = armaduraFlexion(Math.max(Mdis, 0), d, Hc, Ac);
       if (!fl.ok) continue;
       const nec = Math.max(fl.As, AsMinZ(d));
-      const b = elegirBarras(nec, { diametros: [phi], sMax: 30,
+      const b = elegirBarras(nec, { diametros: [phi], separaciones: seps, sMax: 30,
         fisura: (p, sep) => aberturaFisura(Math.max(Mser, 0), hzmm, dZ(p), recZ, p, sep, Hc).wk <= wmax });
       if (b && (!mejor || b.As < mejor.As - 1e-6)) mejor = { ...b, d, nec, flex: fl.As };
     }
     return mejor;
   };
-  const inf = disenaCara(Math.max(MpD, MtNeg), MpS);
-  const sup = disenaCara(MtD, MtS);
+  const AsF = 0.3 * cm.muroVertical * tB * 1000;
+  const conSep = (As, seps, phis) => elegirBarras(As, { diametros: phis, separaciones: seps, sMax: 30 });
+
+  /* --- unificación, para que la obra sea sencilla y siempre del lado de la seguridad ---
+     Todas las separaciones salen de la de la vertical del trasdós en el arranque (S):
+     · la cara vista, a la separación del trasdós corrido (Sc), con su mismo diámetro
+       (o con el menor que cubre su cuantía si el mismo cuesta mucho, o si se pide);
+     · la horizontal del alzado, a S o a 2S;
+     · las dos caras de la zapata, a una misma separación S, S/2 o 2S, de modo que las
+       esperas caen sobre sus barras; el reparto, igual en las dos caras y a la
+       separación de la horizontal si vale;
+     · la cabeza, cerrada con patillas de las dos caras y dos redondos longitudinales.
+     Cada emparrillado del trasdós que vale arrastra así todo lo demás, y se queda el
+     que cumple con menos acero medido (las mallas a menos de 15 cm, con un 4 % de castigo). */
+  const solucion = ({ v: vert, nb: nBase }) => {
+    const S = vert.s;
+    const familia = (...k) => [...new Set(k.map(f => S * f))].filter(x => SEPARACIONES.includes(x));
+    const a = { vertical: vert, refuerzo: null, ...refuerzoDe(vert, nBase) };
+    /* si con la mitad de las barras basta, ese emparrillado ya es otro candidato */
+    if (a.verticalCompleta && candidatos.some(c => c.v.phi === vert.phi && c.v.s === vert.s * 2)) return null;
+    const corr = a.refuerzo ? { phi: vert.phi, s: vert.s * 2 } : (a.verticalCompleta || vert);
+    const Sc = corr.s;
+    const igual = { phi: corr.phi, s: Sc, As: areaPorMetro(corr.phi, Sc) };
+    const menor = conSep(AsF, [Sc], diam.filter(p => p <= corr.phi)) || igual;
+    /* con 'auto', el mismo diámetro si lo que añade no pasa del 15 % del acero vertical del trasdós */
+    const AsTrasdos = igual.As + (a.refuerzo ? areaPorMetro(vert.phi, a.refuerzo.s) * a.refuerzo.h / G.H : 0);
+    const modoF = hip.caraVista || 'auto';
+    a.frente = modoF === 'igual' || (modoF === 'auto' && igual.As - menor.As <= 0.15 * AsTrasdos + 1e-6) ? igual : menor;
+    a.horiz = conSep(AsH, familia(1, 2), diam.filter(p => p <= 16)) || horiz0;
+    /* coronación: las verticales se doblan en patilla hacia la otra cara y dos redondos
+       longitudinales cierran la cabeza en las esquinas de las patillas */
+    const phiCor = diam.find(p => p >= Math.max(12, a.horiz ? a.horiz.phi : 12)) || 12;
+    const libre = G.tc * 1000 - 2 * rec - 2 * phiH;
+    a.coronacion = { n: 2, phi: phiCor, patilla: Math.max(Math.floor((libre - corr.phi) / 10) * 10, 100) };
+    /* zapata */
+    let inf = null, sup = null, libreZ = false;
+    for (const sp of familia(1, 0.5, 2)) {
+      const i = disenaCara(Math.max(MpD, MtNeg), MpS, [sp]), u = disenaCara(MtD, MtS, [sp]);
+      if (i && u && (!inf || i.As + u.As < inf.As + sup.As - 1e-6)) { inf = i; sup = u; }
+    }
+    if (!inf || !sup) {
+      inf = disenaCara(Math.max(MpD, MtNeg), MpS);
+      sup = disenaCara(MtD, MtS);
+      libreZ = true;
+    }
+    const z = { inferior: inf, superior: sup };
+    if (inf && sup) {
+      const AsRep = Math.max(cm.zapataCara * hzmm * 1000, 0.2 * inf.As, 0.2 * sup.As);
+      z.repartoInf = z.repartoSup = (a.horiz && conSep(AsRep, [a.horiz.s], diam.filter(p => p <= 16)))
+        || conSep(AsRep, familia(1, 2), diam.filter(p => p <= 16))
+        || elegirBarras(AsRep, { diametros: diam.filter(p => p <= 16), sMax: 30 });
+    }
+    /* lo que se comprueba con este armado: cortantes y anclaje */
+    const VRd = cortanteSinArmadura(nBase.d, vert.As, Hc);
+    const usoAnclaje = Math.min(nBase.flex.As / vert.As, 1);
+    const lbNec = anclajeConPatilla(vert.phi, Hc, Ac, true, usoAnclaje);
+    const lbDisp = inf && sup ? hzmm - recZ - inf.phi - sup.phi / 2 : 0;
+    const VRp = inf ? cortanteSinArmadura(inf.d, inf.As, Hc) : 0, VRt = sup ? cortanteSinArmadura(sup.d, sup.As, Hc) : 0;
+    const cumple = !!(inf && sup) && Vd[iB] <= VRd && lbDisp >= lbNec
+      && (!(G.Lp > 0) || VpD <= VRp) && (!(G.Lt > 0) || VtD <= VRt);
+    const kg = inf && sup ? medirMuro(G, { alzado: a, zapata: z }, mat).acero : Infinity;
+    const peso = kg * (S < 15 ? 1.04 : 1);
+    return { a, z, nBase, VRd, usoAnclaje, lbNec, lbDisp, VRp, VRt, cumple, kg, peso, libreZ };
+  };
+  let el = null;
+  for (const c of candidatos) {
+    const r = solucion(c);
+    if (!r) continue;
+    if (!el || (r.cumple && !el.cumple) || (r.cumple === el.cumple && (r.peso < el.peso - 1e-6
+        || (Math.abs(r.peso - el.peso) <= 1e-6 && r.a.vertical.s > el.a.vertical.s)))) el = r;
+  }
+  const vert = el.a.vertical, nBase = el.nBase, inf = el.z.inferior, sup = el.z.superior;
+  Object.assign(alz, el.a);
+  alz.dBase = nBase.d;
+  alz.AsNecBase = nBase.As;
+  alz.AsFlexBase = nBase.flex.As;
+  alz.AsFrenteMin = AsF;
+
+  comp.push({ g: 'alzado', c: 'Flexión en la base del alzado',
+    ok: true, v: `Md = ${f1(Md[iB])} kN·m/m · As nec ${Math.round(nBase.As)} mm²/m, dispuesta ${Math.round(vert.As)} mm²/m`,
+    e: 'As ≥ As nec' });
+  comp.push({ g: 'alzado', c: 'Cortante en la base del alzado', ok: Vd[iB] <= el.VRd,
+    v: `Vd = ${pareja(Vd[iB], el.VRd, undefined, 1).join(' kN/m frente a VRd,c = ')} kN/m`, e: 'sin armadura transversal' });
+  const fis = aberturaFisura(Mqp[iB], G.tb * 1000, nBase.d, cBar, vert.phi, vert.s, Hc);
+  comp.push({ g: 'alzado', c: 'Fisuración en la base del alzado', ok: fis.wk <= wmax, els: true,
+    v: `wk = ${pareja(fis.wk, wmax)[0]} mm (σs = ${Math.round(fis.sigmaS)} MPa)`, e: `≤ ${pareja(fis.wk, wmax)[1]} mm` });
+  alz.fisura = fis;
+  alz.VRd = el.VRd;
+
+  /* --- zapata --- */
   const zap = { puntera: { Md: MpD, Vd: VpD, Mqp: MpS }, talon: { Md: MtD, Vd: VtD, Mqp: MtS }, inferior: inf, superior: sup,
                 reparto: Ez[0].reparto };
   if (!inf || !sup) {
     comp.push({ g: 'zapata', c: 'Flexión de la zapata', ok: false, v: 'el canto no basta', e: 'sección dúctil' });
     return { alzado: alz, zapata: zap, comp, avisos, ok: false };
   }
-  const VRp = cortanteSinArmadura(inf.d, inf.As, Hc), VRt = cortanteSinArmadura(sup.d, sup.As, Hc);
+  if (el.libreZ) avisos.push('La parrilla de la zapata no cabe a la separación de las esperas del alzado ni a su '
+    + 'mitad o su doble: se ha armado con la separación que mejor resuelve cada cara.');
+  const VRp = el.VRp, VRt = el.VRt;
   if (G.Lp > 0) {
     comp.push({ g: 'zapata', c: 'Flexión de la puntera', ok: true,
       v: `Md = ${f1(MpD)} kN·m/m · As nec ${Math.round(inf.nec)}, dispuesta ${Math.round(inf.As)} mm²/m`, e: 'As ≥ As nec' });
     comp.push({ g: 'zapata', c: 'Cortante en la puntera', ok: VpD <= VRp,
-      v: `Vd = ${f1(VpD)} kN/m frente a VRd,c = ${f1(VRp)} kN/m`, e: 'sin armadura transversal' });
+      v: `Vd = ${pareja(VpD, VRp, undefined, 1).join(' kN/m frente a VRd,c = ')} kN/m`, e: 'sin armadura transversal' });
   }
   if (G.Lt > 0) {
     comp.push({ g: 'zapata', c: 'Flexión del talón', ok: true,
       v: `Md = ${f1(MtD)} kN·m/m · As nec ${Math.round(sup.nec)}, dispuesta ${Math.round(sup.As)} mm²/m`, e: 'As ≥ As nec' });
     comp.push({ g: 'zapata', c: 'Cortante en el talón', ok: VtD <= VRt,
-      v: `Vd = ${f1(VtD)} kN/m frente a VRd,c = ${f1(VRt)} kN/m`, e: 'sin armadura transversal' });
+      v: `Vd = ${pareja(VtD, VRt, undefined, 1).join(' kN/m frente a VRd,c = ')} kN/m`, e: 'sin armadura transversal' });
   }
-  /* armadura de reparto, a lo largo del muro, en cada cara */
-  zap.repartoInf = elegirBarras(Math.max(cm.zapataCara * hzmm * 1000, 0.2 * inf.As), { diametros: diam.filter(p => p <= 16), sMax: 30 });
-  zap.repartoSup = elegirBarras(Math.max(cm.zapataCara * hzmm * 1000, 0.2 * sup.As), { diametros: diam.filter(p => p <= 16), sMax: 30 });
+  /* armadura de reparto, a lo largo del muro: la misma en las dos caras */
+  zap.repartoInf = el.z.repartoInf;
+  zap.repartoSup = el.z.repartoSup;
   zap.VRp = VRp; zap.VRt = VRt;
 
   /* --- anclaje de la armadura del alzado en la zapata (con patilla) --- */
-  const usoAnclaje = Math.min(nBase.flex.As / vert.As, 1);
-  const lbNec = anclajeConPatilla(vert.phi, Hc, Ac, true, usoAnclaje);
-  const lbDisp = hzmm - recZ - inf.phi - sup.phi / 2;
-  alz.anclaje = { necesario: lbNec, disponible: lbDisp };
-  comp.push({ g: 'alzado', c: 'Anclaje del alzado en la zapata', ok: lbDisp >= lbNec,
-    v: `necesarios ${Math.round(lbNec)} mm con patilla, caben ${Math.round(lbDisp)} mm`, e: 'lb,d ≤ canto disponible' });
+  alz.anclaje = { necesario: el.lbNec, disponible: el.lbDisp };
+  comp.push({ g: 'alzado', c: 'Anclaje del alzado en la zapata', ok: el.lbDisp >= el.lbNec,
+    v: `necesarios ${Math.round(el.lbNec)} mm con patilla, caben ${Math.round(el.lbDisp)} mm`, e: 'lb,d ≤ canto disponible' });
   /* esperas en la junta de hormigonado */
-  alz.solape = solape(vert.phi, Hc, Ac, true, usoAnclaje);
+  alz.solape = solape(vert.phi, Hc, Ac, true, el.usoAnclaje);
 
   return { alzado: alz, zapata: zap, comp, avisos, ok: comp.every(x => x.ok) };
 }
@@ -312,10 +383,12 @@ export function medirMuro(G, arm, mat) {
     const pata = phi => 12 * phi / 1000;
     const enZap = G.hz - recZ;
     const v = A.refuerzo ? { phi: A.vertical.phi, s: A.refuerzo.s } : (A.verticalCompleta || A.vertical);
-    barras('Alzado · vertical del trasdós', v, 100 / v.s, G.H - rec + enZap + pata(v.phi));
+    const cor = A.coronacion ? A.coronacion.patilla / 1000 : 0;
+    barras('Alzado · vertical del trasdós', v, 100 / v.s, G.H - rec + cor + enZap + pata(v.phi));
     if (A.refuerzo) barras('Alzado · refuerzo de arranque', A.refuerzo, 100 / A.refuerzo.s, A.refuerzo.h + enZap + pata(A.refuerzo.phi));
-    barras('Alzado · vertical de la cara vista', A.frente, 100 / A.frente.s, G.H - rec + enZap + pata(A.frente.phi));
+    barras('Alzado · vertical de la cara vista', A.frente, 100 / A.frente.s, G.H - rec + cor + enZap + pata(A.frente.phi));
     if (A.horiz) barras('Alzado · horizontal, dos caras', A.horiz, 2 * G.H * 100 / A.horiz.s, 1);
+    if (A.coronacion) barras('Alzado · longitudinal de coronación', A.coronacion, A.coronacion.n, 1);
     const Z = arm.zapata;
     if (Z && Z.inferior) barras('Zapata · inferior transversal', Z.inferior, 100 / Z.inferior.s, G.B - 2 * recZ + 2 * pata(Z.inferior.phi));
     if (Z && Z.superior) barras('Zapata · superior transversal', Z.superior, 100 / Z.superior.s, G.B - 2 * recZ + 2 * pata(Z.superior.phi));

@@ -9,7 +9,7 @@
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
 
-export const ESQUEMA = 14;
+export const ESQUEMA = 15;
 
 /* Suelos de arranque, referenciados por nombre y no por posición. */
 const SUELOS_INICIALES = [
@@ -36,8 +36,12 @@ export function modeloPorDefecto() {
        ht altura del talud y b ancho de la berma, en metros */
     geom: { H:3.0, Lm:20, apoyos:[], terreno: { forma:'horizontal', beta:20, ht:2.0, b:1.0 } },
     estratos: SUELOS_INICIALES.map(([n, e], i) => sueloInicial(n, e, i === 0 ? 0 : i === 1 ? 3 : 7)),
-    agua: { nfT:2.0, nfI:0.5 },
+    agua: { nfT:2.0, nfI:0.5, sif:true },
     cargas: { q:10 },
+    /* Verificación de una solución dada: con activa, el programa no busca la
+       longitud sino que comprueba L (m, longitud total del elemento) y, en
+       carriles y perfiles, la separación s (m). */
+    verif: { activa:false, L:null, s:null },
     /* elemento: con qué se resuelve la contención, 'tablestaca' (pantalla
        continua), 'carril' o 'perfil' (elementos discretos hincados).
        perfil y carril se guardan por NOMBRE; null = elección automática. */
@@ -45,7 +49,9 @@ export function modeloPorDefecto() {
        tablestaca, 'intrados' (a la excavación) o 'trasdos' (al terreno). */
     acero: { elemento:'tablestaca', orientacion:'intrados',
              fyT:270, fyC:300, gM:1.5, sMax:2.5,
-             perfil:null, carril:null, perfilH:null, soloSBH:true },
+             perfil:null, carril:null, perfilH:null, soloSBH:true,
+             /* elegir el perfil también por el desplazamiento en cabeza (servicio) */
+             porDesp:false },
     hip: { alfa:0.5, optMin:true, optGrieta:false },
     /* Tirantes: lo que no sale del cálculo de la pantalla y hay que decidir
        en obra. tau nulo = se deduce del estrato que atraviesa el bulbo. */
@@ -56,14 +62,20 @@ export function modeloPorDefecto() {
     /* Viga de atado: reparte la reacción del muro entre codales o tirantes.
        El modelo de apoyo repartido de la pantalla la da por supuesta. */
     atado: { usar:true, perfil:null, fy:275 },
-    /* Foso de perímetro cerrado. B y L son las luces libres en planta. */
+    /* Foso de perímetro cerrado. B y L son las luces libres en planta.
+       niveles: los niveles de arriostramiento por debajo de la coronación,
+       cada uno { z, arriostramiento, nB, nL, perfil, perfilCodal }. */
     foso: { B:6.0, L:8.0, zViga:0.30, viga:true, perfil:null, fy:275,
-            arriostramiento:'ninguno', nB:0, nL:0, perfilCodal:null },
+            arriostramiento:'ninguno', nB:0, nL:0, perfilCodal:null, niveles:[] },
     /* marco: cte · asd (factor de seguridad) · lsd (estados límite)
               · ec7 (EN 1997, con enfoque da) · man (criterios del redactor) */
     normativa: { marco:'cte', da:'2', situa:'pt', sensibles:true,
                  glo:1.8, sif:2.0, fon:2.5, pas:1.67, des:0.5,
-                 gPhi:1.25, gC:1.25, gCu:1.40, gG:1.35, gQ:1.50, gR:1.40 },
+                 gPhi:1.25, gC:1.25, gCu:1.40, gG:1.35, gQ:1.50, gR:1.40,
+                 /* GEO5 · Diseño de muros pantalla: FS del voladizo, coeficiente de
+                    reducción de la pasiva, presión mínima de dimensionamiento,
+                    teoría de la pasiva, pie de las ancladas y las demás exigencias */
+                 g5: { fs:1.0, reduc:0.6, minimo:true, pasiva:'caquot', pie:'empotrado', glo:1.5, sif:2.0, fon:2.0 } },
   };
 }
 
@@ -114,6 +126,7 @@ const MIGRACIONES = {
     p.geom.terreno = { forma:'horizontal', beta:20, ht:2.0, b:1.0, ...(p.geom.terreno || {}) };
     return p;
   },
+  14: p => p,                     // 14 → 15: verificación de una longitud dada (la completa la fusión)
   12: p => {                      // 12 → 13: viga de atado en los apoyos
     p.atado = { usar:true, perfil:null, fy:275, ...(p.atado || {}) };
     return p;
@@ -165,9 +178,12 @@ export function migrar(p) {
     anclaje: { ...base.anclaje, ...(p.anclaje || {}) },
     codal: { ...base.codal, ...(p.codal || {}) },
     atado: { ...base.atado, ...(p.atado || {}) },
-    normativa: { ...base.normativa, ...(p.normativa || {}) },
+    normativa: { ...base.normativa, ...(p.normativa || {}),
+                 g5: { ...base.normativa.g5, ...((p.normativa || {}).g5 || {}) } },
+    verif: { ...base.verif, ...(p.verif || {}) },
   };
   if (!Array.isArray(out.geom.apoyos)) out.geom.apoyos = [];
+  if (!Array.isArray(out.foso.niveles)) out.foso.niveles = [];
   if (!Array.isArray(out.estratos) || !out.estratos.length) out.estratos = base.estratos;
   return out;
 }
@@ -190,6 +206,12 @@ export function validar(m) {
     if (s.dr === 'coh' && !(s.cu > 0)) err.push(`Estrato ${i + 1}: un estrato cohesivo necesita cu > 0.`);
     if (!(s.kh > 0)) err.push(`Estrato ${i + 1}: el módulo de balasto debe ser mayor que cero.`);
   });
+  const V = m.verif || {};
+  if (V.activa) {
+    if (!(+V.L > +m.geom.H)) err.push('Verificación: la longitud del elemento debe ser mayor que la altura libre H.');
+    if (m.acero && m.acero.elemento !== 'tablestaca' && !(+V.s >= 0.30))
+      err.push('Verificación: la separación entre elementos debe ser de 0,30 m o más.');
+  }
   const esp = m.estratos.reduce((a, s) => a + (+s.e || 0), 0);
   if (esp < m.geom.H) err.push('Los estratos definidos no alcanzan el fondo de excavación.');
   if (foso) {
@@ -203,6 +225,22 @@ export function validar(m) {
         err.push(`La viga de coronación (z = ${F.zViga} m) queda por debajo del fondo de excavación (${m.geom.H} m).`);
       if (F.arriostramiento === 'codales' && !(+F.nB > 0) && !(+F.nL > 0))
         err.push('Se han pedido codales interiores pero no se ha puesto ninguno.');
+    }
+    /* Niveles de arriostramiento por debajo de la coronación */
+    const extra = Array.isArray(F.niveles) ? F.niveles : [];
+    extra.forEach((x, i) => {
+      const t = `Nivel de arriostramiento ${i + 1} (z = ${x.z} m)`;
+      if (!(+x.z > 0)) err.push(`${t}: la cota debe ser mayor que cero.`);
+      else if (+x.z >= m.geom.H) err.push(`${t}: queda por debajo del fondo de excavación (${m.geom.H} m).`);
+      else if (F.viga !== false && +x.z <= +F.zViga)
+        err.push(`${t}: debe quedar por debajo de la viga de coronación (z = ${F.zViga} m).`);
+      if (x.arriostramiento === 'codales' && !(+x.nB > 0) && !(+x.nL > 0))
+        err.push(`${t}: se han pedido codales pero no se ha puesto ninguno.`);
+    });
+    const zs = [...(F.viga !== false ? [+F.zViga] : []), ...extra.map(x => +x.z)].sort((a, b) => a - b);
+    for (let i = 1; i < zs.length; i++) if (zs[i] - zs[i - 1] < 0.5) {
+      err.push('Hay dos niveles de arriostramiento a menos de 50 cm: no caben dos vigas de reparto.');
+      break;
     }
   } else {
     (m.geom.apoyos || []).forEach((a, i) => {

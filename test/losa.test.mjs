@@ -5,10 +5,11 @@ cargarFabrica();
 import { generarMalla, areaLosa, dentroDeLosa } from '../src/js/core/losa/malla.js';
 import { calcularPlaca, localizar, esfuerzosEn } from '../src/js/core/losa/placa.js';
 import { tensionEsquina, parametrosDelPerfil, deformabilidad, balastoDePlaca, categoriaExplanada,
-         hundimientoLosa } from '../src/js/core/losa/subsuelo.js';
+         hundimientoLosa, constantesKuklik } from '../src/js/core/losa/subsuelo.js';
 import { woodArmer, punzonamiento } from '../src/js/core/losa/armado.js';
 import { modeloPorDefecto, migrar, validar, ESQUEMA } from '../src/js/core/losa/modelo.js';
-import { calcularLosa } from '../src/js/core/losa/calculo.js';
+import { calcularLosa, cantoCumple, esquinasSingulares } from '../src/js/core/losa/calculo.js';
+import { plantaDe } from '../src/js/core/losa/planta.js';
 import { hormigon } from '../src/js/core/muro/materiales.js';
 
 let fallos = 0, total = 0;
@@ -87,7 +88,15 @@ console.log('HINCA Suite · losas de cimentación\n');
   const s = { n: 'Arena', dr: 'gran', e: 50, g: 18, gs: 20, phi: 32, c: 0, cu: 0, N: 25, E: 30, nu: 0.3 };
   const P = parametrosDelPerfil({ q: 80, Bx: 12, By: 10, D: 1, estratos: [s], nf: 50, m: 0.2 });
   const E = 30000, nu = 0.3, Eoed = E * (1 - nu) / ((1 + nu) * (1 - 2 * nu)), G = E / (2 * (1 + nu));
-  ok(rel(P.C1, Eoed / P.H) < 1e-3 && rel(P.C2, G * P.H / 3) < 2e-3, `terreno uniforme: C1 = Eoed/H y C2 = G·H/3 con H ${P.H.toFixed(2)} m`);
+  const K = constantesKuklik(E, nu, P.H, 5);
+  ok(P.b === 5 && rel(P.C1, K.C1) < 1e-12 && rel(P.C2, K.C2) < 1e-12, `terreno uniforme: C1 y C2 de Kuklík con 2b = 10 m y H ${P.H.toFixed(2)} m`);
+  /* Kuklík: en una zapata muy ancha C1 tiende a Eoed/H (con la serie completa); C2 queda
+     por debajo de G·H/3, la cota de Vlasov con la flecha lineal */
+  const ancha = constantesKuklik(E, nu, 10, 1e5, 4000);
+  ok(rel(ancha.C1, Eoed / 10) < 2e-3 && ancha.C2 < G * 10 / 3, `zapata muy ancha: C1 ${ancha.C1.toFixed(0)} frente a Eoed/H ${(Eoed / 10).toFixed(0)}; C2 ${ancha.C2.toFixed(0)} < G·H/3 ${(G * 10 / 3).toFixed(0)}`);
+  /* con H/b fijo, C1·H y C2/H son proporcionales a E: la escala de las series */
+  const k1 = constantesKuklik(10000, 0.3, 8, 4), k2 = constantesKuklik(20000, 0.3, 16, 8);
+  ok(rel(k2.C1 * 16, 2 * k1.C1 * 8) < 1e-12 && rel(k2.C2 / 16, 2 * k1.C2 / 8) < 1e-12, 'C1·H y C2/H dependen de E y de H/b');
   /* en H, el incremento neto bajo el centro vale m veces la tensión efectiva previa */
   const ds = 4 * tensionEsquina(80 - 18, 6, 5, P.H), sv = 18 * (1 + P.H);
   ok(Math.abs(ds - 0.2 * sv) < 0.02 * sv, 'H donde Δσ = 0,2·σ′v0 (resistencia estructural)');
@@ -118,7 +127,7 @@ console.log('HINCA Suite · losas de cimentación\n');
   ok(validar(m).length === 0, 'el proyecto por defecto es válido');
   const R = calcularLosa(m);
   ok(Object.values(R.C).every(c => rel(c.sol.reaccion, c.total) < 1e-6), 'en las tres combinaciones la reacción del terreno iguala la carga');
-  ok(rel(R.A, 140) < 1e-12 && R.malla.nodos.every(n => dentroDeLosa(m.geom, n.x, n.y)), 'área 14 × 10 y nodos dentro de la losa');
+  ok(rel(R.A, 140) < 1e-12 && R.malla.nodos.every(n => dentroDeLosa(plantaDe(m.geom), n.x, n.y)), 'área 14 × 10 y nodos dentro de la losa');
   ok(rel(R.C.CAR.total, 6 * 0 + (2 * 600 + 1000) * 2 + (2 * 200 + 400) * 2 + 25 * 0.6 * 140 + 5 * 140) < 1e-9,
      'la carga característica es la suma de pilares, peso propio y uniforme');
   const L = { ...m.geom, partes: [{ x0: 0, y0: 0, x1: 10, y1: 4 }, { x0: 0, y0: 4, x1: 4, y1: 10 }], huecos: [{ x0: 1, y0: 1, x1: 2, y1: 2 }] };
@@ -173,7 +182,7 @@ console.log('HINCA Suite · losas de cimentación\n');
 /* Un proyecto mínimo para las pruebas siguientes: una losa cuadrada sobre balasto. */
 const sencilla = (o = {}) => {
   const m = modeloPorDefecto();
-  m.geom = { ...m.geom, partes: [{ x0: 0, y0: 0, x1: o.B || 10, y1: o.L || o.B || 10 }], h: o.h || 0.6, D: o.D ?? 1, malla: o.malla || 0.5 };
+  m.geom = { ...m.geom, forma: 'rect', Lx: o.B || 10, Ly: o.L || o.B || 10, h: o.h || 0.6, D: o.D ?? 1, malla: o.malla || 0.5 };
   m.subsuelo = { ...m.subsuelo, modelo: 'balasto', k: o.k || 20000, sinTraccion: false, borde: false };
   m.cargas = { pilares: o.pilares || [], lineas: o.lineas || [], zonas: [], uniforme: { G: o.qG || 0, Q: 0 } };
   m.material.peso = o.peso ?? 25;
@@ -203,6 +212,9 @@ const sencilla = (o = {}) => {
   const theta = M / (k * B ** 4 / 12);
   ok(rel((w1 - w0) / 8, theta) < 0.01, `giro ${((w1 - w0) / 8 * 1e6).toFixed(2)} frente a ${(theta * 1e6).toFixed(2)} µrad, y aprieta el lado +x`);
   ok(rel(R.C.CAR.sol.reaccion, R.C.CAR.total) < 1e-6, 'el momento no altera el equilibrio vertical');
+  /* reparto lineal con la excentricidad: σmáx = N/A + M·(B/2)/I, con N = 1000 + 25·3·100 */
+  const sLin = 8500 / 100 + M * 5 / (B ** 4 / 12);
+  ok(rel(R.presiones.pmaxLineal, sLin) < 0.005 && R.presiones.pmax >= R.presiones.pmed, `σmáx lineal ${R.presiones.pmaxLineal.toFixed(2)} frente a ${sLin.toFixed(2)} kPa`);
   console.log('11 momento de pilar → θ', ((w1 - w0) / 8 * 1e6).toFixed(2), 'µrad frente a', (theta * 1e6).toFixed(2));
 }
 
@@ -304,10 +316,12 @@ const sencilla = (o = {}) => {
        zona de su capa; el corte por un pilar da su mismo asiento */
 {
   const { corte } = await import('../src/js/core/losa/cortes.js');
-  const R = calcularLosa(modeloPorDefecto());
+  const m19 = modeloPorDefecto();
+  m19.normativa.esquema = 'capas';
+  const R = calcularLosa(m19);
   let fuera = 0, nec = 0;
   R.arm.capas.forEach(c => c.req.forEach((As, k) => {
-    if (!(As > R.arm.base.As + 1e-6)) return;
+    if (!(As > c.base.As + 1e-6)) return;
     nec++;
     const nd = R.malla.nodos[k];
     if (!R.plano.zonas.some(z => z.capa === c.id && nd.x >= z.x0 - 1e-6 && nd.x <= z.x1 + 1e-6 && nd.y >= z.y0 - 1e-6 && nd.y <= z.y1 + 1e-6)) fuera++;
@@ -331,12 +345,198 @@ const sencilla = (o = {}) => {
   console.log('20 deslizamiento → FS', R.desliz.FS.toFixed(2));
 }
 
-/* 21 · un proyecto del esquema 1 se abre con lo nuevo vacío */
+/* 21 · los proyectos anteriores se abren con la planta nueva */
 {
   const mig = migrar({ modulo: 'losa', esquema: 1, geom: { h: 0.7, partes: [{ x0: 0, y0: 0, x1: 8, y1: 6 }] }, estratos: modeloPorDefecto().estratos });
-  ok(mig.esquema === 2 && Array.isArray(mig.geom.poligono) && Array.isArray(mig.geom.zonas) && Array.isArray(mig.subsuelo.pilotes)
-     && mig.normativa.picos === 'cara' && mig.material.phiPunz === 10, 'esquema 1 → 2: polígono, zonas, pilotes y criterios nuevos');
-  console.log('21 migración → esquema', mig.esquema);
+  ok(mig.esquema === ESQUEMA && mig.geom.forma === 'rect' && mig.geom.Lx === 8 && mig.geom.Ly === 6 && Array.isArray(mig.geom.zonas)
+     && Array.isArray(mig.subsuelo.pilotes) && mig.normativa.picos === 'cara' && mig.material.phiPunz === 10 && mig.normativa.esquema === 'auto',
+     'esquema 1 → 3: un rectángulo desde el origen queda como planta rectangular');
+  const v2 = migrar({ modulo: 'losa', esquema: 2, estratos: modeloPorDefecto().estratos, geom: {
+    partes: [{ x0: 0, y0: 0, x1: 10, y1: 4 }, { x0: 0, y0: 4, x1: 6, y1: 8 }], huecos: [{ x0: 1, y0: 1, x1: 2, y1: 2 }],
+    poligono: [], zonas: [{ x0: 4, y0: 1, x1: 6, y1: 3, h: 1.0 }], h: 0.7, D: 1, malla: 0.5 } });
+  const G2 = plantaDe(v2.geom);
+  ok(v2.geom.forma === 'rectangulos' && rel(areaLosa(G2), 40 + 24 - 1) < 1e-12 && v2.geom.zonas[0].x === 5 && v2.geom.zonas[0].bx === 2
+     && G2.zonas[0].x0 === 4 && G2.zonas[0].x1 === 6 && validar(v2).length === 0,
+     'esquema 2 → 3: varios rectángulos se conservan; huecos y zonas, por su centro y medidas');
+  console.log('21 migración → esquema', mig.esquema, '·', v2.geom.forma);
+}
+
+/* 22 · formas de la planta: áreas y validación */
+{
+  const g = modeloPorDefecto().geom;
+  const A = (o) => areaLosa(plantaDe({ ...g, ...o }));
+  ok(rel(A({ forma: 'rect' }), 140) < 1e-12 && rel(A({ forma: 'L', a: 5, b: 4, lado: 'so' }), 140 - 20) < 1e-12
+     && rel(A({ forma: 'T', a: 6, b: 4, lado: 'e' }), 4 * 10 + 6 * 10) < 1e-12 && rel(A({ forma: 'U', a: 4, b: 5, lado: 'n' }), 140 - 20) < 1e-12,
+     'rectangular 140, en L 120, en T 100 y en U 120 m²');
+  const L = plantaDe({ ...g, forma: 'L', a: 5, b: 4, lado: 'ne' });
+  ok(!dentroDeLosa(L, 12, 9) && dentroDeLosa(L, 12, 3) && dentroDeLosa(L, 2, 9), 'en L con la esquina de arriba a la derecha recortada');
+  ok(validar({ ...modeloPorDefecto(), geom: { ...g, forma: 'L', a: 15, b: 4 } }).length === 1
+     && validar({ ...modeloPorDefecto(), geom: { ...g, forma: 'contorno', contorno: [{ x: 0, y: 0 }, { x: 4, y: 0 }] } }).length === 1,
+     'un recorte mayor que el lado y un contorno de dos vértices no valen');
+  const hz = plantaDe({ ...g, huecos: [{ x: 3, y: 4, bx: 2, by: 1 }] });
+  ok(hz.huecos[0].x0 === 2 && hz.huecos[0].x1 === 4 && hz.huecos[0].y0 === 3.5 && rel(areaLosa(hz), 138) < 1e-12, 'hueco por su centro y medidas');
+  /* esquinas singulares: la entrante de la L, las cuatro de un hueco y las de una zona de canto; no las salientes */
+  const LL = plantaDe({ ...g, forma: 'L', Lx: 18, Ly: 12, a: 6, b: 5, lado: 'ne', huecos: [{ x: 5, y: 5, bx: 1, by: 1 }], zonas: [{ x: 8, y: 3, bx: 2, by: 2, h: 0.9 }] });
+  const es = esquinasSingulares(LL), hay = (x, y, t) => es.some(s => Math.abs(s.x - x) < 1e-9 && Math.abs(s.y - y) < 1e-9 && s.tipo === t);
+  ok(hay(12, 7, 'entrante') && hay(4.5, 4.5, 'entrante') && hay(5.5, 5.5, 'entrante') && hay(7, 2, 'zona') && hay(9, 4, 'zona')
+     && !es.some(s => (s.x === 0 && s.y === 0) || (s.x === 18 && s.y === 7)) && es.length === 1 + 4 + 4,
+     `esquinas singulares: la entrante de la L, las del hueco y las de la zona (${es.length})`);
+  console.log('22 formas → L', A({ forma: 'L', a: 5, b: 4 }), '· T', A({ forma: 'T', a: 6, b: 4 }), '· U', A({ forma: 'U', a: 4, b: 5 }), 'm²');
+}
+
+/* 23 · momento bajo una carga en una losa grande sobre Winkler (Westergaard, carga interior
+       repartida en un círculo de radio a): M = (1 + ν)·P/(4π)·(ln(l/b) + 0,6159), con
+       l = (D/k)^¼ y b el radio equivalente de Westergaard */
+{
+  const nu = 0.2, h = 0.5, D = Dde(30e6, h, nu), k = 20000, P = 1000, c = 0.6;
+  const M = generarMalla({ partes: [{ x0: 0, y0: 0, x1: 24, y1: 24 }], malla: 0.5 }, { pilares: [{ x: 12, y: 12, bx: c, by: c }] },
+                         { refino: 0.1, radioRefino: 1.5 });
+  /* la carga repartida en la huella del pilar, como en la losa */
+  const n = 12, puntos = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) puntos.push({ x: 12 - c / 2 + (i + 0.5) * c / n, y: 12 - c / 2 + (j + 0.5) * c / n, P: P / (n * n) });
+  const r = en(M, calcularPlaca(M, { D, nu, C1: k, C2: 0, puntos }), 12, 12);
+  const l = Math.pow(D / k, 0.25), a = c / Math.sqrt(Math.PI);
+  const b = a < 1.724 * h ? Math.sqrt(1.6 * a * a + h * h) - 0.675 * h : a;
+  const Mw = (1 + nu) * P / (4 * Math.PI) * (Math.log(l / b) + 0.6159);
+  ok(rel(r.mx, Mw) < 0.06 && rel(r.my, Mw) < 0.06, `Westergaard: m ${r.mx.toFixed(1)} frente a ${Mw.toFixed(1)} kN·m/m bajo la carga`);
+  console.log('23 Westergaard, momento →', r.mx.toFixed(1), 'frente a', Mw.toFixed(1), 'kN·m/m');
+}
+
+/* 24 · armado simplificado: en la losa por defecto, el esquema elegido es el más sencillo
+       que no pasa del acero del más ajustado más un 25 %, con la misma malla en x y en y */
+{
+  const R = calcularLosa(modeloPorDefecto());
+  const a = R.arm, orden = ['unica', 'caras', 'refuerzo', 'capas'];
+  const kgDe = e => a.comparacion.find(v => v.esquema === e);
+  const masSencillos = orden.slice(0, orden.indexOf(a.esquema));
+  ok(a.kg <= 1.25 * a.kgAjustado + 1e-6 && masSencillos.every(e => !kgDe(e).ok || kgDe(e).kg > 1.25 * a.kgAjustado),
+     `esquema «${a.esquema}»: ${a.kg.toFixed(0)} kg frente a ${a.kgAjustado.toFixed(0)} kg del más ajustado`);
+  const xy = ['inf', 'sup'].every(cara => { const cs = a.capas.filter(c => c.cara === cara); return cs[0].base === cs[1].base; });
+  ok(xy && a.capas.every(c => c.ok && c.AsTotal >= c.AsMax - 1e-6), 'en cada cara la misma malla en x y en y, y todas las capas cumplen');
+  const m2 = modeloPorDefecto(); m2.normativa.esquema = 'unica';
+  const U = calcularLosa(m2);
+  ok(U.arm.esquema === 'unica' && U.arm.mallas.inf === U.arm.mallas.sup && U.plano.zonas.length === 0, 'pedida la malla única, la misma en las cuatro capas y sin zonas');
+  console.log('24 armado →', a.esquema, `abajo Ø${a.mallas.inf.phi}/${a.mallas.inf.s} · arriba Ø${a.mallas.sup.phi}/${a.mallas.sup.s} ·`,
+    a.comparacion.map(v => `${v.esquema} ${v.kg.toFixed(0)}`).join(' · '), 'kg');
+}
+
+/* 25 · canto calculado: el menor de 5 en 5 cm con el que cumple la estructura */
+{
+  const m = modeloPorDefecto(); m.geom.canto = 'calcular'; m.geom.h = 0.9;
+  const R = calcularLosa(m);
+  const menos = calcularLosa({ ...m, geom: { ...m.geom, canto: 'verificar', h: Math.round((R.h - 0.05) * 100) / 100 } });
+  ok(R.canto && R.canto.ok && cantoCumple(R, true) && !cantoCumple(menos, true),
+     `canto ${R.h.toFixed(2)} m: cumple, y con ${(R.h - 0.05).toFixed(2)} m no (probados ${R.canto.probados.map(p => p.h).join(', ')})`);
+  ok(R.punz.every(z => z.sinArmadura), 'sin cercos de punzonamiento, como se pidió');
+  console.log('25 canto calculado →', R.h.toFixed(2), 'm en', R.canto.probados.length, 'cálculos');
+}
+
+/* ---------- tráfico rodado ---------- */
+const { huellasDe, orientaciones, cargaTotal, galiboDe, validarVehiculo, simetricoAtras } = await import('../src/js/core/losa/vehiculos.js');
+const { VEHICULOS } = await import('../src/js/core/catalogos.js');
+const losaLibre = (Lx, Ly, h, k) => {
+  const m = modeloPorDefecto();
+  Object.assign(m.geom, { forma: 'rect', Lx, Ly, h, D: 0.5, malla: 0.5, canto: 'verificar', zonas: [], huecos: [] });
+  m.cargas = { pilares: [], lineas: [], zonas: [], uniforme: { G: 0, Q: 0 } };
+  Object.assign(m.subsuelo, { modelo: 'balasto', k, sinTraccion: false, borde: false });
+  m.normativa.sadm = 500;
+  return m;
+};
+const rueda = (P, l, b) => ({ id: 'r', nombre: 'Rueda', modo: 'huellas', phi: 1, psi2: 0, q: 0, huellas: [{ x: l / 2, y: 0, l, b, P }] });
+const trafico = (vs, o = {}) => ({ activo: true, vehiculos: vs, zonas: [], direccion: 'ambas', margen: 0, pavimento: 0, paso: null, ...o });
+
+/* 26 · vehículos: ruedas de los ejes, gemelas, gálibo, giros y el catálogo */
+{
+  const v = { nombre: 'Camión', modo: 'ejes', largo: 9, ancho: 2.55, phi: 1.2, psi2: 0.3, q: 0,
+              ejes: [{ x: 1.3, P: 65, via: 2.05, l: 0.2, b: 0.3 }, { x: 6.3, P: 115, via: 1.85, gemelas: true, sep: 0.35, l: 0.2, b: 0.25 }] };
+  const H = huellasDe(v);
+  ok(H.length === 6 && Math.abs(cargaTotal(v) - 180) < 1e-9, 'un eje sencillo y uno de gemelas: 6 ruedas y 180 kN');
+  ok(Math.abs(H[0].x - (4.5 - 1.3)) < 1e-9 && Math.abs(H[0].y - 1.025) < 1e-9 && Math.abs(H[2].P - 115 / 4) < 1e-9,
+     'cada rueda en su sitio desde el centro del vehículo, y las gemelas con la cuarta parte del eje');
+  const G = galiboDe(v), O = orientaciones(v);
+  ok(G.largo === 9 && G.ancho === 2.55 && O.length === 4 && !simetricoAtras(v), 'gálibo dado, y cuatro giros porque no es igual delante y detrás');
+  const o90 = O.find(o => o.ang === 90), h0 = o90.huellas[0];
+  ok(Math.abs(h0.dx + H[0].y) < 1e-9 && Math.abs(h0.dy - H[0].x) < 1e-9 && h0.sx === H[0].b && h0.sy === H[0].l, 'girado 90°: la marcha en +y');
+  ok(orientaciones(VEHICULOS.find(x => x.id === 'cte-e')).length === 2, 'el modelo del CTE, igual delante y detrás: dos giros');
+  ok(VEHICULOS.length >= 30 && VEHICULOS.every(x => !validarVehiculo(x).length), `catálogo de fábrica: ${VEHICULOS.length} vehículos, todos válidos`);
+  ok(validarVehiculo({ nombre: 'x', modo: 'ejes', ejes: [{ x: 1, P: 0, via: 1, l: 0.2, b: 0.2 }] }).length > 0, 'un eje sin carga no vale');
+  console.log('26 vehículos →', VEHICULOS.length, 'en el catálogo');
+}
+
+/* 27 · una rueda en el interior: la envolvente es la del cálculo directo (huella repartida hasta el plano medio) */
+let interior27 = 0;
+{
+  const L = 24, h = 0.3, k = 50000, P = 100;
+  const m = losaLibre(L, L, h, k);
+  m.trafico = trafico([rueda(P, 0.4, 0.4)], { margen: 2 });
+  const R = calcularLosa(m), T = R.trafico, gQ = R.EX.gQ;
+  let jc = 0, dm = 1e9;
+  R.malla.nodos.forEach((nd, j) => { const d = Math.hypot(nd.x - L / 2, nd.y - L / 2); if (d < dm) { dm = d; jc = j; } });
+  const H = hormigon(m.material.hormigon), D = Dde(H.Ecm * 1000, h, 0.2), e = 0.4 + h, pts = [];
+  for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) pts.push({ x: L / 2 - e / 2 + (a + 0.5) * e / 4, y: L / 2 - e / 2 + (b + 0.5) * e / 4, P: P / 16 });
+  const c = en(R.malla, calcularPlaca(R.malla, { D, nu: 0.2, C1: k, C2: 0, puntos: pts }), L / 2, L / 2);
+  interior27 = T.env.E[0][jc];
+  ok(rel(interior27, gQ * c.mx) < 0.03, `momento bajo la rueda ${interior27.toFixed(2)} frente a γQ·${c.mx.toFixed(2)} kN·m/m del cálculo directo`);
+  ok(rel(T.env.p[jc] - R.C.CAR.campos.nodo.p[jc], k * c.w) < 0.02, 'la presión bajo la rueda, k·w del cálculo directo');
+  const z = R.punzRuedas.find(q => q.tipo === 'interior');
+  ok(z && z.beta === 1 && rel(z.VEd, gQ * P) < 1e-9 && z.posicion === 'interior', 'punzonamiento de la rueda interior: VEd = γQ·φ·P y β = 1');
+  console.log('27 rueda interior →', interior27.toFixed(2), 'kN·m/m frente a', (gQ * c.mx).toFixed(2), '·', T.tiempo, 'ms');
+}
+
+/* 28 · con las ruedas hasta el borde manda el borde; y fuera de la zona de circulación no hay nada */
+{
+  const L = 24, h = 0.3, k = 50000;
+  const m = losaLibre(L, L, h, k);
+  m.trafico = trafico([rueda(100, 0.4, 0.4)]);
+  const R = calcularLosa(m), E = R.trafico.env.E;
+  const mx = Math.max(...E[0], ...E[1]);
+  ok(mx > 1.5 * interior27, `rueda en el borde: ${mx.toFixed(1)} kN·m/m, ${(mx / interior27).toFixed(2)} veces el interior`);
+  const m2 = losaLibre(L, L, h, k);
+  m2.trafico = trafico([rueda(100, 0.4, 0.4)], { zonas: [{ x: 3, y: 12, bx: 4, by: 20 }] });
+  const R2 = calcularLosa(m2);
+  let lejos = 0;
+  R2.malla.nodos.forEach((nd, j) => { if (nd.x > 15) lejos = Math.max(lejos, R2.trafico.env.E[0][j], R2.trafico.env.p[j] - R2.C.CAR.campos.nodo.p[j]); });
+  ok(lejos < 1e-6, 'solo por una zona a la izquierda: a la derecha la losa no lo nota');
+  const m3 = losaLibre(6, 6, 0.3, k);
+  m3.trafico = trafico([{ ...rueda(50, 0.2, 0.2), modo: 'ejes', huellas: [], ejes: [{ x: 0.1, P: 50, via: 8, l: 0.2, b: 0.2 }] }]);
+  const R3 = calcularLosa(m3);
+  ok(R3.trafico.vehiculos[0].sinSitio && R3.avisos.some(a => /no cabe/.test(a)), 'un eje de 8 m de vía no cabe en una losa de 6 m: se avisa');
+  console.log('28 borde →', (mx / interior27).toFixed(2), 'veces el interior');
+}
+
+/* 29 · contraste con la fuerza bruta (todas las posiciones de la rejilla): el armado no se queda corto */
+{
+  const m = modeloPorDefecto();
+  Object.assign(m.geom, { forma: 'L', Lx: 9, Ly: 7, a: 3, b: 2.5, lado: 'ne', h: 0.3, D: 0.5, malla: 0.5, canto: 'verificar',
+    zonas: [], huecos: [{ x: 4.5, y: 4.0, bx: 1.0, by: 1.0 }] });
+  m.cargas = { pilares: [{ x: 2, y: 2, bx: 0.4, by: 0.4, G: 300, Q: 100 }], lineas: [], zonas: [], uniforme: { G: 2, Q: 2 } };
+  Object.assign(m.subsuelo, { modelo: 'balasto', k: 30000, sinTraccion: true, borde: false });
+  m.normativa.sadm = 300;
+  const fl = JSON.parse(JSON.stringify(VEHICULOS.find(x => x.id === 'fl2')));
+  m.trafico = trafico([fl]);
+  const t0 = Date.now(); const Rp = calcularLosa(m); const tp = Date.now() - t0;
+  m.trafico = trafico([fl], { _exhaustivo: true });
+  const Rb = calcularLosa(m);
+  const razones = Rp.arm.capas.map((c, i) => c.AsMax / Math.max(Rb.arm.capas[i].AsMax, 1e-9));
+  ok(razones.every(r => r >= 0.97 && r <= 1.25), `armado necesario frente a la fuerza bruta: ${razones.map(r => r.toFixed(3)).join(' · ')}`);
+  const pp = Rp.trafico.vehiculos[0].punz, pb = Rb.trafico.vehiculos[0].punz;
+  ok(pp && pb && rel(pp.vEd / pp.vRd, pb.vEd / pb.vRd) < 0.02, `punzonamiento bajo las ruedas ${(pp.vEd / pp.vRd).toFixed(3)} frente a ${(pb.vEd / pb.vRd).toFixed(3)}`);
+  ok(Rp.trafico.vehiculos[0].posiciones < Rb.trafico.vehiculos[0].posiciones / 5, `${Rp.trafico.vehiculos[0].posiciones} posiciones en vez de ${Rb.trafico.vehiculos[0].posiciones}`);
+  console.log('29 contraste →', razones.map(r => r.toFixed(3)).join(' · '), '·', tp, 'ms');
+}
+
+/* 30 · proyecto anterior sin tráfico, validación y canto calculado con tráfico */
+{
+  const ant = migrar({ modulo: 'losa', esquema: 3, geom: { forma: 'rect', Lx: 10, Ly: 8, h: 0.5, D: 1, malla: 0.5 } });
+  ok(ant.esquema === ESQUEMA && ant.trafico && ant.trafico.activo === false && Array.isArray(ant.trafico.vehiculos), 'un proyecto del esquema 3 abre con el tráfico apagado');
+  const m = modeloPorDefecto();
+  m.trafico = trafico([]);
+  ok(validar(m).some(e => /al menos un vehículo/.test(e)), 'con el tráfico encendido y sin vehículos, se avisa');
+  m.trafico = trafico([JSON.parse(JSON.stringify(VEHICULOS.find(x => x.id === 'camion-3e')))]);
+  m.geom.canto = 'calcular'; m.geom.h = 0.6;
+  const R = calcularLosa(m), R0 = calcularLosa({ ...m, trafico: { ...m.trafico, activo: false } });
+  ok(R.canto.ok && R.h >= R0.h - 1e-9 && cantoCumple(R, true), `canto con el camión ${R.h.toFixed(2)} m, sin él ${R0.h.toFixed(2)} m`);
+  console.log('30 canto con tráfico →', R.h.toFixed(2), 'm (sin tráfico', R0.h.toFixed(2), 'm)');
 }
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);

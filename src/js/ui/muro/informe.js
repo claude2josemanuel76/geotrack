@@ -23,6 +23,7 @@ import { textoBarras } from '../../core/muro/seccion.js';
 import { areaPorMetro, cuantiasMinimas, GAMMA_C, GAMMA_S } from '../../core/muro/materiales.js';
 import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida, momentoResistente,
          fuerzasMuroSVG, circuloMuroSVG } from './dibujos.js';
+import { abajo } from '../../core/formato.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -222,6 +223,25 @@ function datosMuro(R, m) {
 /* ============================================================
    2 · Resultados: la sección y las fuerzas
    ============================================================ */
+/* Los cantos probados en el dimensionado automático, con su ancho, su armado y su coste. */
+function optimizacion(D) {
+  const alt = D.alternativas;
+  if (!alt || alt.length < 2) return '';
+  const P = D.precios;
+  let s = `<h3>Canto y ancho de la zapata</h3>`;
+  s += `<p>Desde el menor canto con el que puntera y talón no necesitan armadura de cortante y el alzado se ancla, `
+     + `se han probado cantos mayores, cada uno con el menor ancho que cumple la estabilidad y con su armado. Se `
+     + `queda el que cuesta menos.</p>`;
+  s += tabla(['Canto (m)', 'Ancho B (m)', 'Vuelo / canto', 'Hormigón (m³/m)', 'Acero (kg/m)', 'Coste relativo'],
+    alt.map((a, i) => [(i === D.elegida ? '► ' : '') + f2(a.hz), f2(a.B), f1(a.esbeltez), f2(a.hormigon), f1(a.acero),
+      f2(a.coste / alt[D.elegida].coste)]), 'numerica');
+  s += `<p class="nota">Coste con precios de referencia, que solo sirven para comparar: hormigón ${f0(P.hormigon)} €/m³, `
+     + `limpieza ${f0(P.limpieza)} €/m³, acero ${f2(P.acero)} €/kg, encofrado ${f0(P.encofrado)} €/m² y excavación de la `
+     + `zanja ${f0(P.excavacion)} €/m³. Vuelo / canto: el mayor de puntera y talón entre el canto; hasta 2 la zapata es `
+     + `rígida.</p>`;
+  return s;
+}
+
 function fuerzas(R, m) {
   const { G, V } = R;
   let s = `<h2>Resultados del análisis</h2>`;
@@ -231,6 +251,7 @@ function fuerzas(R, m) {
     s += R.dims.ok
       ? `<p>Dimensiones obtenidas por el programa: las más ajustadas que cumplen todas las comprobaciones, con la `
         + `zapata y el alzado sin armadura de cortante. Manda ${esc(R.dims.gobierna)}.</p>`
+        + optimizacion(R.dims)
       : `<p>No se ha encontrado una geometría que lo cumpla todo: se presenta la mejor de las probadas.</p>`;
   }
 
@@ -259,14 +280,14 @@ function estabilidad(R, m) {
     const adm = V.hund.modo === 'admisible';
     s += `<h3>Resumen por situación</h3>`;
     s += tabla(['Situación', 'Vuelco', 'Deslizamiento', 'e (m)', 'σmáx (kPa)', adm ? 'σmed (kPa)' : 'Hundimiento'],
-      V.porFase.map(f => [FASE[f.fase], f2(f.vuelco.FS), f2(f.desliz.FS), f2(Math.abs(f.base.e)),
-                          f1(f.base.smax), adm ? f1(f.base.sigmaMed) : f2(f.hund.FS)]), 'numerica');
+      V.porFase.map(f => [FASE[f.fase], abajo(f.vuelco.FS), abajo(f.desliz.FS), f2(Math.abs(f.base.e)),
+                          f1(f.base.smax), adm ? f1(f.base.sigmaMed) : abajo(f.hund.FS)]), 'numerica');
   }
 
   s += `<h3>Vuelco alrededor de la punta</h3>` + lista([
     ['Momento estabilizador', f1(V.vuelco.Mstb) + ' kN·m/m'],
     ['Momento volcador', f1(V.vuelco.Mdst) + ' kN·m/m'],
-    ['Seguridad', `FS = ${f2(V.vuelco.FS)} · exigido ${f2(EX.vuelco)} · ${cumple(V.vuelco.ok)}`],
+    ['Seguridad', `FS = ${abajo(V.vuelco.FS)} · exigido ${f2(EX.vuelco)} · ${cumple(V.vuelco.ok)}`],
   ]);
 
   const D = V.desliz, Dd = D.diente, h = m.hip;
@@ -291,9 +312,9 @@ function estabilidad(R, m) {
         : `N·tan(${f2(h.deltaBase)}·φ′)` + (h.adhBase > 0 ? ` + ${f2(h.adhBase)}·c′·L` : ''))
         + (D.und || h.adhBase > 0 ? `, L = ${f2(Dd.Lp)} m` : '')],
       ['Resistencia de las tierras de delante', f1(D.Rfrente) + ' kN/m'],
-      ['Seguridad', isFinite(D.FS) ? `FS = ${f2(D.FS)} · exigido ${f2(EX.desliz)} · ${cumple(D.ok)}`
+      ['Seguridad', isFinite(D.FS) ? `FS = ${abajo(D.FS)} · exigido ${f2(EX.desliz)} · ${cumple(D.ok)}`
         : `T ≤ 0: el muro no puede subir por el plano · ${cumple(true)}`],
-      ['Sin contar el diente', `por la cara inferior de la zapata, FS = ${f2(D.sinDiente.FS)}`],
+      ['Sin contar el diente', `por la cara inferior de la zapata, FS = ${abajo(D.sinDiente.FS)}`],
     ]);
   } else s += `<h3>Deslizamiento</h3>` + lista([
     ['Estrato de la base', D.suelo + (D.und ? ', a corto plazo con cu' : '')],
@@ -301,7 +322,7 @@ function estabilidad(R, m) {
     ['Resistencia de la base', f1(D.Rbase) + ' kN/m'],
     ['Resistencia de las tierras de delante', f1(D.Rfrente) + ' kN/m'],
     ['Fuerza que hace deslizar', f1(D.H) + ' kN/m'],
-    ['Seguridad', `FS = ${f2(D.FS)} · exigido ${f2(EX.desliz)} · ${cumple(D.ok)}`],
+    ['Seguridad', `FS = ${abajo(D.FS)} · exigido ${f2(EX.desliz)} · ${cumple(D.ok)}`],
   ]);
 
   const B0 = V.base;
@@ -348,7 +369,7 @@ function estabilidad(R, m) {
       ...(Hd.und ? [] : [['Factores de inclinación', `iq ${f2(Hd.iq)} · ic ${f2(Hd.ic)} · iγ ${f2(Hd.ig)}`]]),
       ['Carga de hundimiento', `qh = ${f1(Hd.qh)} kPa`],
       ['Tensión actuante', `V/B* = ${f1(Hd.sigmaRef)} kPa`],
-      ['Seguridad', `FS = ${f2(Hd.FS)} · exigido ${f2(EX.hund)} · ${cumple(Hd.ok)}`],
+      ['Seguridad', `FS = ${abajo(Hd.FS)} · exigido ${f2(EX.hund)} · ${cumple(Hd.ok)}`],
     ]);
   }
 
@@ -358,7 +379,7 @@ function estabilidad(R, m) {
       ['Método', 'Bishop simplificado; el muro desliza con el terreno como un cuerpo rígido'],
       ['Círculo pésimo', `centro x = ${f2(R.glob.xc)} m, y = ${f2(R.glob.yc)} m · radio ${f2(R.glob.R)} m`],
       ['Situación', FASE[R.glob.fase] || '—'],
-      ['Seguridad', `FS = ${f2(R.glob.FS)} · exigido ${f2(EX.glo)} · ${cumple(R.glob.FS >= EX.glo)}`],
+      ['Seguridad', `FS = ${abajo(R.glob.FS)} · exigido ${f2(EX.glo)} · ${cumple(R.glob.FS >= EX.glo)}`],
     ]);
     s += `<p class="nota">Centro medido desde la punta de la puntera hacia el trasdós (x) y desde la cara `
        + `inferior de la zapata hacia arriba (y).</p>`;
@@ -379,7 +400,7 @@ function figurasEstabilidad(R, m) {
     + (R.V.desliz.diente ? '; en trazos, la superficie de deslizamiento con diente (CTE DB SE-C, figura 6.15).' : '.'));
   if (R.glob) {
     s += figura(() => circuloMuroSVG(m, R, { alto: 470 }), 3,
-      `Círculo pésimo de la estabilidad global (Bishop simplificado), FS = ${f2(R.glob.FS)}.`);
+      `Círculo pésimo de la estabilidad global (Bishop simplificado), FS = ${abajo(R.glob.FS)}.`);
   }
   return s;
 }
@@ -413,10 +434,19 @@ function alzado(R, m) {
     ['Vertical del trasdós', textoBarras(v), f0(areaPorMetro(v.phi, v.s)), 'toda la altura, con patilla en la zapata'],
     ...(Az.refuerzo ? [['Refuerzo de arranque, trasdós', textoBarras(Az.refuerzo),
       f0(areaPorMetro(Az.refuerzo.phi, Az.refuerzo.s)), `intercalado, hasta ${f2(Az.refuerzo.h)} m sobre la zapata`]] : []),
-    ['Vertical de la cara vista', textoBarras(Az.frente), f0(Az.frente.As), 'toda la altura, 30 % de la mínima'],
+    ['Vertical de la cara vista', textoBarras(Az.frente), f0(Az.frente.As),
+      (Az.frente.phi === v.phi && Az.frente.s === v.s ? 'igual que el trasdós' : 'a la separación del trasdós')
+      + `, toda la altura (mínima ${f0(Az.AsFrenteMin)} mm²/m)`],
     ...(Az.horiz ? [['Horizontal, en cada cara', textoBarras(Az.horiz), f0(Az.horiz.As),
       `cuantía total ${f1(1000 * Az.rhoH)} ‰` + (m.hip.juntas ? ', con juntas a 7,5 m o menos' : '')]] : []),
+    ...(Az.coronacion ? [['Coronación, longitudinal', `${Az.coronacion.n} Ø${Az.coronacion.phi}`, '—',
+      `en las esquinas de las patillas de ${f0(Az.coronacion.patilla)} mm de las dos caras`]] : []),
   ]);
+  s += `<p class="nota">Armado unificado: la cara vista, la horizontal, la parrilla de la zapata y su reparto `
+     + `van a la separación de la vertical del trasdós (${String(Az.vertical.s).replace('.', ',')} cm en el arranque) `
+     + `o a su doble o su mitad, para que las barras se aten en los mismos puntos y las esperas caigan sobre las `
+     + `de la zapata. Las verticales de las dos caras se doblan en patilla hacia la otra cara en la coronación y `
+     + `dos redondos longitudinales cierran la cabeza.</p>`;
 
   const iB = Az.s.length - 1;
   s += `<h3>Sección de arranque</h3>` + lista([
@@ -457,8 +487,7 @@ function zapata(R, m) {
   s += tabla(['Posición', 'Armadura', 'As (mm²/m)', 'Necesaria (mm²/m)'], [
     ['Inferior, transversal', textoBarras(Z.inferior), f0(Z.inferior.As), f0(Z.inferior.nec)],
     ['Superior, transversal', textoBarras(Z.superior), f0(Z.superior.As), f0(Z.superior.nec)],
-    ['Reparto inferior, longitudinal', textoBarras(Z.repartoInf), f0(Z.repartoInf && Z.repartoInf.As), '—'],
-    ['Reparto superior, longitudinal', textoBarras(Z.repartoSup), f0(Z.repartoSup && Z.repartoSup.As), '—'],
+    ['Reparto longitudinal, cada cara', textoBarras(Z.repartoInf), f0(Z.repartoInf && Z.repartoInf.As), '—'],
   ]);
   s += `<p class="nota">Cantos útiles de ${f0(Z.inferior.d)} mm abajo y ${f0(Z.superior.d)} mm arriba, con `
      + `${f0(mat.recZ)} mm de recubrimiento. Cuantía geométrica mínima de ${f1(1000 * cm.zapataCara)} ‰ en cada `
@@ -475,7 +504,7 @@ function mediciones(R, m) {
   const med = R.med, mat = R.V.ctx.mat, L = +m.geom.L || 0;
   let s = `<h2>Mediciones por metro de muro</h2>`;
   s += tabla(['Partida', 'Armadura', 'Barras por metro', 'Longitud (m)', 'Peso (kg/m)'],
-    med.partidas.map(p => [p.nombre, textoBarras(p), f2(p.porMetro), f2(p.largo), f1(p.kg)]), 'numerica');
+    med.partidas.map(p => [p.nombre, p.s ? textoBarras(p) : `${f0(p.porMetro)} Ø${p.phi}`, f2(p.porMetro), f2(p.largo), f1(p.kg)]), 'numerica');
   const kgBarras = med.partidas.reduce((a, p) => a + p.kg, 0);
   s += lista([
     ['Acero en barras', f1(kgBarras) + ' kg/m'],

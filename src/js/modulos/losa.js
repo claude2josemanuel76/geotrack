@@ -7,18 +7,22 @@
    de los pilares. El modelo es el programa «Losa» de GEO5. La
    interfaz es la de la hinca: lo común vive en ui/comun.js.
    ============================================================ */
-import { SUELOS } from '../core/catalogos.js';
+import { SUELOS, VEHICULOS, vehiculoPorId } from '../core/catalogos.js';
 import { modeloPorDefecto, migrar, validar, ESQUEMA, pilar } from '../core/losa/modelo.js';
 import { calcularLosa, exigenciasLosa } from '../core/losa/calculo.js';
 import { generarMalla } from '../core/losa/malla.js';
+import { FORMAS, plantaDe } from '../core/losa/planta.js';
 import { HORMIGONES, ACEROS_ARMAR, AMBIENTES, DIAMETROS, hormigon, acero, ambiente } from '../core/muro/materiales.js';
 import { textoBarras } from '../core/muro/seccion.js';
-import { plantaLosa, mapaLosa, planoArmadoLosa, corteLosa } from '../ui/losa/dibujos.js';
+import { plantaLosa, mapaLosa, planoArmadoLosa, corteLosa, seccionLosa, dibujoVehiculo, traficoLosa, colorVehiculo } from '../ui/losa/dibujos.js';
+import { GRUPOS_VEHICULO, vehiculoNuevo, copiaVehiculo, cargaTotal } from '../core/losa/vehiculos.js';
 import { corte, cortesPropuestos } from '../core/losa/cortes.js';
 import { informeLosa } from '../ui/losa/informe.js';
 import { S, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, ayuda, seccion, cuerpo,
          comprobaciones, dato, aviso, marcarSucio, pintarPaso, alCambiar } from '../ui/comun.js';
 import { tablaEstratos } from '../ui/estratos.js';
+import { bloqueFichas, traerTerreno } from '../ui/fichas.js';
+import { abajo } from '../core/formato.js';
 
 /* ============================================================
    Pasos
@@ -29,6 +33,7 @@ const PASOS = [
   { id: 'terreno',   t: 'Terreno',   pinta: pasoTerreno },
   { id: 'subsuelo',  t: 'Subsuelo',  pinta: pasoSubsuelo },
   { id: 'cargas',    t: 'Cargas',    pinta: pasoCargas },
+  { id: 'trafico',   t: 'Tráfico',   pinta: pasoTrafico },
   { id: 'material',  t: 'Material',  pinta: pasoMaterial },
   { id: 'normativa', t: 'Criterios', pinta: pasoNormativa },
 ].map((p, i) => ({ ...p, n: i + 1 }));
@@ -91,31 +96,110 @@ function tablaFilas(c, filas, columnas, nueva, textoAñadir, o = {}) {
 }
 
 const RECT = [['x0 (m)', 'x0', 70], ['y0 (m)', 'y0', 70], ['x1 (m)', 'x1', 70], ['y1 (m)', 'y1', 70]];
+/* huecos y zonas, por su centro y sus medidas, como los pilares */
+const CENTRO = [['x (m)', 'x', 64], ['y (m)', 'y', 64], ['bx (m)', 'bx', 64], ['by (m)', 'by', 64]];
+
+/* medidas y posición de cada forma de plantilla */
+const MEDIDAS_FORMA = {
+  L: { lado: ['Esquina recortada', [['ne', 'Arriba a la derecha'], ['no', 'Arriba a la izquierda'], ['se', 'Abajo a la derecha'], ['so', 'Abajo a la izquierda']]],
+       a: 'Recorte en x, a (m)', b: 'Recorte en y, b (m)' },
+  T: { lado: ['Lado del ala', [['n', 'Arriba'], ['s', 'Abajo'], ['e', 'A la derecha'], ['o', 'A la izquierda']]],
+       a: 'Ancho del alma, a (m)', b: 'Canto del ala, b (m)' },
+  U: { lado: ['Lado abierto', [['n', 'Arriba'], ['s', 'Abajo'], ['e', 'A la derecha'], ['o', 'A la izquierda']]],
+       a: 'Ancho de la entalla, a (m)', b: 'Profundidad de la entalla, b (m)' },
+};
 
 function pasoGeometria(c) {
   const g = S.m.geom;
   titulo(c, 'Planta y canto',
-    'La planta es la unión de los rectángulos, menos los huecos; coordenadas en metros. Las formas en L, T o U '
-    + 'se componen con varios rectángulos.');
+    'Elige la forma de la planta y da sus medidas, en metros, con el origen en la esquina inferior izquierda. '
+    + 'La vista Planta la dibuja al momento, con los pilares encima.');
   const r = rejilla(c);
-  campo(r, 'Canto de la losa (m)', g, 'h', { tipo: 'number', paso: '0.05' });
-  campo(r, 'Cara inferior bajo el terreno (m)', g, 'D', { tipo: 'number', paso: '0.1' });
-  campo(r, 'Tamaño de la malla (m)', g, 'malla', { tipo: 'number', paso: '0.05' });
-  subtitulo(c, 'Rectángulos de la losa');
-  tablaFilas(c, g.partes, RECT, () => ({ x0: 0, y0: 0, x1: 4, y1: 4 }), 'Añadir rectángulo');
-  subtitulo(c, 'Contorno con lados inclinados');
-  g.poligono = g.poligono || [];
-  tablaFilas(c, g.poligono, [['x (m)', 'x', 80], ['y (m)', 'y', 80]],
-    f => (f.length ? { x: +f[f.length - 1].x + 2, y: +f[f.length - 1].y } : { x: 0, y: 0 }), 'Añadir vértice');
-  ayuda(c, 'Vértices de un polígono, en orden, que se suma a los rectángulos. La malla escalona los lados inclinados '
-    + 'a su paso, con el terreno y las cargas de cada elemento en la parte que queda dentro.');
+  const formas = [...FORMAS, ...(g.forma === 'rectangulos' ? [['rectangulos', 'Varios rectángulos (proyecto anterior)']] : [])];
+  campo(r, 'Forma de la planta', g, 'forma', { ancho: true, opciones: formas }).addEventListener('input', () => {
+    /* el contorno empieza con el rectángulo de las medidas que había */
+    if (g.forma === 'contorno' && !(g.contorno || []).length) {
+      const Lx = +g.Lx || 10, Ly = +g.Ly || 8;
+      g.contorno = [{ x: 0, y: 0 }, { x: Lx, y: 0 }, { x: Lx, y: Ly }, { x: 0, y: Ly }];
+    }
+    if (['L', 'T', 'U'].includes(g.forma)) {
+      const lados = MEDIDAS_FORMA[g.forma].lado[1].map(([v]) => v);
+      if (!lados.includes(g.lado)) g.lado = lados[0];
+    }
+    pintarPaso();
+  });
+  if (['rect', 'L', 'T', 'U'].includes(g.forma)) {
+    campo(r, 'Largo en x, Lx (m)', g, 'Lx', { tipo: 'number', paso: '0.05' });
+    campo(r, 'Ancho en y, Ly (m)', g, 'Ly', { tipo: 'number', paso: '0.05' });
+    const F = MEDIDAS_FORMA[g.forma];
+    if (F) {
+      campo(r, F.lado[0], g, 'lado', { opciones: F.lado[1] });
+      campo(r, F.a, g, 'a', { tipo: 'number', paso: '0.05' });
+      campo(r, F.b, g, 'b', { tipo: 'number', paso: '0.05' });
+    }
+  } else if (g.forma === 'contorno') {
+    g.contorno = g.contorno || [];
+    subtitulo(c, 'Vértices del contorno');
+    tablaFilas(c, g.contorno, [['x (m)', 'x', 80], ['y (m)', 'y', 80]],
+      f => (f.length ? { x: +f[f.length - 1].x + 2, y: +f[f.length - 1].y } : { x: 0, y: 0 }), 'Añadir vértice');
+    ayuda(c, 'En orden, recorriendo el contorno. Con lados inclinados, la malla los escalona a su paso y cuenta en cada '
+      + 'elemento el terreno y las cargas de la parte que queda dentro.');
+  } else {
+    subtitulo(c, 'Rectángulos de la losa');
+    tablaFilas(c, g.partes = g.partes || [], RECT, () => ({ x0: 0, y0: 0, x1: 4, y1: 4 }), 'Añadir rectángulo');
+    subtitulo(c, 'Polígono que se suma a los rectángulos');
+    tablaFilas(c, g.poligono = g.poligono || [], [['x (m)', 'x', 80], ['y (m)', 'y', 80]],
+      f => (f.length ? { x: +f[f.length - 1].x + 2, y: +f[f.length - 1].y } : { x: 0, y: 0 }), 'Añadir vértice');
+  }
+
+  subtitulo(c, 'Canto');
+  const rc = rejilla(c);
+  campo(rc, 'El canto', g, 'canto', { ancho: true, opciones: [['verificar', 'Lo doy yo y se comprueba'],
+    ['calcular', 'Lo calcula el programa: el menor que cumple']] }).addEventListener('input', () => pintarPaso());
+  const calcula = g.canto === 'calcular';
+  campo(rc, calcula ? 'Canto de partida (m)' : 'Canto de la losa h (m)', g, 'h', { tipo: 'number', paso: '0.05' });
+  campo(rc, 'Cara inferior bajo el terreno D (m)', g, 'D', { tipo: 'number', paso: '0.1' });
+  campo(rc, 'Tamaño de la malla (m)', g, 'malla', { tipo: 'number', paso: '0.05' });
+  if (calcula) {
+    const d = document.createElement('div');
+    d.style.cssText = 'margin-top:8px';
+    casilla(d, 'Sin armadura de punzonamiento (sin cercos)', g, 'sinCercos');
+    c.appendChild(d);
+    ayuda(c, 'Se prueban cantos de 5 en 5 cm, de 0,30 a 2,50 m, y se queda el menor con el que cumplen la flexión, la '
+      + 'fisuración, el cortante y el punzonamiento. El terreno se comprueba luego con ese canto.').style.marginTop = '6px';
+    const Rc = S.R && S.R.canto;
+    if (Rc && !S.caducado) resumen(c, 'Del último cálculo', [
+      ['Canto', `${f2(Rc.h)} m${Rc.ok ? '' : ' (no cumple ni así)'}`],
+      ['Probados', Rc.probados.map(p => `${f2(p.h)}${p.trafico ? ' con tráfico' : ''} ${p.ok ? '✓' : '✗'}`).join(' · ')],
+    ]);
+  }
+
   subtitulo(c, 'Huecos');
-  tablaFilas(c, g.huecos, RECT, () => ({ x0: 1, y0: 1, x1: 2, y1: 2 }), 'Añadir hueco');
+  tablaFilas(c, g.huecos = g.huecos || [], CENTRO, () => ({ x: 2, y: 2, bx: 1, by: 1 }), 'Añadir hueco');
+  ayuda(c, 'Por su centro (x, y) y sus medidas (bx, by), como los pilares.');
   subtitulo(c, 'Zonas de canto distinto');
   g.zonas = g.zonas || [];
-  tablaFilas(c, g.zonas, [...RECT, ['h (m)', 'h', 64]], () => ({ x0: 1, y0: 1, x1: 3, y1: 3, h: +g.h + 0.3 }), 'Añadir zona');
-  ayuda(c, 'Recrecidos bajo pilares, bandas bajo muros o fosos de ascensor: la cara superior sigue a la cota general y la '
-    + 'inferior baja lo que crece el canto. Un recrecido bajo pilares se comprueba también a punzonamiento por fuera.');
+  tablaFilas(c, g.zonas, [...CENTRO, ['h (m)', 'h', 60]], () => ({ x: 2, y: 2, bx: 2, by: 2, h: Math.round((+g.h + 0.3) * 100) / 100 }), 'Añadir zona');
+  const pil = S.m.cargas.pilares || [];
+  if (pil.length) {
+    const bt = document.createElement('button');
+    bt.className = 'accion'; bt.textContent = 'Un recrecido bajo cada pilar';
+    bt.style.cssText = 'margin:6px 0';
+    bt.title = 'Añade una zona de canto bajo cada pilar que aún no la tenga';
+    bt.onclick = () => {
+      const hz = Math.round((+g.h + 0.3) * 100) / 100;
+      pil.forEach(p => {
+        if (g.zonas.some(z => Math.abs(+z.x - +p.x) < 1e-6 && Math.abs(+z.y - +p.y) < 1e-6)) return;
+        const lado = Math.round((Math.max(+p.bx, +p.by) + 2 * (+g.h + 0.3)) * 20) / 20;
+        g.zonas.push({ x: +p.x, y: +p.y, bx: lado, by: lado, h: hz });
+      });
+      marcarSucio(); pintarPaso(); alCambiar();
+    };
+    c.appendChild(bt);
+  }
+  ayuda(c, 'Recrecidos bajo pilares, bandas bajo muros o fosos de ascensor, por su centro y medidas: la cara superior sigue '
+    + 'a la cota general y la inferior baja lo que crece el canto. Un recrecido bajo pilares se comprueba también a '
+    + 'punzonamiento por fuera.');
   ayuda(c, 'La malla se afina sola alrededor de pilares y pilotes, a la mitad del tamaño elegido.').style.marginTop = '8px';
 }
 
@@ -131,6 +215,15 @@ function pasoTerreno(c) {
   campo(r, 'Nivel freático bajo la superficie (m)', S.m.agua, 'nf', { tipo: 'number', paso: '0.1' });
   ayuda(c, 'Si el agua queda por encima de la cara inferior de la losa, empuja hacia arriba (subpresión): se descuenta '
     + 'de la presión sobre el terreno, carga la losa y se comprueba el equilibrio, 0,9·G ≥ U (CTE 7.4.3).').style.marginTop = '8px';
+  bloqueFichas(c, {
+    titulo: 'Terreno de una ficha',
+    texto: 'Trae el perfil y el agua de una ficha de cimentación del módulo de zapatas, o su tensión admisible '
+      + '(que vale para una cimentación de tamaño parecido: en una losa grande suele mandar el asiento).',
+    acciones: [
+      { t: 'Traer el terreno', f: f => traerTerreno(S.m, f, nf => { S.m.agua.nf = nf; }) },
+      { t: 'Usar su σadm', f: f => { if (f.sadm > 0) S.m.normativa.sadm = f.sadm; } },
+    ],
+  });
 }
 
 function pasoSubsuelo(c) {
@@ -248,6 +341,218 @@ function pasoCargas(c) {
   tablaFilas(c, k.zonas, CARGA, () => ({ x0: 0, y0: 0, x1: 2, y1: 2, G: 10, Q: 5 }), 'Añadir zona');
 }
 
+/* ---------- tráfico rodado ---------- */
+const boton = (t, f, titulo) => {
+  const b = document.createElement('button');
+  b.className = 'accion'; b.type = 'button'; b.textContent = t;
+  if (titulo) b.title = titulo;
+  b.onclick = f;
+  return b;
+};
+
+function pasoTrafico(c) {
+  const T = S.m.trafico = S.m.trafico || { activo: false, vehiculos: [], zonas: [], direccion: 'ambas', margen: 0, pavimento: 0, paso: null };
+  T.vehiculos = T.vehiculos || []; T.zonas = T.zonas || [];
+  titulo(c, 'Tráfico rodado',
+    'Vehículos que circulan por encima de la losa. El programa coloca cada uno en todas las posiciones en que cabe, '
+    + 'a lo largo de x y de y y en los dos sentidos, y se queda con lo peor de cada punto: momentos, presión sobre el '
+    + 'terreno, cortante, y punzonamiento bajo las ruedas y en los pilares. Los vehículos se comprueban de uno en uno.');
+  const d = document.createElement('div');
+  d.style.cssText = 'margin:2px 0 8px';
+  casilla(d, 'Comprobar el tráfico rodado sobre la losa', T, 'activo').addEventListener('change', () => pintarPaso());
+  c.appendChild(d);
+  if (!T.activo) {
+    ayuda(c, 'Con la casilla marcada, aquí se eligen los vehículos (del catálogo o propios: camiones, carretillas, grúas, '
+      + 'maquinaria, cualquier disposición de ruedas, orugas o estabilizadores) y por dónde circulan.');
+    return;
+  }
+
+  subtitulo(c, 'Vehículos');
+  const fila = document.createElement('div');
+  fila.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px';
+  const sel = document.createElement('select');
+  sel.setAttribute('aria-label', 'Vehículo del catálogo');
+  sel.style.cssText = 'flex:1 1 320px;min-width:0';
+  GRUPOS_VEHICULO.forEach(gr => {
+    const vs = VEHICULOS.filter(v => v.grupo === gr);
+    if (!vs.length) return;
+    const og = document.createElement('optgroup');
+    og.label = gr;
+    vs.forEach(v => { const op = document.createElement('option'); op.value = v.id; op.textContent = v.nombre; og.appendChild(op); });
+    sel.appendChild(og);
+  });
+  fila.append(sel,
+    boton('Añadir del catálogo', () => { const v = vehiculoPorId(sel.value); if (!v) return; T.vehiculos.push(copiaVehiculo(v)); marcarSucio(); pintarPaso(); }),
+    boton('Vehículo propio', () => { T.vehiculos.push(vehiculoNuevo()); marcarSucio(); pintarPaso(); },
+      'Uno nuevo para definir a mano: por ejes o por huellas libres'));
+  c.appendChild(fila);
+  if (!T.vehiculos.length) ayuda(c, 'Elige un vehículo del catálogo o define uno propio.');
+  T.vehiculos.forEach((v, i) => fichaVehiculo(c, v, i, T));
+
+  subtitulo(c, 'Por dónde circulan');
+  const r = rejilla(c);
+  campo(r, 'Sentido de la marcha', T, 'direccion', { ancho: true, opciones: [
+    ['ambas', 'A lo largo de x y de y, en los dos sentidos'], ['x', 'Solo a lo largo de x'], ['y', 'Solo a lo largo de y']] });
+  campo(r, 'Distancia mínima de las ruedas al borde (m)', T, 'margen', { tipo: 'number', paso: '0.05' });
+  campo(r, 'Pavimento sobre la losa (m)', T, 'pavimento', { tipo: 'number', paso: '0.01' });
+  campo(r, 'Paso entre posiciones calculadas (m)', T, 'paso', { tipo: 'number', paso: '0.25', marcador: 'automático' });
+  subtitulo(c, 'Zonas de circulación');
+  const caja = cajaLosaActual();
+  tablaFilas(c, T.zonas, CENTRO, () => ({ x: caja ? Math.round((caja.x0 + caja.x1) * 50) / 100 : 5,
+    y: caja ? Math.round((caja.y0 + caja.y1) * 50) / 100 : 5, bx: 3, by: caja ? Math.round((caja.y1 - caja.y0) * 100) / 100 : 10 }),
+    'Añadir zona de circulación');
+  ayuda(c, 'Sin zonas, los vehículos pueden ir por toda la losa; con zonas (por su centro y medidas), solo por ellas: un carril, '
+    + 'la banda de 5 m de los bomberos, el pasillo de las carretillas. Las ruedas no pisan huecos, y ni ellas ni el gálibo del '
+    + 'vehículo pisan pilares ni muros.');
+  ayuda(c, 'Cada huella se reparte a 45° por el pavimento y hasta el plano medio de la losa. Las posiciones se calculan con la '
+    + 'misma rigidez que la losa sin tráfico, y entre dos posiciones el vehículo se traslada con su efecto, así que la envolvente '
+    + 'no deja huecos. La carga repartida de cada vehículo actúa a la vez en las zonas de circulación, además de las cargas del '
+    + 'paso anterior. El tráfico entra en el armado, la fisuración (con su ψ2), el cortante, el punzonamiento y la presión sobre '
+    + 'el terreno; no en los asientos ni en la distorsión entre pilares, que son de las cargas que se quedan.').style.marginTop = '8px';
+  const RT = S.R && S.R.trafico;
+  if (RT && !S.caducado) resumen(c, 'Del último cálculo', RT.vehiculos.map(vh => [vh.nombre, vh.sinSitio ? 'no cabe en la losa'
+    : `${vh.posiciones} posiciones calculadas de ${vh.posibles} posibles · paso ${f2(vh.paso)} m`
+      + (vh.punz ? ` · punzonamiento bajo las ruedas ${f0(100 * vh.punz.vEd / vh.punz.vRd)} %` : '')]).concat([['Tiempo', `${f1(RT.tiempo / 1000)} s`]]));
+}
+
+function cajaLosaActual() {
+  try {
+    const g = plantaDe(S.m.geom);
+    const xs = (g.partes || []).flatMap(r => [+r.x0, +r.x1]), ys = (g.partes || []).flatMap(r => [+r.y0, +r.y1]);
+    if (!xs.length) return null;
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  } catch { return null; }
+}
+
+/* De ejes a huellas sueltas, para no empezar de cero al cambiar de modo. */
+function huellasDesdeEjes(v) {
+  const out = [];
+  (v.ejes || []).forEach(e => {
+    const via = +e.via || 0, gem = !!e.gemelas, sep = Math.max(+e.sep || 0.35, +e.b || 0.2);
+    const lados = via > 0 ? [via / 2, -via / 2] : [0], porLado = gem ? [sep / 2, -sep / 2] : [0];
+    lados.forEach(yl => porLado.forEach(yg => out.push({ x: +e.x, y: Math.round((yl + yg) * 1000) / 1000, l: +e.l, b: +e.b,
+      P: Math.round((+e.P / (lados.length * porLado.length)) * 100) / 100 })));
+  });
+  return out;
+}
+
+/* La ficha de un vehículo: sus datos, sus ejes o huellas y su planta, que se redibuja al teclear. */
+function fichaVehiculo(c, v, i, T) {
+  const caja = document.createElement('div');
+  caja.className = 'ficha-vehiculo';
+  caja.style.borderLeftColor = colorVehiculo(i);
+  const cab = document.createElement('div');
+  cab.className = 'ficha-cab';
+  const num = document.createElement('b');
+  num.textContent = `${i + 1}`;
+  num.style.color = colorVehiculo(i);
+  const nom = document.createElement('input');
+  nom.type = 'text'; nom.value = v.nombre || ''; nom.className = 'ficha-nombre';
+  nom.addEventListener('input', () => { v.nombre = nom.value; marcarSucio(); });
+  const msg = document.createElement('span');
+  msg.className = 'ficha-msg';
+  cab.append(num, nom, msg);
+  if (window.hinca && window.hinca.vehiculoGuardar) {
+    cab.appendChild(boton('Guardar en mi catálogo', async () => {
+      const r = await window.hinca.vehiculoGuardar(copiaVehiculo({ ...v, grupo: 'Propios' }));
+      if (r && r.ok) {
+        v.id = r.id;
+        const nuevo = { ...copiaVehiculo(v), grupo: 'Propios', origen: 'Vehículos propios' };
+        const k = VEHICULOS.findIndex(x => x.id === r.id);
+        if (k >= 0) VEHICULOS[k] = nuevo; else VEHICULOS.push(nuevo);
+        msg.textContent = `Guardado en «Vehículos propios» (${r.total}).`;
+      } else msg.textContent = 'No se ha podido guardar: ' + ((r && r.error) || 'error desconocido');
+    }, 'Para usarlo en otros proyectos'));
+  }
+  const x = document.createElement('button');
+  x.className = 'quitar'; x.textContent = '×'; x.title = 'Quitar este vehículo';
+  x.onclick = () => { T.vehiculos.splice(i, 1); marcarSucio(); pintarPaso(); };
+  cab.appendChild(x);
+  caja.appendChild(cab);
+  [v.fuente, v.nota].filter(Boolean).forEach(t => { const p = document.createElement('p'); p.className = 'ayuda ficha-fuente'; p.textContent = t; caja.appendChild(p); });
+
+  const cuerpoF = document.createElement('div');
+  cuerpoF.className = 'ficha-cuerpo';
+  const izq = document.createElement('div');
+  const dib = document.createElement('div');
+  dib.className = 'ficha-dibujo';
+  const redibujar = () => {
+    dib.innerHTML = dibujoVehiculo(v);
+    msg.textContent = `${f1(cargaTotal(v))} kN · φ ${f2(+v.phi || 1)}`;
+  };
+  const r = rejilla(izq);
+  campo(r, 'Coeficiente de impacto φ', v, 'phi', { tipo: 'number', paso: '0.05' });
+  campo(r, 'ψ2 (casi permanente)', v, 'psi2', { tipo: 'number', paso: '0.1' });
+  campo(r, 'Repartida a la vez en la zona q (kN/m²)', v, 'q', { tipo: 'number', paso: '0.5' });
+  campo(r, 'Se define', v, 'modo', { opciones: [['ejes', 'Por ejes'], ['huellas', 'Por huellas libres']] })
+    .addEventListener('input', () => {
+      if (v.modo === 'huellas' && !(v.huellas || []).length) v.huellas = huellasDesdeEjes(v);
+      if (v.modo === 'ejes' && !(v.ejes || []).length) v.ejes = [{ x: 1, P: 50, via: 1.8, gemelas: false, sep: 0.35, l: 0.2, b: 0.2 }];
+      pintarPaso();
+    });
+  campo(r, 'Largo del vehículo (m)', v, 'largo', { tipo: 'number', paso: '0.1', marcador: 'el de las ruedas' });
+  campo(r, 'Ancho del vehículo (m)', v, 'ancho', { tipo: 'number', paso: '0.05', marcador: 'el de las ruedas' });
+  r.addEventListener('input', redibujar);
+  if ((v.modo || 'ejes') === 'huellas') {
+    v.huellas = v.huellas || [];
+    tablaVehiculo(izq, v.huellas, [['x desde el frontal (m)', 'x'], ['y desde el eje (m)', 'y'], ['Largo l (m)', 'l'], ['Ancho b (m)', 'b'],
+      ['Carga P (kN)', 'P']], () => ({ x: 1, y: 0, l: 0.3, b: 0.3, P: 50 }), 'Añadir huella', redibujar);
+    ayuda(izq, 'Cada huella con su centro (x desde el frontal, y desde el eje del vehículo, positiva a la izquierda), su largo en '
+      + 'el sentido de la marcha, su ancho y su carga estática: ruedas sueltas, orugas, zapatas de estabilizadores…');
+  } else {
+    v.ejes = v.ejes || [];
+    tablaVehiculo(izq, v.ejes, [['x desde el frontal (m)', 'x'], ['Carga del eje (kN)', 'P'], ['Vía (m)', 'via'], ['Gemelas', 'gemelas', 'casilla'],
+      ['Entre gemelas (m)', 'sep'], ['Huella l (m)', 'l'], ['Huella b (m)', 'b']],
+      f => ({ x: f.length ? Math.round((+f[f.length - 1].x + 1.35) * 100) / 100 : 1, P: 50, via: 1.8, gemelas: false, sep: 0.35, l: 0.2, b: 0.25 }),
+      'Añadir eje', redibujar);
+    ayuda(izq, 'Cada eje con su distancia al frontal, su carga estática total, la vía (entre centros de ruedas; 0 para una rueda '
+      + 'centrada) y la huella de cada rueda (l en la marcha, b de ancho). Con gemelas, dos ruedas a cada lado.');
+  }
+  cuerpoF.append(izq, dib);
+  caja.appendChild(cuerpoF);
+  c.appendChild(caja);
+  redibujar();
+}
+
+/* Tabla de ejes o huellas: números y casillas, con filas que se añaden y se quitan. */
+function tablaVehiculo(c, filas, columnas, nueva, textoAñadir, alCambiarFila) {
+  const bt = boton(textoAñadir, () => { filas.push(nueva(filas)); marcarSucio(); pintarPaso(); });
+  bt.style.margin = '6px 0';
+  c.appendChild(bt);
+  if (!filas.length) return;
+  const tab = document.createElement('table');
+  tab.className = 'datos';
+  const trh = document.createElement('tr');
+  ['Nº', ...columnas.map(([t]) => t), ''].forEach(t => { const th = document.createElement('th'); th.textContent = t; trh.appendChild(th); });
+  const thead = document.createElement('thead'); thead.appendChild(trh); tab.appendChild(thead);
+  const tb = document.createElement('tbody');
+  filas.forEach((f, i) => {
+    const tr = document.createElement('tr');
+    const td0 = document.createElement('td'); td0.textContent = String(i + 1); tr.appendChild(td0);
+    columnas.forEach(([, k, tipo]) => {
+      const td = document.createElement('td');
+      const inp = document.createElement('input');
+      if (tipo === 'casilla') {
+        inp.type = 'checkbox'; inp.checked = !!f[k];
+        inp.addEventListener('change', () => { f[k] = inp.checked; marcarSucio(); alCambiarFila(); });
+        td.style.textAlign = 'center';
+      } else {
+        inp.type = 'number'; inp.step = 'any'; inp.value = f[k] ?? '';
+        inp.addEventListener('input', () => { f[k] = inp.value === '' ? null : +inp.value; marcarSucio(); alCambiarFila(); });
+      }
+      td.appendChild(inp); tr.appendChild(td);
+    });
+    const tdx = document.createElement('td');
+    const x = document.createElement('button');
+    x.className = 'quitar'; x.textContent = '×'; x.title = 'Quitar';
+    x.onclick = () => { filas.splice(i, 1); marcarSucio(); pintarPaso(); };
+    tdx.appendChild(x); tr.appendChild(tdx);
+    tb.appendChild(tr);
+  });
+  tab.appendChild(tb);
+  c.appendChild(tab);
+}
+
 function pasoMaterial(c) {
   const M = S.m.material;
   titulo(c, 'Hormigón y acero');
@@ -313,6 +618,17 @@ function pasoNormativa(c) {
     ['cara', 'Los de la cara del apoyo (EC2 5.3.2.2)'],
     ['pico', 'Los de pico, sin recortar'],
   ]});
+  campo(r, 'Armado', n, 'esquema', { ancho: true, opciones: [
+    ['auto', 'El más sencillo que no pase del porcentaje de acero de más'],
+    ['unica', 'La misma malla en las dos caras, en x y en y'],
+    ['caras', 'Una malla por cara, igual en x y en y'],
+    ['refuerzo', 'Malla base y un refuerzo por cara, igual en x y en y'],
+    ['capas', 'Malla base y un refuerzo en cada capa (el más ajustado)'],
+  ]}).addEventListener('input', () => pintarPaso());
+  if ((n.esquema || 'auto') === 'auto') campo(r, 'Acero de más admitido para simplificar el armado (%)', n, 'simplificar', { tipo: 'number', paso: '5' });
+  ayuda(c, 'De más sencillo a más ajustado: la misma malla en las dos caras; una malla por cara, igual en x y en y; la malla '
+    + 'base con un mismo refuerzo en x y en y en cada cara; o la base con un refuerzo distinto en cada capa. En automático '
+    + 'se elige el más sencillo que no pase del acero del más ajustado más el porcentaje.').style.marginTop = '8px';
   const EX = exigenciasLosa(n);
   if (conPlaca) ayuda(c, 'La tensión admisible sale del ensayo de placa: la del asiento máximo de aquí arriba, sin pasar de '
     + 'la de hundimiento.').style.marginTop = '8px';
@@ -344,9 +660,11 @@ function resumen(c, cab, pares) {
    ============================================================ */
 const VISTAS = [
   { id: 'planta',    t: 'Planta' },
+  { id: 'seccion',   t: 'Sección transversal' },
   { id: 'asientos',  t: 'Asientos' },
   { id: 'momentos',  t: 'Momentos' },
   { id: 'presiones', t: 'Presiones' },
+  { id: 'trafico',   t: 'Tráfico' },
   { id: 'cortes',    t: 'Cortes' },
   { id: 'armado',    t: 'Armado' },
   { id: 'plano',     t: 'Plano de armado' },
@@ -354,7 +672,7 @@ const VISTAS = [
 ];
 
 const vacio = t => `<div class="informe"><p class="ayuda perfil-aviso">${t}</p></div>`;
-let campoMomento = 'mx', capaArmado = 'xb', caraPlano = 'inf', corteElegido = 0;
+let campoMomento = 'mx', capaArmado = 'xb', caraPlano = 'inf', corteElegido = 0, seccionElegida = 0;
 
 function selector(opciones, actual, atributo) {
   return `<div class="selector-mapa">${opciones.map(([id, t]) =>
@@ -367,33 +685,67 @@ function pintarVista(c) {
   if (S.vista === 'informe') { c.innerHTML = informeLosa(R, S.m, S.version); return; }
   if (S.vista === 'planta') {
     let malla = null;
-    try { malla = R && !S.caducado ? R.malla : generarMalla(S.m.geom, S.m.cargas, { pilotes: S.m.subsuelo.pilotes || [] }); } catch { malla = null; }
-    c.innerHTML = plantaLosa(S.m, malla);
+    try { malla = R && !S.caducado ? R.malla : generarMalla(plantaDe(S.m.geom), S.m.cargas, { pilotes: S.m.subsuelo.pilotes || [] }); } catch { malla = null; }
+    c.innerHTML = plantaLosa(R && !S.caducado && R.canto ? { ...S.m, geom: R.modelo.geom } : S.m, malla);
+    return;
+  }
+  /* la sección sigue a los datos mientras se teclea; las armaduras, con el cálculo al día */
+  if (S.vista === 'seccion') {
+    const alDia = R && !S.caducado;
+    const Ms = alDia && R.canto ? { ...S.m, geom: R.modelo.geom } : S.m;
+    let L = [];
+    try { L = cortesPropuestos(Ms); } catch { L = []; }
+    if (!L.length) { c.innerHTML = vacio('Completa la planta para dibujar su sección.'); return; }
+    seccionElegida = Math.min(seccionElegida, L.length - 1);
+    let svg = '';
+    try { svg = seccionLosa(Ms, alDia ? R : null, L[seccionElegida]); } catch { svg = vacio('Completa la planta para dibujar su sección.'); }
+    c.innerHTML = `<div class="esfuerzos">${selector(L.map((x, i) => [String(i), x.nombre]), String(seccionElegida), 'seccion')}${svg}</div>`;
+    c.querySelectorAll('[data-seccion]').forEach(b => { b.onclick = () => { seccionElegida = +b.dataset.seccion; pintarVista(c); }; });
+    return;
+  }
+  if (S.vista === 'trafico') {
+    const alDia = R && !S.caducado;
+    if (!(S.m.trafico && S.m.trafico.activo)) { c.innerHTML = vacio('Activa el tráfico rodado en el paso Tráfico para elegir vehículos y ver sus posiciones pésimas.'); return; }
+    let svg = '';
+    try { svg = traficoLosa(alDia && R.canto ? { ...S.m, geom: R.modelo.geom } : S.m, alDia ? R : null); } catch (e) { console.error(e); svg = vacio('Completa la planta para dibujar el tráfico.'); }
+    c.innerHTML = `<div class="esfuerzos">${svg}</div>`;
     return;
   }
   if (!R) { c.innerHTML = vacio('Calcula la losa para ver sus resultados.'); return; }
+  /* con el canto calculado, los dibujos con ese canto y sus zonas */
+  const M = R.canto ? { ...S.m, geom: R.modelo.geom } : S.m;
   if (S.vista === 'asientos') {
-    c.innerHTML = mapaLosa(S.m, R, R.C.CAR.campos.nodo.w, { factor: 1000, unidad: 'mm', rampa: 'azul',
+    c.innerHTML = mapaLosa(M, R, R.C.CAR.campos.nodo.w, { factor: 1000, unidad: 'mm', rampa: 'azul',
       titulo: 'Asientos con las cargas de servicio (combinación característica)' });
   } else if (S.vista === 'presiones') {
-    c.innerHTML = mapaLosa(S.m, R, R.C.CAR.campos.nodo.p, { unidad: 'kPa', rampa: 'naranja', umbral: R.EX.sadm,
-      rotuloUmbral: 'σadm', titulo: 'Presión sobre el terreno con las cargas de servicio' });
+    c.innerHTML = mapaLosa(M, R, R.trafico ? R.trafico.env.p : R.C.CAR.campos.nodo.p, { unidad: 'kPa', rampa: 'naranja', umbral: R.EX.sadm,
+      rotuloUmbral: 'σadm', titulo: R.trafico ? 'Presión máxima sobre el terreno con las cargas de servicio y el tráfico (envolvente)'
+        : 'Presión sobre el terreno con las cargas de servicio' });
   } else if (S.vista === 'momentos') {
     const nom = { mx: 'mx', my: 'my', mxy: 'mxy' };
-    c.innerHTML = `<div class="esfuerzos">${selector([['mx', 'mx'], ['my', 'my'], ['mxy', 'mxy']], campoMomento, 'campo')}`
-      + mapaLosa(S.m, R, R.C.ELU.campos.nodo[campoMomento], { unidad: 'kN·m/m', divergente: true,
-        titulo: `Momento ${nom[campoMomento]} de cálculo (ELU) · positivo con tracción abajo` }) + '</div>';
+    /* con tráfico, además, la envolvente de los momentos de cálculo de Wood-Armer */
+    const ENV = { exb: ['xb', 'inferior en x'], eyb: ['yb', 'inferior en y'], ext: ['xt', 'superior en x'], eyt: ['yt', 'superior en y'] };
+    const opciones = [['mx', 'mx'], ['my', 'my'], ['mxy', 'mxy'], ...(R.trafico ? [['exb', 'Envolvente abajo x'], ['eyb', 'Envolvente abajo y'],
+      ['ext', 'Envolvente arriba x'], ['eyt', 'Envolvente arriba y']] : [])];
+    if (!opciones.some(([k]) => k === campoMomento)) campoMomento = 'mx';
+    const env = ENV[campoMomento];
+    c.innerHTML = `<div class="esfuerzos">${selector(opciones, campoMomento, 'campo')}`
+      + (env ? mapaLosa(M, R, R.momentosCalculo[env[0]], { unidad: 'kN·m/m', divergente: true,
+          titulo: `Momento de cálculo ${env[1]} con que se arma (Wood-Armer), envolvente con el tráfico` })
+        : mapaLosa(M, R, R.C.ELU.campos.nodo[campoMomento], { unidad: 'kN·m/m', divergente: true,
+          titulo: `Momento ${nom[campoMomento]} de cálculo (ELU)${R.trafico ? ' sin el tráfico' : ''} · positivo con tracción abajo` })) + '</div>';
     c.querySelectorAll('[data-campo]').forEach(b => { b.onclick = () => { campoMomento = b.dataset.campo; pintarVista(c); }; });
   } else if (S.vista === 'armado') {
     const capa = R.arm.capas.find(x => x.id === capaArmado) || R.arm.capas[0];
     const v = Float64Array.from(capa.req.map(x => (isFinite(x) ? x : 0)));
+    const m0 = capa.base || R.arm.base;
     c.innerHTML = `<div class="esfuerzos">${selector(R.arm.capas.map(x => [x.id, x.nom]), capa.id, 'capa')}`
-      + mapaLosa(S.m, R, v, { unidad: 'mm²/m', rampa: 'verde', umbral: R.arm.base.As, rotuloUmbral: 'base',
-        titulo: `Armadura necesaria · ${capa.nom} (malla base ${textoBarras(R.arm.base)} = ${f0(R.arm.base.As)} mm²/m)` }) + '</div>';
+      + mapaLosa(M, R, v, { unidad: 'mm²/m', rampa: 'verde', umbral: m0.As, rotuloUmbral: 'malla',
+        titulo: `Armadura necesaria · ${capa.nom} (malla ${textoBarras(m0)} = ${f0(m0.As)} mm²/m)` }) + '</div>';
     c.querySelectorAll('[data-capa]').forEach(b => { b.onclick = () => { capaArmado = b.dataset.capa; pintarVista(c); }; });
   } else if (S.vista === 'plano') {
     c.innerHTML = `<div class="esfuerzos">${selector([['inf', 'Cara inferior'], ['sup', 'Cara superior']], caraPlano, 'cara')}`
-      + planoArmadoLosa(S.m, R, caraPlano) + '</div>';
+      + planoArmadoLosa(M, R, caraPlano) + '</div>';
     c.querySelectorAll('[data-cara]').forEach(b => { b.onclick = () => { caraPlano = b.dataset.cara; pintarVista(c); }; });
   } else if (S.vista === 'cortes') {
     const L = cortesPropuestos(S.m);
@@ -401,7 +753,7 @@ function pintarVista(c) {
     corteElegido = Math.min(corteElegido, L.length - 1);
     const k = L[corteElegido];
     c.innerHTML = `<div class="esfuerzos">${selector(L.map((x, i) => [String(i), x.nombre]), String(corteElegido), 'corte')}`
-      + corteLosa(S.m, R, corte(R, k.dir, k.pos)) + '</div>';
+      + corteLosa(M, R, corte(R, k.dir, k.pos)) + '</div>';
     c.querySelectorAll('[data-corte]').forEach(b => { b.onclick = () => { corteElegido = +b.dataset.corte; pintarVista(c); }; });
   }
 }
@@ -409,6 +761,12 @@ function pintarVista(c) {
 /* ============================================================
    Panel de resultados
    ============================================================ */
+const ESQUEMA_ARMADO = {
+  unica: 'la misma malla en las dos caras, en x y en y',
+  caras: 'una malla por cara, igual en x y en y',
+  refuerzo: 'malla base y un refuerzo por cara, igual en x y en y',
+  capas: 'malla base y un refuerzo en cada capa',
+};
 function cabecera(p, t) {
   const h = document.createElement('div');
   h.className = 'seccion neutra';
@@ -420,24 +778,23 @@ function cabecera(p, t) {
 
 function pintarResultados(p) {
   const R = S.R;
-  const prueba = document.createElement('p');
-  prueba.className = 'en-pruebas-aviso';
-  prueba.innerHTML = '<b>En pruebas</b>Contrasta los resultados antes de usarlos en un proyecto.';
-  p.appendChild(prueba);
   if (!R || !R.malla) { aviso(p, 'Todavía no hay resultado. Pulsa Calcular.'); return; }
   const terreno = R.comp.filter(x => x.g === 'terreno'), armado = R.comp.filter(x => x.g === 'armado');
   const punz = R.comp.filter(x => x.g === 'punzonamiento');
 
   seccion(p, 'La losa', R.ok && R.okServicio);
   const b1 = cuerpo(p);
-  dato(b1, 'Superficie · canto', `${f1(R.A)} m² · ${f2(+S.m.geom.h)} m`);
+  dato(b1, 'Superficie · canto', `${f1(R.A)} m² · ${f2(R.h)} m${R.canto ? ' (calculado)' : ''}`);
+  if (R.canto) dato(b1, 'Canto calculado', R.canto.ok
+    ? `el menor que cumple la estructura${R.canto.sinCercos ? ' sin cercos' : ''}, de ${R.canto.probados.length} probados`
+    : 'ni con el mayor cumple la estructura', true);
   dato(b1, 'Asiento máximo', f1(R.asientos.wmax * 1000) + ' mm', true);
   dato(b1, 'Presión máxima', f1(R.presiones.pmax) + ' kPa');
   dato(b1, 'Terreno', R.sub.modelo === 'placa' ? `ensayo de placa · k ${f0(R.sub.C1 / 1000)} MN/m³`
     : R.sub.modelo === 'balasto' ? `k = ${f0(R.sub.C1)} kN/m³`
     : `C1 ${f0(R.sub.C1)} kN/m³ · C2 ${f0(R.sub.C2)} kN/m`);
   if (R.sub.modelo === 'perfil') dato(b1, 'Profundidad de influencia', f2(R.sub.H) + ' m');
-  if ((S.m.geom.zonas || []).length) dato(b1, 'Zonas de canto', (S.m.geom.zonas || []).map(z => f2(+z.h)).join(' · ') + ' m');
+  if ((R.geom.zonas || []).length) dato(b1, 'Zonas de canto', (R.geom.zonas || []).map(z => f2(+z.h)).join(' · ') + ' m');
   if (R.pilotes.length) dato(b1, 'Pilotes', `${R.pilotes.length} · llevan el ${f0(100 * R.repartoPilotes)} % de la carga`);
   if (R.vigas.length) dato(b1, 'Muros rígidos', R.vigas.map(v => 'M' + (v.muro + 1)).join(', '));
   dato(b1, 'Malla', `${R.malla.nodos.length} nodos · ${R.malla.elementos.length} elementos`);
@@ -447,9 +804,9 @@ function pintarResultados(p) {
   dato(b2, 'Tensión admisible', `${f0(R.presiones.sadm)} kPa · ${{ estudio: 'del estudio',
     asiento: 'ensayo de placa, por asiento', hundimiento: 'por hundimiento' }[R.presiones.origenSadm]}`);
   dato(b2, 'Tensión media · máxima', `${f1(R.presiones.pmed)} · ${f1(R.presiones.pmax)} kPa`);
-  dato(b2, 'Hundimiento', `FS = ${f2(R.hund.FS)}`);
-  if (R.desliz) dato(b2, 'Deslizamiento', `FS = ${f2(R.desliz.FS)}`);
-  if (R.flotacion) dato(b2, 'Subpresión', `U = ${f0(R.flotacion.U)} kN · 0,9·G/U = ${f2(R.flotacion.FS)}`);
+  dato(b2, 'Hundimiento', `FS = ${abajo(R.hund.FS)}`);
+  if (R.desliz) dato(b2, 'Deslizamiento', `FS = ${abajo(R.desliz.FS)}`);
+  if (R.flotacion) dato(b2, 'Subpresión', `U = ${f0(R.flotacion.U)} kN · 0,9·G/U = ${abajo(R.flotacion.FS)}`);
   if (R.asientos.dist) dato(b2, 'Distorsión angular', `1/${f0(1 / Math.max(R.asientos.dist.beta, 1e-9))}`);
   if (R.cons) dato(b2, 'Asiento a largo plazo', `${f1(R.cons.wmax * 1000)} mm, con la consolidación`);
   if (R.C.CAR.sol.reaccionBorde > 0) dato(b2, 'Reacción en el borde', `${f0(100 * R.C.CAR.sol.reaccionBorde / R.C.CAR.total)} % de la carga`);
@@ -459,9 +816,19 @@ function pintarResultados(p) {
 
   seccion(p, 'El armado', armado.every(x => x.ok));
   const b3 = cuerpo(p);
-  dato(b3, 'Malla base, cuatro capas', textoBarras(R.arm.base), true);
-  R.arm.capas.forEach(cp => dato(b3, cp.nom, cp.refuerzo
-    ? `+ ${textoBarras(cp.refuerzo)} en ${R.plano.zonas.filter(z => z.capa === cp.id).length} zonas` : 'solo la base'));
+  const a = R.arm;
+  dato(b3, 'Esquema', ESQUEMA_ARMADO[a.esquema] || a.esquema);
+  for (const cara of ['inf', 'sup']) {
+    const cs = a.capas.filter(cp => cp.cara === cara), m0 = (a.mallas || {})[cara] || a.base;
+    const ref = cs.filter(cp => cp.refuerzo);
+    const zonas = R.plano.zonas.filter(z => z.cara === cara).length;
+    dato(b3, cara === 'inf' ? 'Cara inferior, x e y' : 'Cara superior, x e y', textoBarras(m0)
+      + (!ref.length ? '' : a.esquema === 'capas'
+        ? ' + ' + ref.map(cp => `${textoBarras(cp.refuerzo)} en ${cp.dir}`).join(', ') + ` (${zonas} zonas)`
+        : ` + ${textoBarras(ref[0].refuerzo)} en ${zonas} zonas`), true);
+  }
+  if (a.kgAjustado) dato(b3, 'Acero de las mallas y refuerzos', `${f0(a.kg)} kg · el armado más ajustado, ${f0(a.kgAjustado)} kg`
+    + (a.kg > a.kgAjustado + 0.5 ? ` (+${f0(100 * (a.kg / a.kgAjustado - 1))} %)` : ''));
   if (R.picos.length) dato(b3, 'Bajo los pilares', 'momento de la cara del pilar');
   comprobaciones(b3, armado);
 
@@ -472,6 +839,17 @@ function pintarResultados(p) {
   R.punzPilotes.forEach(z => dato(b4, `Pilote ${z.i + 1}`, z.armadura
     ? `cercos ${z.armadura.ramas} × ${z.armadura.perimetros} Ø${z.armadura.phi}` : `${f0(100 * z.vEd / z.vRd)} % · VEd ${f0(z.VEd)} kN`));
   comprobaciones(b4, punz.filter(x => !x.ok));
+
+  if (R.trafico) {
+    const ct = R.comp.filter(x => x.trafico);
+    seccion(p, 'El tráfico', ct.every(x => x.ok) && !R.trafico.vehiculos.some(v => v.sinSitio));
+    const bt = cuerpo(p);
+    R.trafico.vehiculos.forEach((vh, i) => dato(bt, `${i + 1} · ${vh.nombre}`, vh.sinSitio ? 'no cabe en la losa'
+      : `${f0(vh.total)} kN con el impacto · ${vh.posiciones} posiciones`
+        + (vh.punz ? ` · bajo las ruedas ${f0(100 * vh.punz.vEd / vh.punz.vRd)} %` : '')));
+    dato(bt, 'Envolvente', 'momentos, fisuración, cortante, presión sobre el terreno y punzonamiento');
+    comprobaciones(bt, ct);
+  }
 
   cabecera(p, 'Mediciones');
   const b5 = cuerpo(p);
@@ -491,7 +869,7 @@ export default {
   nombre: 'Losas de cimentación',
   corto: 'Losas',
   descripcion: 'Losas de cimentación sobre terreno elástico, por elementos finitos: asientos, presiones, '
-    + 'esfuerzos, armado, punzonamiento y plano de armado; con recrecidos, pilotes y muros rígidos.',
+    + 'esfuerzos, armado, punzonamiento y plano de armado; con recrecidos, pilotes, muros rígidos y tráfico rodado.',
   ESQUEMA,
   modeloPorDefecto,
   migrar,
@@ -501,13 +879,15 @@ export default {
   vistaInicial: 'planta',
   vistaInforme: 'informe',
   calcular() { S.F = null; S.R = calcularLosa(S.m); },
+  /* con vehículos o con el canto a buscar el cálculo tarda: se avisa antes */
+  calculoLargo: m => m.geom.canto === 'calcular' || !!(m.trafico && m.trafico.activo && (m.trafico.vehiculos || []).length),
   pintarVista,
   pintarResultados,
-  trasCalcular: () => { if (S.paso === 'subsuelo') pintarPaso(); },
+  trasCalcular: () => { if (S.paso === 'subsuelo' || S.paso === 'trafico') pintarPaso(); },
   /* el nivel freático del estudio, medido desde la superficie */
   aplicarFreatico(f) {
     if (f.ninguno) S.m.agua.nf = Math.max(50, S.m.agua.nf || 0);
     else if (isFinite(f.v)) S.m.agua.nf = Math.round(f.v * 100) / 100;
   },
-  textoCatalogos: () => `${SUELOS.length} suelos · ${HORMIGONES.length} hormigones`,
+  textoCatalogos: () => `${SUELOS.length} suelos · ${HORMIGONES.length} hormigones · ${VEHICULOS.length} vehículos`,
 };

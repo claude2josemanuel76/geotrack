@@ -15,11 +15,14 @@
    Cada página lleva cabecera con los datos de la obra y pie con
    el programa, como en aquella salida.
    ============================================================ */
-import { GW, DZ } from '../core/calculo.js';
+import { GW, DZ, motivoAlargada, explicaAlargada } from '../core/calculo.js';
 import { vistaEsfuerzos, leyesEsfuerzos } from './esfuerzos.js';
 import { circuloPantalla } from './circulo.js';
 import { vistaPlanta, seccionFoso } from './fosovista.js';
 import { dibujarSeccion } from './dibujo.js';
+import { k0Suelo, gammaSumergido } from '../core/suelos.js';
+import { abajo, arriba, pareja } from '../core/formato.js';
+import { CODAL_CELOSIA } from '../core/foso.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -96,15 +99,42 @@ function entradaDatos(R, m) {
   s += `<h3>Configuración</h3>`;
   s += `<p class="nota">(entrada para la tarea actual)</p>`;
   s += lista([
-    ['Cálculo del empuje activo', 'Coulomb con rozamiento trasdós-acero'],
-    ['Cálculo del empuje pasivo', 'Coulomb con δ ≤ φ′/3, topado en 1,5·Kp de Rankine'],
-    ['Módulo de reacción del suelo', 'por estrato, elastoplástico (Winkler)'],
+    ['Cálculo del empuje activo', EX.geo5 ? 'Coulomb (ČSN 73 0037): σa = σz·Ka − 2·c·Kac, con la componente horizontal σa·cos δ'
+      + (EX.geo5.minimo ? '; presión mínima de dimensionamiento en los estratos con cohesión, 0,2·σz sin la sobrecarga de superficie (ČSN 73 0037)' : '')
+      : 'Coulomb con rozamiento trasdós-acero'],
+    ['Cálculo del empuje pasivo', EX.geo5 ? (EX.geo5.pasiva === 'coulomb' ? 'Coulomb con el rozamiento δ'
+        : 'Caquot-Kérisel (ČSN 73 0037): Kp para δ = −φ reducido por ψ según δ/φ')
+      + ', con la componente horizontal σp·cos δ; coeficiente de reducción de la pasiva ' + f2(EX.geo5.reduc)
+      : 'Coulomb con δ ≤ φ′/3, topado en 1,5·Kp de Rankine'],
+    ...(EX.geo5 ? [['Profundidad y esfuerzos', R.inp.apoyos.length
+      ? (EX.geo5.pie === 'apoyado'
+        ? 'pantalla anclada con el pie apoyado, método del soporte libre: momento y cortante nulos en el pie'
+        : 'pantalla anclada con el pie empotrado, método de la viga equivalente (Blum): punto de carga nula, viga superior '
+          + 'apoyada en los anclajes y en él, viga inferior hasta el pie y alargamiento por el equilibrio de cortantes')
+      : 'pantalla en voladizo, método de Blum: punto de giro con Mresistente/Mvolcador = ' + f2(EX.pas)
+        + ' y pie alargado hasta equilibrar los cortantes con la contrapresión']] : []),
+    ['Módulo de reacción del suelo', 'por estrato, elastoplástico (Winkler)' + (EX.geo5 ? ', solo para los movimientos' : '')],
     ['Metodología de verificación', EX.ref],
+    ['Tipo de cálculo', R.alargada ? 'dimensionado: la longitud la gobierna ' + motivoAlargada({ por: [R.alargada.gobierna] }) + ', que pide más hinca que el equilibrio de la pantalla'
+      : R.porEnfoque1 ? 'dimensionado: las dos combinaciones del enfoque 1 se comprueban con la misma pantalla, la que pide la más exigente'
+      : R.verif ? 'verificación de una solución dada (longitud' + (R.elemento === 'carril' ? ' y separación' : '')
+      + ' fijadas por el redactor)' : 'dimensionado: el programa busca la longitud' + (R.elemento === 'carril' ? ' y la separación' : '')],
     ['Situación de diseño', EX.situa === 'ex' ? 'extraordinaria' : 'permanente o transitoria'],
   ]);
 
   const uno = x => Math.abs((x ?? 1) - 1) < 1e-9;
-  s += tabla(['Coeficiente', 'Símbolo', 'Valor'], [
+  if (EX.geo5) s += tabla(['Coeficiente', 'Símbolo', 'Valor'], [
+    ...(R.inp.apoyos.length ? [] : [['Factor de seguridad sobre los momentos (voladizo)', 'FS', f2(EX.pas)]]),
+    ['Coeficiente de reducción de la presión pasiva', '—', f2(EX.geo5.reduc)],
+    ['Presión mínima de dimensionamiento', 'σa,mín', EX.geo5.minimo ? '0,20·σz' : 'no se considera'],
+    ['Teoría del empuje pasivo', '—', EX.geo5.pasiva === 'coulomb' ? 'Coulomb' : 'Caquot-Kérisel'],
+    ...(R.inp.apoyos.length ? [['Apoyo del pie', '—', EX.geo5.pie === 'apoyado' ? 'apoyado (soporte libre)' : 'empotrado (viga equivalente)']] : []),
+    ['Estabilidad global exigida', 'FS', f2(EX.glo)],
+    ['Sifonamiento exigido', 'FS', R.inp.conSif ? f2(EX.sif) : 'no se tiene en cuenta (decisión del redactor)'],
+    ['Fondo de excavación exigido', 'FS', f2(EX.fon)],
+    ['Movimiento admisible en cabeza', '—', f2(EX.des) + ' % de H'],
+  ]);
+  else s += tabla(['Coeficiente', 'Símbolo', 'Valor'], [
     ['Minoración de tan φ′', 'γφ′', f2(EX.gPhi)],
     ['Minoración de la cohesión', 'γc′', f2(EX.gC)],
     ['Minoración de la resistencia sin drenaje', 'γcu', f2(EX.gCu)],
@@ -113,11 +143,15 @@ function entradaDatos(R, m) {
     ['Minoración del empuje pasivo', 'γR', f2(EX.gR)],
     ['Divisor adoptado sobre el pasivo', '—', f2(R.inp.FS)],
     ['Estabilidad global exigida', 'FS', f2(EX.glo)],
-    ['Sifonamiento exigido', 'FS', f2(EX.sif)],
+    ['Sifonamiento exigido', 'FS', R.inp.conSif ? f2(EX.sif) : 'no se tiene en cuenta (decisión del redactor)'],
     ['Fondo de excavación exigido', 'FS', f2(EX.fon)],
     ['Movimiento admisible en cabeza', '—', f2(EX.des) + ' % de H'],
   ]);
-  if (uno(EX.gPhi) && uno(EX.gG)) {
+  if (EX.geo5) {
+    s += `<p class="nota">Metodología del factor de seguridad: ni las acciones ni la resistencia del terreno se afectan `
+       + `por coeficientes. En el voladizo la seguridad se exige sobre los momentos (resistente frente a volcador) y en las `
+       + `pantallas ancladas la pasiva se afecta por el coeficiente de reducción; los demás mecanismos, con su factor.</p>`;
+  } else if (uno(EX.gPhi) && uno(EX.gG)) {
     s += `<p class="nota">Metodología de factor de seguridad: ni las acciones ni la `
        + `resistencia del terreno se afectan por coeficientes; la seguridad se exige `
        + `como factor sobre el empuje pasivo y sobre cada mecanismo.</p>`;
@@ -147,7 +181,7 @@ function materialEstructura(R) {
       ['Momento de inercia Ix', f0(el.Ix) + ' cm⁴'],
       ['Módulo resistente W', f0(el.W) + ' cm³'],
       ['Masa lineal', f1(el.kg) + ' kg/m'],
-      ['Límite elástico', f0(R.inp.fyC) + ' MPa · γM = ' + f2(R.inp.gM)],
+      ['Límite elástico', f0(R.inp.fyC) + ' MPa · ' + (R.EX && R.EX.gM0 ? 'γM0 = ' + f2(R.inp.gM) + ' (UNE-EN 1993-5) sobre los esfuerzos de cálculo' : 'γM = ' + f2(R.inp.gM))],
     ]);
   } else {
     s += lista([
@@ -158,9 +192,11 @@ function materialEstructura(R) {
       ['Momento de inercia I', el ? f0(el.I) + ' cm⁴/m' : '—'],
       ['Módulo resistente W', el ? f0(el.W) + ' cm³/m' : '—'],
       ['Peso', el ? f1(el.peso) + ' kg/m²' : '—'],
-      ['Acero', f0(R.inp.fyT) + ' MPa · γM = ' + f2(R.inp.gM)],
-      ['Momento admisible', f1(R.gob.tab.cap.M) + ' kN·m/m'
-        + (R.gob.tab.cap.catalogo ? (R.gob.tab.cap.reescalado ? ' (de catálogo, llevado al γM del proyecto)' : ' (de catálogo)') : ' (W·fy/γM)')],
+      ['Acero', f0(R.inp.fyT) + ' MPa · ' + (R.EX && R.EX.gM0 ? 'γM0 = ' + f2(R.inp.gM) + ' (UNE-EN 1993-5) sobre los esfuerzos de cálculo' : 'γM = ' + f2(R.inp.gM))],
+      R.EX && R.EX.gM0
+        ? ['Momento resistente Mc,Rd', pareja(R.gob.tab.E.Mmax, R.gob.tab.cap.M, R.gob.tab.cumple, 1)[1] + ' kN·m/m (W·fy/γM0, UNE-EN 1993-5)']
+        : ['Momento admisible', pareja(R.gob.tab.E.Mmax, R.gob.tab.cap.M, R.gob.tab.cumple, 1)[1] + ' kN·m/m'
+          + (R.gob.tab.cap.catalogo ? (R.gob.tab.cap.reescalado ? ' (de catálogo, llevado al γM del proyecto)' : ' (de catálogo)') : ' (W·fy/γM)')],
     ]);
   }
   return s;
@@ -174,13 +210,22 @@ function terrenoYExcavacion(R, m) {
   s += `<h3>Datos básicos del suelo</h3>`;
   s += `<p class="nota">Valores característicos introducidos. Los de cálculo salen de `
      + `aplicarles los coeficientes del apartado de configuración.</p>`;
+  /* como en GEO5: δ en grados y el peso sumergido; la clasificación, si la tiene */
+  const estrCar = R.estratosCar || R.estratos;
   s += tabla(
-    ['Nº', 'Nombre', 'Comport.', 'e [m]', 'φ′ [°]', 'c′ [kPa]', 'cu [kPa]',
-     'γ [kN/m³]', 'γsat [kN/m³]', 'δ/φ′', 'N SPT', 'kh [kN/m³]'],
-    (R.estratosCar || R.estratos).map((x, i) => [
-      String(i + 1), x.n, x.dr === 'coh' ? 'cohesivo' : 'granular',
-      f2(x.e), f1(x.phi), f1(x.c), f1(x.cu), f1(x.g), f1(x.gs), f2(x.dd), f0(x.N), f0(x.kh),
+    ['Nº', 'Nombre', 'Clase', 'Comport.', 'e [m]', 'φ′ [°]', 'c′ [kPa]', 'cu [kPa]',
+     'γ [kN/m³]', 'γsu [kN/m³]', 'δ [°]', 'N SPT', 'kh [kN/m³]'],
+    estrCar.map((x, i) => [
+      String(i + 1), x.n, x.clase || '—', x.dr === 'coh' ? 'cohesivo' : 'granular',
+      f2(x.e), f1(x.phi), f1(x.c), f1(x.cu), f1(x.g), f1(gammaSumergido(x)), f1((+x.phi || 0) * (+x.dd || 0)), f0(x.N), f0(x.kh),
     ]), 'ajustada');
+  /* presión en reposo: solo si algún estrato no usa el K0 de Jaky por defecto */
+  if (estrCar.some(x => x.k0)) {
+    const tipo = { nocoh: 'no cohesivo · Jaky con OCR', coh: 'cohesivo · ν/(1 − ν)', dado: 'dado' };
+    s += tabla(['Nº', 'Nombre', 'Tipo de cálculo de K0', 'ν', 'OCR', 'K0'],
+      estrCar.map((x, i) => [String(i + 1), x.n, tipo[x.k0] || 'no cohesivo · Jaky', f2(x.nu), f2(x.OCR),
+        f2(k0Suelo(x, 1 - Math.sin((+x.phi || 0) * Math.PI / 180)))]), 'ajustada');
+  }
 
   if (R.estratos !== R.estratosCar) {
     s += `<h3>Valores de cálculo del terreno</h3>`;
@@ -206,7 +251,7 @@ function terrenoYExcavacion(R, m) {
       ? 'Empuje activo de Coulomb (Müller-Breslau) con el ángulo del talud, estrato a estrato.'
       : 'El terreno por encima de la coronación se trata como bandas de sobrecarga de peso γ·h (γ del '
         + 'primer estrato): cada escalón actúa sobre la pantalla entre las líneas trazadas desde su borde '
-        + 'con φ′ y con 45° + φ′/2 (ČSN 73 0037, el método de GEO5).')
+        + 'con φ′ y con 45° + φ′/2 (ČSN 73 0037).')
       + ' En la estabilidad global ese terreno pesa sobre las rebanadas del trasdós sin aportar resistencia.</p>';
   }
 
@@ -216,7 +261,9 @@ function terrenoYExcavacion(R, m) {
     ? `El nivel freático del trasdós está a ${f2(nfT)} m, por debajo del fondo de excavación.`
     : `El nivel freático del trasdós está a ${f2(nfT)} m, dentro de la altura libre.`)
     + ` En el intradós, el agua se sitúa ${f2(R.inp.nfI)} m por debajo del fondo.`
-    + ` Peso específico del agua γw = ${f2(GW)} kN/m³.</p>`;
+    + ` Peso específico del agua γw = ${f2(GW)} kN/m³.`
+    + (R.inp.conSif ? '' : ' El sifonamiento no se tiene en cuenta, por decisión del redactor: su factor de seguridad se da como información y no cuenta en el veredicto.')
+    + `</p>`;
 
   s += `<h3>Sobrecargas</h3>`;
   s += `<p>Sobrecarga uniforme en el trasdós q = <b>${f1(+m.cargas.q)} kPa</b> (valor característico)`
@@ -251,7 +298,13 @@ function resultados(R, m) {
   s += `<p class="nota">Fase determinante: ${R.gob.fase === 'CP'
     ? 'corto plazo (tensiones totales, cu)' : 'largo plazo (tensiones efectivas, φ′ y c′)'}.</p>`;
 
-  s += `<h3>Solución adoptada</h3>`;
+  s += `<h3>${R.verif && !R.alargada && !R.porEnfoque1 ? 'Solución verificada' : 'Solución adoptada'}</h3>`;
+  if (R.alargada) s += `<p class="nota">${esc(explicaAlargada(R.alargada, R.EX))}</p>`;
+  else if (R.porEnfoque1) s += `<p class="nota">Enfoque 1 de EN 1997: ${R.verif.Dv > R.porEnfoque1.Dpropia + 0.005 ? `esta combinación pedía D = ${f2(R.porEnfoque1.Dpropia)} m y la ${R.porEnfoque1.otra} pide más. ` : ''}Las dos combinaciones se han comprobado con la misma pantalla, D = ${f2(R.verif.Dv)} m, longitud ${f2(R.inp.H + R.verif.Dv)} m, y se presenta la que gobierna.</p>`;
+  else if (R.verif) s += `<p class="nota">Verificación de la longitud dada, L = ${f2(R.inp.H + R.verif.Dv)} m: hinca D = ${f2(R.verif.Dv)} m `
+    + `frente a ${isFinite(R.verif.Dnec) ? f2(R.verif.Dnec) + ' m necesarios' : 'ninguna que equilibre'}`
+    + (R.verif.FSalc != null ? `; con ella, ${R.EX.teoria === 'lsd' ? 'hay equilibrio con el pasivo dividido hasta ' : 'el factor de seguridad sobre el pasivo es '}${f2(R.verif.FSalc)} (exigido ${f2(R.inp.FS)})` : '')
+    + '.</p>';
   if (esCarril) {
     const c = R.mejorCarril;
     const nEl = c.c.familia === 'perfil' ? 'perfil' : 'carril';
@@ -260,9 +313,10 @@ function resultados(R, m) {
       ['Profundidad de hinca D', f2(c.D) + ' m'],
       ['Longitud por ' + nEl, f2(c.L) + ' m'],
       ['Separación entre ' + nEl + 'es', f2(c.s) + ' m'],
-      ['Ancho eficaz del pasivo', 'mín(3·b, s) → factor ' + f2(c.f)],
-      ['Momento de cálculo', f1(c.M) + ' kN·m por ' + nEl],
-      ['Momento admisible', f1(c.c.W * R.sadmC / 1000) + ' kN·m por ' + nEl],
+      [R.EX && R.EX.geo5 ? 'Reducción de las presiones bajo el fondo' : 'Ancho eficaz del pasivo',
+        (R.EX && R.EX.geo5 ? '(1,5·b + 0,5 m)/s ≤ 1' : 'mín(3·b, s)') + ' → factor ' + f2(c.f)],
+      ['Momento de cálculo', pareja(c.M, c.c.W * R.sadmC / 1000, c.M <= c.c.W * R.sadmC / 1000 * 1.001, 1)[0] + ' kN·m por ' + nEl],
+      [R.EX && R.EX.gM0 ? 'Momento resistente Mc,Rd' : 'Momento admisible', pareja(c.M, c.c.W * R.sadmC / 1000, c.M <= c.c.W * R.sadmC / 1000 * 1.001, 1)[1] + ' kN·m por ' + nEl],
       ['Número de ' + nEl + 'es', f0(c.nCarr) + ' en ' + f1(R.inp.Lm) + ' m'],
       ['Acero total', f2(c.kgTot / 1000) + ' t'],
     ]);
@@ -272,8 +326,8 @@ function resultados(R, m) {
       ['Tablestaca', t.perfil ? t.perfil.nom : '—'],
       ['Profundidad de hinca D', f2(D) + ' m'],
       ['Longitud total', f2(R.inp.H + D) + ' m'],
-      ['Momento de cálculo', f1(t.E.Mmax) + ' kN·m/m'],
-      ['Momento admisible', f1(t.cap.M) + ' kN·m/m'],
+      ['Momento de cálculo', pareja(t.E.Mmax, t.cap.M, t.cumple, 1)[0] + ' kN·m/m'],
+      [R.EX && R.EX.gM0 ? 'Momento resistente Mc,Rd' : 'Momento admisible', pareja(t.E.Mmax, t.cap.M, t.cumple, 1)[1] + ' kN·m/m'],
       ['Aprovechamiento', f0(100 * t.E.Mmax / Math.max(t.cap.M, 1e-9)) + ' %'],
       ['Acero total', t.perfil
         ? f2(t.perfil.peso * (R.inp.H + D) * R.inp.Lm / 1000) + ' t' : '—'],
@@ -302,7 +356,7 @@ function resultados(R, m) {
   if (desp) {
     s += `<h3>Movimientos en servicio</h3>`;
     s += lista([
-      ['Movimiento en cabeza', f1(desp.vHead) + ' mm'],
+      ['Movimiento en cabeza', (desp.vHead < 0 ? '-' : '') + arriba(Math.abs(desp.vHead), 1) + ' mm'],
       ['Movimiento máximo', f1(desp.vMax) + ' mm a ' + f2(desp.zMax) + ' m'],
       ['Empotramiento plastificado', f0(100 * (desp.plast || 0)) + ' %'],
       ['Representatividad del modelo', desp.fiable ? 'aceptable' : 'baja, resultado orientativo'],
@@ -401,7 +455,7 @@ function tirantes(R) {
     s += tabla(['Bloque hasta', 'x del bulbo (m)', 'z del bulbo (m)', 'Plano (°)',
                 'Peso (kN/m)', 'A posible (kN/m)', 'A real (kN/m)', 'FS', 'Veredicto'],
       K.niveles.map(k => ['Tirante ' + k.nivel, f2(k.xM), f2(k.zM), f1(k.theta),
-        f1(k.W), f1(k.Apos), f1(k.A), f2(k.FS), k.cumple ? 'CUMPLE' : 'NO CUMPLE']));
+        f1(k.W), f1(k.Apos), f1(k.A), abajo(k.FS), k.cumple ? 'CUMPLE' : 'NO CUMPLE']));
     s += `<p class="nota">Seguridad exigida ${f2(K.exigido)} según DIN 4125, que pide 1,5 en
       obra definitiva y admite 1,3 en provisional. Parámetros medios hasta la punta:
       φ′ = ${f1(K.phi)}° y c′ = ${f1(K.c)} kPa. Los empujes son los efectivos del propio
@@ -455,7 +509,7 @@ function codales(R, m) {
   s += tabla(['Nivel', 'z (m)', 'R (kN/m)', 'Perfil', 'Separación (m)', 'Por metro',
               'N (kN)', 'Nb,Rd (kN)', 'N resistente (kN)', 'χ', 'kg/m de muro'],
     utiles.map((x, i) => ['Nivel ' + (i + 1), f2(x.z), f1(x.Rh), x.perfil.nom,
-      f2(x.sep), f2(x.porMetro), f1(x.N), f1(x.NbRd), f1(x.NbRdEf), f2(x.chi), f1(x.kgm)]));
+      f2(x.sep), f2(x.porMetro), pareja(x.N, x.NbRdEf, x.cumple, 1)[0], f1(x.NbRd), pareja(x.N, x.NbRdEf, x.cumple, 1)[1], f2(x.chi), f1(x.kgm)]));
   if (utiles.some(x => x.n)) {
     s += lista([
       ['Codales necesarios', utiles.map((x, i) => (utiles.length > 1 ? 'nivel ' + (i + 1) + ': ' : '')
@@ -509,7 +563,7 @@ function estabilidadGlobal(R, m, n) {
     ['Método', 'Bishop simplificado, con círculos que pasan por debajo de la punta de la pantalla'],
     ['Círculo pésimo', `centro x = ${f2(c.xc)} m, y = ${f2(c.yc)} m · radio ${f2(c.R)} m`],
     ['Círculos probados', f0(R.glob.n)],
-    ['Seguridad', `FS = ${f2(c.FS)} · exigido ${f2(R.EX.glo)} · ${c.FS >= R.EX.glo - 0.005 ? 'cumple' : 'NO CUMPLE'}`],
+    ['Seguridad', `FS = ${abajo(c.FS)} · exigido ${f2(R.EX.glo)} · ${c.FS >= R.EX.glo ? 'cumple' : 'NO CUMPLE'}`],
   ]);
   s += `<p class="nota">Centro medido desde la pantalla hacia la excavación (x) y desde la coronación hacia `
      + `arriba (y). ${R.tirantes ? 'Los tirantes no se cuentan en el equilibrio del círculo, del lado de la '
@@ -525,6 +579,74 @@ function estabilidadGlobal(R, m, n) {
    viga aislada y pasa a ser un anillo.
    ============================================================ */
 function recintoDelFoso(F, m) {
+  return F.niveles && F.niveles.length > 1 ? recintoVariosNiveles(F, m) : recintoUnNivel(F, m);
+}
+
+/* Varios niveles de arriostramiento: un resumen y, nivel a nivel, el anillo y sus codales. */
+function recintoVariosNiveles(F, m) {
+  let s = `<h2>Recinto cerrado y niveles de arriostramiento</h2>`;
+  s += `<p class="nota">El recinto se arriostra en ${F.niveles.length} niveles. En cada uno, un
+    anillo de viga contra la cara interior de la pared trabaja como un pórtico cerrado: los lados
+    se empotran entre sí en las esquinas y el cortante de cada lado entra como axil en el
+    perpendicular. La pared se calcula con todos los niveles como apoyos rígidos, en su estado
+    final de excavación; la carga de cada nivel es la mayor entre la reacción del modelo elástico
+    y el reparto por áreas tributarias. Las fases intermedias de excavación, con los niveles
+    inferiores aún sin colocar, no se comprueban. El empuje se obtiene en deformación plana, sin
+    descontar el arqueo tridimensional del terreno, del lado de la seguridad.</p>`;
+  s += `<h3>Geometría del recinto</h3>`;
+  s += lista([
+    ['Luces libres en planta', f2(F.B) + ' × ' + f2(F.L) + ' m'],
+    ['Superficie excavada', f1(F.area) + ' m²'],
+    ['Perímetro hincado', f2(F.perimetro) + ' m'],
+  ]);
+  s += `<h3>Niveles de arriostramiento</h3>`;
+  s += tabla(['Nivel', 'Cota z (m)', 'Arriostramiento', 'q (kN/m)', 'Viga', 'Aprov.', 'Codales', 'Veredicto'],
+    F.niveles.map(x => {
+      const ok = !!(x.vigaElegida && x.vigaElegida.cumple) && x.codales.every(c => c.pandeo && c.pandeo.cumple);
+      return [x.nombre, f2(x.z), x.arriostramiento === 'codales' ? 'codales interiores' : 'solo el anillo',
+        f1(x.q), x.vigaElegida ? x.vigaElegida.viga.nom : '—',
+        x.vigaElegida ? f0(100 * x.vigaElegida.aprov) + ' %' : '—',
+        x.codales.map(c => c.n + ' × ' + (c.perfil ? c.perfil.nom : '—')).join(' · ') || '—',
+        ok ? 'CUMPLE' : 'NO CUMPLE'];
+    }));
+  s += lista([
+    ['Acero de los anillos', f2(F.acero) + ' t'],
+    ['Acero de codales', f2(F.aceroCodales) + ' t'],
+  ]);
+  F.niveles.forEach(x => {
+    const v = x.vigaElegida;
+    s += `<h3>${x.nombre} · z = ${f2(x.z)} m · q = ${f1(x.q)} kN/m</h3>`;
+    s += tabla(['Lado', 'Luz de cálculo (m)', 'M esquina (kN·m)', 'M vano (kN·m)',
+                'M de cálculo (kN·m)', 'Axil (kN)'],
+      x.lados.map(l => [l.nombre, f2(l.luz), f1(l.Mesq), f1(l.Mvano), f1(l.M), f1(l.N)]));
+    if (v) s += lista([
+      ['Viga', v.viga.nom + (x.perfil ? ' (impuesta)' : ' (la más ligera que cumple)')
+        + ' · alma horizontal, contra la cara interior del perfil hincado'],
+      ['Tensiones M/Wy + N/(χ·A)', f1(v.sM) + ' + ' + f1(v.sN) + ' = ' + pareja(v.s, v.sadm, v.cumple, 1).join(' MPa frente a ')
+        + ' MPa · χ = ' + f2(v.chi)],
+      ['Aprovechamiento', f0(100 * v.aprov) + ' % · ' + (v.cumple ? 'CUMPLE' : 'NO CUMPLE')],
+      ['Acero del anillo', f2(x.acero) + ' t'],
+    ]);
+    if (x.codales.length) s += tabla(['Dirección', 'Número', 'Longitud (m)', 'Banda tributaria (m)',
+                'Perfil', 'N (kN)', 'N resistente (kN)', 'Veredicto'],
+      x.codales.map(c => [
+        'Cruzan ' + c.direccion, f0(c.n), f2(c.longitud), f2(c.trib),
+        c.perfil ? c.perfil.nom : '—', c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[0] : f1(c.N),
+        c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[1] : '—',
+        c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
+    s += codalesCelosia(x.codales, x.nombre, x.perfilCodal);
+  });
+  s += `<p class="nota">Anillo sin codales: momento de esquina q·(a³+b³)/[12·(a+b)]. Con codales, cada
+    lado es viga continua sobre ellos: M = q·s²/10 en el apoyo y q·s²/14 en el vano. Los codales se
+    comprueban a pandeo por su eje débil con la luz libre del recinto (curva c de EN 1993-1-1), con
+    el alma vertical, y con la flexión de su peso propio (N/Nb,Rd + M/MRd ≤ 1).</p>`;
+  if (F.niveles.some(x => x.codales.some(c => c.pandeo && c.pandeo.celosia))) s += notaCelosia();
+  s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 3 · Planta del recinto, con el
+    perfil hincado, el anillo del nivel más cargado y los esfuerzos de cada lado.</figcaption></figure>`;
+  return s;
+}
+
+function recintoUnNivel(F, m) {
   const v = F.vigaElegida;
   let s = `<h2>Recinto cerrado y anillo de coronación</h2>`;
   s += `<p class="nota">El perímetro cerrado hace que la viga de coronación trabaje como un
@@ -538,7 +660,8 @@ function recintoDelFoso(F, m) {
     ['Luces libres en planta', f2(F.B) + ' × ' + f2(F.L) + ' m'],
     ['Superficie excavada', f1(F.area) + ' m²'],
     ['Perímetro hincado', f2(F.perimetro) + ' m'],
-    ['Cota de la viga de coronación', f2(+m.foso.zViga) + ' m bajo coronación'],
+    ['Cota de la viga de coronación', f2(F.niveles && F.niveles[0] ? F.niveles[0].z : +m.foso.zViga)
+      + ' m bajo coronación'],
     ['Arriostramiento interior', F.arriostramiento === 'codales'
       ? 'codales interiores' : 'ninguno · solo el anillo'],
     ['Reacción de la pared sobre la viga', f2(F.q) + ' kN/m'],
@@ -558,7 +681,8 @@ function recintoDelFoso(F, m) {
     su eje fuerte: es la disposición que aprovecha toda la inercia del perfil, y por eso el
     módulo que gobierna es Wy.</p>`;
   s += lista([
-    ['Perfil', v.viga.nom + (m.foso.perfil ? ' (impuesto)' : ' (el más ligero que cumple)')],
+    ['Perfil', v.viga.nom + ((F.niveles && F.niveles[0] ? F.niveles[0].perfil : m.foso.perfil)
+      ? ' (impuesto)' : ' (el más ligero que cumple)')],
     ['Disposición', 'alma horizontal, por dentro del recinto y contra la cara interior '
       + 'del perfil hincado'],
     ['Módulo resistente Wy', f1(v.viga.Wy) + ' cm³ · eje fuerte, que es el que trabaja'],
@@ -578,8 +702,8 @@ function recintoDelFoso(F, m) {
                 'Perfil', 'N (kN)', 'N resistente (kN)', 'Veredicto'],
       F.codales.map(c => [
         'Cruzan ' + c.direccion, f0(c.n), f2(c.longitud), f2(c.trib),
-        c.perfil ? c.perfil.nom : '—', f1(c.N),
-        c.pandeo ? f1(c.pandeo.NbRdEf) : '—',
+        c.perfil ? c.perfil.nom : '—', c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[0] : f1(c.N),
+        c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[1] : '—',
         c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
     s += `<p class="nota">El codal se comprueba a pandeo por su eje débil con la luz libre del
       recinto, sin descontar el canto de las vigas contra las que topa, lo que queda del lado
@@ -587,11 +711,104 @@ function recintoDelFoso(F, m) {
       ese pandeo ocurre en horizontal, paralelo al fondo de la excavación, que es donde se
       puede arriostrar. El peso propio lo flecta sobre el eje fuerte y se suma al pandeo
       (N/Nb,Rd + M/MRd ≤ 1). Acero de codales: ${f2(F.aceroCodales)} t.</p>`;
+    if (F.codales.some(c => c.pandeo && c.pandeo.celosia))
+      s += codalesCelosia(F.codales, '', F.niveles && F.niveles[0] ? F.niveles[0].perfilCodal : m.foso.perfilCodal) + notaCelosia();
   }
 
   s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 3 · Planta del recinto, con el
     perfil hincado, el anillo de coronación y los esfuerzos de cada lado.</figcaption></figure>`;
   return s;
+}
+
+/* Los codales de celosía, con la comprobación de EN 1993-1-1, 6.4, escrita entera. */
+function codalesCelosia(codales, nivel, pedido) {
+  return codales.filter(c => c.pandeo && c.pandeo.celosia && c.perfil).map(c => {
+    const p = c.pandeo, e = p.enN, k = c.perfil, ch = k.cordon;
+    const cuadrada = k.forma === 'cuadrada';
+    const forzada = pedido === CODAL_CELOSIA;
+    const eleccion = pedido && !forzada ? 'impuesta en el proyecto'
+      : !p.cumple ? (forzada ? 'forzada en celosía' : 'automática')
+        + ': nada del catálogo resiste el codal; se da la pieza más resistente'
+      : cuadrada ? (forzada ? 'forzada en celosía: ninguna plana cumple'
+                            : 'automática: ni los perfiles laminados ni las celosías planas del catálogo resisten el pandeo')
+        + '; como último recurso, la celosía cuadrada más ligera que cumple'
+      : forzada ? 'forzada en celosía: la plana más ligera que cumple'
+      : 'automática: ningún perfil laminado del catálogo resiste el pandeo; la celosía plana más ligera que cumple';
+    let s = `<h3>${esc((nivel ? nivel + ' · ' : '') + 'Codal de celosía que cruza ' + c.direccion
+      + ' · ' + k.nom)}</h3>`;
+    const f3 = x => x.toFixed(3).replace('.', ',');
+    const filas = [
+      ['Elección', eleccion],
+      ['Sección', cuadrada
+        ? 'celosía cuadrada de ' + f0(k.h) + ' mm de canto: cuatro angulares ' + ch.nom
+          + ' en las esquinas y diagonales ' + k.diagonal.nom + ' alternas en las cuatro caras, sin montantes'
+        : 'celosía plana puesta en vertical, de ' + f0(k.h) + ' mm de canto: cordones ' + ch.nom
+          + ' arriba y abajo, con el alma horizontal, y diagonales ' + k.diagonal.nom + ' alternas en '
+          + (p.n > 1 ? 'dos planos' : 'su plano') + ', sin montantes'],
+      ['Geometría', 'h0 = ' + f0(p.h0 * 1000) + ' mm entre ejes de los cordones · nudos de un cordón cada a = '
+        + f2(p.a) + ' m · diagonal d = ' + f2(p.d) + ' m · ' + f1(p.recuadros) + ' recuadros en ' + f2(c.longitud) + ' m'
+        + (p.aplicable ? '' : ' · MENOS DE TRES: EN 1993-1-1, 6.4, NO ES APLICABLE')],
+      ['Peso', f1(k.kg) + ' kg/m · ' + f2(k.kg * c.longitud * c.n / 1000) + ' t'
+        + (c.n > 1 ? ' los ' + f0(c.n) : '')],
+      [cuadrada ? 'En cada dirección' : 'En su plano', 'Ieff = 0,5·h0²·Ach = ' + f0(p.Ieff) + ' cm⁴'
+        + (cuadrada ? ', con Ach = 2 angulares' : '') + ' · i = ' + f1(p.i) + ' cm · λ = ' + f0(p.lambda)
+        + ' · Ncr = π²·E·Ieff/L² = ' + f0(p.Ncr) + ' kN · Sv = n·E·Ad·a·h0²/(2·d³) = ' + f0(p.Sv)
+        + ' kN, con n = ' + p.n + (cuadrada ? ' caras' : '')],
+    ];
+    if (e.inestable) {
+      filas.push(['Segundo orden', 'N = ' + f1(c.N) + ' kN no deja margen: 1 − N/Ncr − N/Sv ≤ 0. La celosía es inestable con este axil.']);
+    } else {
+      filas.push(
+        ['Momento de segundo orden', 'MEd = (N·e0 + Mpp)/(1 − N/Ncr − N/Sv) = (' + f1(c.N) + ' · '
+          + f3(p.e0) + ' + ' + f2(p.Mpp) + ')/(1 − ' + f3(c.N / p.Ncr) + ' − ' + f3(c.N / p.Sv) + ') = ' + f1(e.MEd)
+          + ' kN·m · imperfección e0 = L/500 = ' + f0(p.e0 * 1000) + ' mm y Mpp, el momento de su peso, '
+          + (cuadrada ? 'en el mismo plano, que es el pésimo' : 'los dos en el plano de la celosía')],
+        ...(cuadrada ? [
+          ['Angular más comprimido', 'Nch,Ed = N/4 + MEd/(2·h0) = ' + arriba(e.Nch, 1) + ' kN'],
+          ['Angular entre nudos', 'a pandeo con a = ' + f2(p.a) + ' m por su eje v-v: λ = ' + f0(p.lamPl)
+            + ', χ = ' + f2(p.chiPl) + ' (curva b) · ' + pareja(e.Nch, p.NbPl, e.uPl <= 1.001, 1).join(' kN frente a ')
+            + ' kN de Nb,Rd'],
+        ] : [
+          ['Cordón más comprimido', 'Nch,Ed = N/2 + MEd/h0 = ' + arriba(e.Nch, 1) + ' kN'],
+          ['Cordón en su plano', 'a pandeo entre nudos, con a = ' + f2(p.a) + ' m y su eje débil: λ = ' + f0(p.lamPl)
+            + ', χ = ' + f2(p.chiPl) + ' (curva ' + ch.curvaPlano + ') · ' + pareja(e.Nch, p.NbPl, e.uPl <= 1.001, 1).join(' kN frente a ')
+            + ' kN de Nb,Rd'],
+          ['Cordón fuera del plano', 'a pandeo con toda la longitud del codal, ' + f2(c.longitud) + ' m, y su eje fuerte: λ = '
+            + f0(p.lamFu) + ', χ = ' + f2(p.chiFu) + ' (curva ' + ch.curvaFuera + ') · '
+            + pareja(e.Nch, p.NbFu, e.uFu <= 1.001, 1).join(' kN frente a ') + ' kN de Nb,Rd'],
+        ]),
+        ['Diagonal', 'VEd = 4·MEd/L = ' + f1(e.VEd) + ' kN · Nd = VEd·d/(n·h0) = '
+          + pareja(e.Nd, p.NbD, e.uD <= 1.001, 1).join(' kN frente a ') + ' kN de Nb,Rd · λ = ' + f0(p.lamD)
+          + ', χ = ' + f2(p.chiD) + ' (curva b)'],
+      );
+    }
+    const manda = (cuadrada ? { diagonal: 'la diagonal', plano: 'el angular entre nudos' }
+      : { diagonal: 'la diagonal', fuera: 'el cordón fuera del plano', plano: 'el cordón en su plano' })[e.manda]
+      || 'la pieza más cargada';
+    filas.push(['Axil útil', 'NRd = ' + pareja(c.N, p.NbRdEf, p.cumple, 1)[1] + ' kN: el axil que lleva '
+      + manda + ' a su resistencia · N = ' + pareja(c.N, p.NbRdEf, p.cumple, 1)[0] + ' kN · '
+      + (p.cumple ? 'CUMPLE' : 'NO CUMPLE')]);
+    return s + lista(filas);
+  }).join('');
+}
+
+function notaCelosia() {
+  return `<p class="nota">Las celosías solo se usan como codales del foso: en automático, cuando
+    ningún perfil laminado del catálogo resiste el pandeo, o siempre que el proyecto lo fuerce. Son
+    planas y van en vertical, con los cordones arriba y abajo y el alma horizontal: el canto de la
+    celosía recoge el peso propio y el pandeo vertical, y el pandeo horizontal, que es fuera de su
+    plano, lo resiste cada cordón por su eje fuerte con toda la longitud del codal. En su plano se
+    comprueban como barras compuestas en celosía según EN 1993-1-1, 6.4: imperfección e0 = L/500,
+    momento de segundo orden con la carga crítica de la inercia eficaz y la rigidez a cortante de
+    las diagonales, axil en el cordón más comprimido y su pandeo entre nudos, y axil en la diagonal
+    con el cortante VEd = 4·MEd/L, que queda del lado seguro frente al π·MEd/L de la norma porque
+    cubre también la ley parabólica del peso propio. Fuera del plano, el cordón más comprimido se
+    comprueba con su axil entero, sin contar con que el otro, menos cargado, lo sujete. Si el codal
+    se arriostra en horizontal, la longitud de pandeo fuera del plano baja y la comprobación queda
+    del lado seguro. Las celosías cuadradas, de cuatro angulares con diagonales en las cuatro caras,
+    son el último recurso: solo se usan si ninguna plana cumple. Son iguales en las dos direcciones;
+    cada par de angulares hace de cordón y el angular más comprimido, N/4 + MEd/(2·h0), se comprueba
+    entre nudos por su eje v-v. No se comprueban las uniones de las diagonales ni las placas de testa.</p>`;
 }
 
 /* ============================================================
@@ -602,7 +819,7 @@ function verificaciones(R) {
   let s = `<h2>Verificaciones</h2>`;
 
   const filas = g => dic.R.filter(x => x.g === g).map(x => [
-    x.c, x.v, x.e, x.ok ? 'CUMPLE' : 'NO CUMPLE', x.n || '']);
+    x.c, x.v, x.e, x.off ? 'NO SE TIENE EN CUENTA' : x.ok ? 'CUMPLE' : 'NO CUMPLE', x.n || '']);
 
   s += `<h3>El elemento hincado</h3>`;
   s += tabla(['Comprobación', 'Obtenido', 'Exigido', 'Resultado', 'Referencia'],
@@ -645,7 +862,7 @@ export function tabla(cab, filas, clase = '') {
        + `<thead><tr>${cab.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>`
        + `<tbody>${filas.map(f => `<tr>${f.map((c, i) => {
            const cl = i === 3 && clase === 'verif'
-             ? (String(c) === 'CUMPLE' ? ' class="ok"' : ' class="mal"') : '';
+             ? (String(c) === 'CUMPLE' ? ' class="ok"' : String(c) === 'NO SE TIENE EN CUENTA' ? ' class="nc"' : ' class="mal"') : '';
            return `<td${cl}>${esc(c)}</td>`;
          }).join('')}</tr>`).join('')}</tbody></table>`;
 }

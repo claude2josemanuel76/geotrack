@@ -2,9 +2,11 @@
    HINCA Suite · Losas · Modelo del proyecto
    ------------------------------------------------------------
    Losa de cimentación sobre terreno elástico, con zonas de canto
-   distinto (recrecidos, bandas, fosos de ascensor). La planta es
-   una unión de rectángulos (formas en L, T o U) y, si hace falta,
-   de un polígono con lados inclinados, menos huecos rectangulares.
+   distinto (recrecidos, bandas, fosos de ascensor). La planta se
+   da por su forma (rectangular, en L, en T, en U o por su
+   contorno) y unas pocas medidas, menos huecos rectangulares; ver
+   planta.js. El canto se da y se verifica, o lo calcula el
+   programa.
    Las cargas, en dos grupos —permanentes y variables—: pilares con
    su sección, su axil, sus momentos y sus cortantes; muros como
    cargas lineales, rígidos si se da su altura; zonas cargadas y una
@@ -16,8 +18,10 @@
    bajo ella.
    ============================================================ */
 import { SUELOS } from '../catalogos.js';
+import { validarPlanta, plantaDesdeAnterior } from './planta.js';
+import { validarVehiculo } from './vehiculos.js';
 
-export const ESQUEMA = 2;
+export const ESQUEMA = 4;
 
 const SUELOS_INICIALES = [
   ['Relleno antrópico suelto', 1.0],
@@ -45,17 +49,23 @@ export function modeloPorDefecto() {
     obra: { obra: '', cliente: '', ubic: '', expte: '', nnc: 'NC-01',
             elem: 'Losa de cimentación', redactor: '',
             fecha: new Date().toISOString().slice(0, 10) },
-    /* h canto (m), D profundidad de la cara inferior bajo la superficie (m),
-       malla tamaño objetivo de los elementos (m); poligono: vértices {x, y}
-       de un contorno con lados inclinados que se suma a los rectángulos;
-       zonas: rectángulos con su propio canto h (recrecidos, bandas bajo
-       muros, fosos de ascensor), con la cara superior a la cota general */
+    /* forma: 'rect', 'L', 'T', 'U' o 'contorno' (y 'rectangulos', la de los
+       proyectos anteriores); Lx, Ly: dimensiones (m); a, b: el recorte de la L,
+       el alma y el ala de la T o la entalla de la U; lado: la esquina (ne, no,
+       se, so) o el lado (n, s, e, o) donde están; contorno: vértices {x, y}.
+       huecos y zonas, por su centro {x, y} y sus medidas {bx, by}; las zonas,
+       con su canto h (recrecidos, bandas bajo muros, fosos de ascensor), con
+       la cara superior a la cota general.
+       h canto (m), D profundidad de la cara inferior bajo la superficie (m),
+       malla tamaño objetivo de los elementos (m). canto: 'verificar' (el dado)
+       o 'calcular' (el menor que cumple, de 5 en 5 cm); sinCercos: al
+       calcularlo, sin armadura de punzonamiento. */
     geom: {
-      partes: [{ x0: 0, y0: 0, x1: 14, y1: 10 }],
+      forma: 'rect', Lx: 14, Ly: 10, a: 4, b: 4, lado: 'ne', contorno: [],
       huecos: [],
-      poligono: [],
       zonas: [],
       h: 0.60, D: 1.0, malla: 0.50,
+      canto: 'verificar', sinCercos: true,
     },
     estratos: SUELOS_INICIALES.map(([n, e], i) => sueloInicial(n, e, i)),
     agua: { nf: 20 },
@@ -89,8 +99,19 @@ export function modeloPorDefecto() {
        sadm: tensión admisible (kPa); distorsion: límite de distorsión angular,
        como denominador (500 = 1/500); asiento: asiento máximo admitido (mm).
        picos: 'cara', bajo pilares y pilotes se arma con el momento de la cara
-       (EC2 5.3.2.2); 'pico', con el de pico. */
-    normativa: { armado: 'cte', sadm: 200, psi2: 0.3, distorsion: 500, asiento: 50, picos: 'cara' },
+       (EC2 5.3.2.2); 'pico', con el de pico.
+       simplificar: cuánto acero más (%) se admite para que el armado sea más
+       sencillo: la misma malla en x y en y, y a ser posible sin refuerzos.
+       esquema: 'auto' (el más sencillo dentro de ese porcentaje) o uno fijo:
+       'unica', 'caras', 'refuerzo' o 'capas' (ver armado.js). */
+    normativa: { armado: 'cte', sadm: 200, psi2: 0.3, distorsion: 500, asiento: 50, picos: 'cara', simplificar: 25, esquema: 'auto' },
+    /* tráfico rodado (ver trafico.js y vehiculos.js): los vehículos se comprueban de uno en
+       uno, cada uno en todas las posiciones en que cabe. vehiculos: copias completas (el
+       proyecto no depende del catálogo); zonas: por donde circulan, por su centro y medidas
+       (sin zonas, toda la losa); direccion: 'ambas', 'x' o 'y'; margen: distancia mínima de
+       las ruedas al borde (m); pavimento: espesor sobre la losa que reparte a 45° (m); paso:
+       separación de las posiciones calculadas (m, vacío: la elige el programa). */
+    trafico: { activo: false, vehiculos: [], zonas: [], direccion: 'ambas', margen: 0, pavimento: 0, paso: null },
   };
 }
 
@@ -98,7 +119,19 @@ export function modeloPorDefecto() {
    pilares, muros rígidos y armadura de punzonamiento. Lo que falte lo pone
    la fusión con los valores por defecto, y lo que va dentro de las filas
    (momentos, rigidez de los muros) vale cero si no está. */
-const MIGRACIONES = { 1: p => p };
+const MIGRACIONES = {
+  1: p => p,
+  /* 2 → 3: la planta por su forma, y los huecos y zonas por su centro */
+  2: p => {
+    if (p.geom && !p.geom.forma) {
+      const g = p.geom;
+      p.geom = { ...plantaDesdeAnterior(g), canto: 'verificar', sinCercos: true };
+    }
+    return p;
+  },
+  /* 3 → 4: el tráfico rodado, que lo pone la fusión (apagado) */
+  3: p => p,
+};
 
 export function migrar(p) {
   let v = p.esquema || 1;
@@ -127,24 +160,15 @@ const finito = v => v !== null && v !== '' && isFinite(+v);
 export function validar(m) {
   const err = [];
   const g = m.geom;
-  const pol = (g.poligono || []).filter(v => finito(v.x) || finito(v.y));
-  if (!(g.partes || []).length && pol.length < 3) err.push('La losa necesita al menos un rectángulo o un polígono en planta.');
-  (g.partes || []).forEach((r, i) => { if (!rect(r)) err.push(`Rectángulo ${i + 1} de la losa: x1 > x0 e y1 > y0.`); });
-  (g.huecos || []).forEach((r, i) => { if (!rect(r)) err.push(`Hueco ${i + 1}: x1 > x0 e y1 > y0.`); });
-  if (pol.length) {
-    if (pol.length < 3) err.push('El polígono de la planta necesita al menos tres vértices.');
-    if (!pol.every(v => finito(v.x) && finito(v.y))) err.push('Al polígono de la planta le faltan coordenadas.');
-    else if (pol.length >= 3) {
-      let A = 0;
-      pol.forEach((v, i) => { const w = pol[(i + 1) % pol.length]; A += +v.x * +w.y - +w.x * +v.y; });
-      if (Math.abs(A) < 1e-6) err.push('El polígono de la planta no encierra superficie.');
-    }
-  }
-  (g.zonas || []).forEach((z, i) => {
-    if (!rect(z)) err.push(`Zona de canto ${i + 1}: x1 > x0 e y1 > y0.`);
-    if (!(+z.h >= 0.25)) err.push(`Zona de canto ${i + 1}: el canto debe ser de 25 cm o más.`);
-  });
-  if (!(+g.h >= 0.25)) err.push('El canto de la losa debe ser de 25 cm o más.');
+  if (g.forma === 'rectangulos') {
+    /* la planta de un proyecto anterior: rectángulos y polígono por sus esquinas */
+    const pol = (g.poligono || []).filter(v => finito(v.x) || finito(v.y));
+    if (!(g.partes || []).length && pol.length < 3) err.push('La losa necesita al menos un rectángulo o un polígono en planta.');
+    (g.partes || []).forEach((r, i) => { if (!rect(r)) err.push(`Rectángulo ${i + 1} de la losa: x1 > x0 e y1 > y0.`); });
+    if (pol.length && pol.length < 3) err.push('El polígono de la planta necesita al menos tres vértices.');
+    err.push(...validarPlanta({ ...g, forma: '' }));
+  } else err.push(...validarPlanta(g));
+  if (g.canto !== 'calcular' && !(+g.h >= 0.25)) err.push('El canto de la losa debe ser de 25 cm o más.');
   if (!(+g.D >= 0)) err.push('La profundidad de la cara inferior no puede ser negativa.');
   if (!(+g.malla >= 0.1 && +g.malla <= 2)) err.push('El tamaño de la malla debe estar entre 0,1 y 2 m.');
   if (!m.estratos.length) err.push('Debe definirse al menos un estrato.');
@@ -183,6 +207,17 @@ export function validar(m) {
     if (!(+p.K > 0)) err.push(`Pilote ${i + 1}: falta la rigidez de su cabeza.`);
     if (!(+p.D > 0)) err.push(`Pilote ${i + 1}: falta su diámetro.`);
   });
+  const T = m.trafico || {};
+  if (T.activo) {
+    if (!(T.vehiculos || []).length) err.push('Tráfico: añade al menos un vehículo o apaga la comprobación.');
+    (T.vehiculos || []).forEach((v, i) => err.push(...validarVehiculo(v, `Vehículo ${i + 1}`)));
+    (T.zonas || []).forEach((z, i) => {
+      if (![z.x, z.y].every(v => isFinite(+v) && v !== null && v !== '') || !(+z.bx > 0 && +z.by > 0)) err.push(`Zona de circulación ${i + 1}: faltan su centro o sus medidas.`);
+    });
+    if (!(+T.margen >= 0)) err.push('Tráfico: la distancia de las ruedas al borde no puede ser negativa.');
+    if (!(+T.pavimento >= 0 && +T.pavimento <= 1)) err.push('Tráfico: el espesor del pavimento debe estar entre 0 y 1 m.');
+    if (T.paso !== null && T.paso !== '' && T.paso !== undefined && !(+T.paso >= 0.25)) err.push('Tráfico: el paso entre posiciones debe ser de 0,25 m o más.');
+  }
   /* con el ensayo de placa la admisible sale de él */
   if (S.modelo !== 'placa' && !(+m.normativa.sadm > 0)) err.push('Falta la tensión admisible del terreno.');
   return err;

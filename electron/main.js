@@ -82,6 +82,8 @@ function construirMenu() {
       { label: 'Recargar catálogos', accelerator: 'F5', click: () => enviar('recargarCatalogos') },
     ]},
     { label: 'Ayuda', submenu: [
+      { label: 'Ayuda de GeoTrack', accelerator: 'F1', click: () => enviar('ayuda') },
+      { type: 'separator' },
       { label: 'Actualizar desde archivo…', click: () => actualizacion.elegirYAplicar(win) },
       { type: 'separator' },
       { label: 'Acerca de GeoTrack', click: () => actualizacion.acercaDe(win) },
@@ -91,6 +93,12 @@ function construirMenu() {
 
 /* ---------------- catálogos ---------------- */
 ipcMain.handle('catalogos', () => catalogos.cargar());
+ipcMain.handle('sueloGuardar', (_e, suelo) => {
+  try { return { ok: true, ...catalogos.guardarSuelo(suelo) }; } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('vehiculoGuardar', (_e, v) => {
+  try { return { ok: true, ...catalogos.guardarVehiculo(v) }; } catch (e) { return { ok: false, error: e.message }; }
+});
 ipcMain.handle('geotecnico', () => geotecnico.abrir(win));
 ipcMain.handle('geoOcr', async (_e, ruta) => {
   const avisar = p => { if (win && !win.isDestroyed()) win.webContents.send('geoProgreso', p); };
@@ -117,6 +125,7 @@ ipcMain.handle('abrir', async () => {
     filters: [{ name: 'Proyecto GeoTrack', extensions: ['hinca', 'json'] }],
     properties: ['openFile'],
   });
+  if (win && !win.isDestroyed()) win.webContents.focus();
   if (r.canceled || !r.filePaths.length) return null;
   const datos = await fs.readFile(r.filePaths[0], 'utf8');
   rutaActual = r.filePaths[0]; tituloVentana();
@@ -130,12 +139,45 @@ ipcMain.handle('guardar', async (_e, datos, comoNuevo) => {
       title: 'Guardar proyecto', defaultPath: rutaActual || 'proyecto.hinca',
       filters: [{ name: 'Proyecto GeoTrack', extensions: ['hinca'] }],
     });
+    if (win && !win.isDestroyed()) win.webContents.focus();
     if (r.canceled || !r.filePath) return null;
     destino = r.filePath;
   }
   await fs.writeFile(destino, datos, 'utf8');
   rutaActual = destino; tituloVentana();
   return { ruta: destino };
+});
+
+/* ---------------- fichas compartidas entre módulos ---------------- */
+ipcMain.handle('fichaExportar', async (_e, texto, nombre) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Exportar ficha de cimentación',
+    defaultPath: (String(nombre || 'ficha').replace(/[\/:*?"<>|]+/g, '-').slice(0, 80) || 'ficha') + '.gtficha',
+    filters: [{ name: 'Ficha de cimentación GeoTrack', extensions: ['gtficha'] }],
+  });
+  if (win && !win.isDestroyed()) win.webContents.focus();
+  if (r.canceled || !r.filePath) return null;
+  await fs.writeFile(r.filePath, texto, 'utf8');
+  return { ruta: r.filePath };
+});
+
+ipcMain.handle('fichaImportar', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Importar ficha de cimentación',
+    filters: [{ name: 'Ficha de cimentación GeoTrack', extensions: ['gtficha', 'json'] }],
+    properties: ['openFile'],
+  });
+  if (win && !win.isDestroyed()) win.webContents.focus();
+  if (r.canceled || !r.filePaths.length) return null;
+  return { ruta: r.filePaths[0], datos: await fs.readFile(r.filePaths[0], 'utf8') };
+});
+
+/* Tras un cuadro nativo (confirmar, avisar, abrir, guardar) Windows puede dejar la
+   ventana sin foco de teclado: el cursor parpadea en el campo pero no entra lo que se
+   teclea. Se le devuelve el foco a la ventana y a su contenido. */
+ipcMain.handle('reenfocar', () => {
+  if (!win || win.isDestroyed()) return;
+  win.blur(); win.focus(); win.webContents.focus();
 });
 
 ipcMain.handle('version', () => app.getVersion());
@@ -146,11 +188,14 @@ ipcMain.handle('pdf', async (_e, nombre) => {
     defaultPath: nombre || 'nota-de-calculo.pdf',
     filters: [{ name: 'PDF', extensions: ['pdf'] }],
   });
+  if (win && !win.isDestroyed()) win.webContents.focus();
   if (r.canceled || !r.filePath) return null;
   try {
     const pdf = await win.webContents.printToPDF({
-      pageSize: 'A4', printBackground: true,
-      margins: { marginType: 'custom', top: 0.6, bottom: 0.6, left: 0.55, right: 0.55 },
+      /* los márgenes los pone el @page de app.css, que también los pinta de blanco:
+         los de printToPDF quedan sin pintar y hay visores que los enseñan grises */
+      pageSize: 'A4', printBackground: true, preferCSSPageSize: true,
+      margins: { marginType: 'none' },
     });
     await fs.writeFile(r.filePath, pdf);
     return { ruta: r.filePath };

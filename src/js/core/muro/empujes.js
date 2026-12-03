@@ -14,6 +14,7 @@
    cohesivos, tensiones totales: σh = σv − 2·cu.
    Unidades: kN, m, kPa.
    ============================================================ */
+import { k0Suelo } from '../suelos.js';
 import { estratoEn, alturaTerreno } from '../calculo.js';
 
 export const GW = 9.81;
@@ -126,7 +127,8 @@ export function empujePlano(ctx, dP, yBot, fase, paso = 0.01) {
       if (hip.optMin) { pG = Math.max(pG, 0.25 * (sv + dqG)); pT = Math.max(pT, pG); }
       pu = 0;
     } else {
-      const K = hip.empuje === 'reposo' ? k0(L.phi, beta) : kaRankine(L.phi, beta);
+      const K = hip.empuje === 'reposo'
+        ? k0Suelo(L, 1 - Math.sin(rad(L.phi))) * (1 + Math.sin(rad(Math.min(beta, L.phi)))) : kaRankine(L.phi, beta);
       const svE = Math.max(sv - u, 0);
       const coh = hip.empuje === 'reposo' ? 0 : 2 * L.c * Math.sqrt(K);
       pG = Math.max(K * (svE + dqG) - coh, 0);
@@ -177,7 +179,7 @@ export function resistenciaFrente(ctx, modo, yTop, yBot, fase, red = 0.5, paso =
     if (und) p = modo === 'reposo' ? sv : sv + 2 * L.cu;
     else {
       const svE = Math.max(sv - u, 0);
-      if (modo === 'reposo') p = k0(L.phi) * svE;
+      if (modo === 'reposo') p = k0Suelo(L, k0(L.phi)) * svE;
       else { const K = kpRankine(L.phi); p = K * svE + 2 * L.c * Math.sqrt(K); }
     }
     if (modo === 'reducido') p *= red;

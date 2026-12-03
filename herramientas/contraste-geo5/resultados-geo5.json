@@ -1,0 +1,16 @@
+{
+  "nota": "Resultados de GEO5 «Diseño de muros pantalla» para los casos de casos.json (null = pendiente). Las claves pa@z, pp@z son la presión activa y la pasiva (kPa) de la tabla de distribución a la profundidad z desde la coronación; F es la reacción del primer soporte en kN/m.",
+  "origen": "A–D2: pendientes de calcular en GEO5 2026. L1 y L2: listados de GEO5 5.2020.63 entregados por el usuario el 27-10-2026",
+  "casos": {
+    "A":  { "D": null, "L": null, "Mmax": null, "Vmax": null, "pFondo": null },
+    "B":  { "D": null, "L": null, "Mmax": null, "Vmax": null, "pFondo": null },
+    "C":  { "D": null, "L": null, "Mmax": null, "Vmax": null, "pFondo": null },
+    "D1": { "D": null, "L": null, "Mmax": null, "Vmax": null, "F": null, "u": null, "pFondo": null },
+    "D2": { "D": null, "L": null, "Mmax": null, "Vmax": null, "F": null, "u": null, "pFondo": null },
+    "L1": { "D": 0.41, "L": 4.41, "Mmax": 75.15, "Vmax": 183.43, "F": 233.5, "u": 0.31, "pFondo": 23.15,
+            "pa@1.00": 7.96, "pa@2.00": 13.26, "pa@3.00": 16.20 },
+    "L2": { "D": 4.66, "L": 8.16, "Mmax": 92.94, "Vmax": 96.83, "pFondo": 18.32, "zGiro": 7.89,
+            "pa@0.933": 7.60, "pa@1.70": 6.71, "pa@2.24": 8.71, "pa@3.50": 18.32, "pa@5.06": 39.65, "pa@6.76": 57.74,
+            "pp@4.00": 28.16, "pp@5.06": 59.41, "pp@6.76": 101.74, "pp@7.32": 115.86 }
+  }
+}

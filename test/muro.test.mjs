@@ -166,5 +166,34 @@ console.log('11 proyectos → migración y validación');
   console.log('12 diente → α', Dz.diente.alfa.toFixed(2) + '° · FS', Dz.FS.toFixed(3), '· sin diente', Dz.sinDiente.FS.toFixed(3));
 }
 
+/* 13 · armado unificado y canto por coste: todas las separaciones salen de la del trasdós,
+   ninguna armadura baja de la necesaria, la cabeza se cierra y el canto elegido es el más barato */
+{
+  const casos = [['por defecto', x => x], ['6 m', x => { x.geom.H = 6; }], ['8 m', x => { x.geom.H = 8; }],
+                 ['6 m, cara vista igual', x => { x.geom.H = 6; x.hip.caraVista = 'igual'; }]];
+  for (const [n, f] of casos) {
+    const mu = modeloPorDefecto(); f(mu);
+    const Ru = calcularMuro(mu), A = Ru.arm.alzado, Z = Ru.arm.zapata;
+    const Sv = A.vertical.s, corr = A.refuerzo ? { phi: A.vertical.phi, s: 2 * Sv } : (A.verticalCompleta || A.vertical);
+    const deS = (sep, k) => k.some(f => Math.abs(Sv * f - sep) < 1e-9);
+    ok(Ru.ok, n + ': el muro cumple');
+    ok(A.frente.s === corr.s && (mu.hip.caraVista !== 'igual' || A.frente.phi === corr.phi),
+       `${n}: cara vista ${A.frente.phi}/${A.frente.s} con el trasdós ${corr.phi}/${corr.s}`);
+    ok(deS(A.horiz.s, [1, 2]), `${n}: horizontal a ${A.horiz.s} con S = ${Sv}`);
+    ok(Z.inferior.s === Z.superior.s && deS(Z.inferior.s, [0.5, 1, 2]), `${n}: zapata a ${Z.inferior.s}/${Z.superior.s} con S = ${Sv}`);
+    ok(Z.repartoInf === Z.repartoSup, n + ': reparto igual en las dos caras');
+    ok(A.vertical.As >= A.AsNecBase - 1e-6 && A.frente.As >= A.AsFrenteMin - 1e-6 && A.horiz.As >= A.AsH - 1e-6
+       && Z.inferior.As >= Z.inferior.nec - 1e-6 && Z.superior.As >= Z.superior.nec - 1e-6,
+       n + ': ninguna armadura por debajo de la necesaria');
+    ok(A.coronacion && A.coronacion.n === 2 && A.coronacion.phi >= 12 && A.coronacion.patilla >= 100
+       && Ru.med.partidas.some(p => /coronación/.test(p.nombre)), n + ': patillas y dos redondos en coronación, medidos');
+    const alt = Ru.dims.alternativas;
+    ok(alt.length >= 2 && alt.every(a => a.coste >= alt[Ru.dims.elegida].coste - 1e-9) && Ru.G.hz === alt[Ru.dims.elegida].hz,
+       `${n}: canto ${Ru.G.hz} el más barato de ${alt.length}`);
+    console.log(`13 unificado ${n} → trasdós Ø${A.vertical.phi} c/${Sv} · vista Ø${A.frente.phi} c/${A.frente.s} · `
+      + `zapata Ø${Z.inferior.phi}/Ø${Z.superior.phi} c/${Z.inferior.s} · hz ${Ru.G.hz} · ${Ru.med.acero.toFixed(0)} kg/m`);
+  }
+}
+
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

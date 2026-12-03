@@ -8,6 +8,7 @@
    ============================================================ */
 import { cajaLosa, dentroDeLosa } from './malla.js';
 import { localizar, esfuerzosEn } from './placa.js';
+import { plantaDe } from './planta.js';
 
 /**
  * @param {object} R    resultado de calcularLosa
@@ -18,7 +19,7 @@ import { localizar, esfuerzosEn } from './placa.js';
  *          dirección del corte y mp el perpendicular (kN·m/m); null fuera de la losa
  */
 export function corte(R, dir, pos, n = 241) {
-  const caja = cajaLosa(R.modelo.geom), g = R.modelo.geom;
+  const g = R.geom || plantaDe(R.modelo.geom), caja = cajaLosa(g);
   const a = dir === 'x' ? caja.x0 : caja.y0, b = dir === 'x' ? caja.x1 : caja.y1;
   const out = { dir, pos, s: [], w: [], p: [], m: [], mp: [] };
   for (let k = 0; k < n; k++) {
@@ -39,7 +40,7 @@ export function corte(R, dir, pos, n = 241) {
 
 /** Los cortes que tiene sentido ofrecer: por los ejes de pilares y por el centro. */
 export function cortesPropuestos(m) {
-  const caja = cajaLosa(m.geom);
+  const caja = cajaLosa(plantaDe(m.geom));
   const r2 = v => Math.round(v * 100) / 100;
   const xs = [...new Set((m.cargas.pilares || []).map(p => r2(+p.x)))].sort((p, q) => p - q);
   const ys = [...new Set((m.cargas.pilares || []).map(p => r2(+p.y)))].sort((p, q) => p - q);

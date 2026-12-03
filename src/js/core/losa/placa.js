@@ -159,23 +159,86 @@ class Banda {
     b.a.set(this.a);
     return b;
   }
+  /* L·y = b por columnas: cada y_k ya resuelto se resta de las filas que toca,
+     recorriendo la fila k guardada, que es memoria seguida */
   resolver(b) {
     const { n, bw, a } = this, w = bw + 1;
     const x = Float64Array.from(b);
-    for (let i = 0; i < n; i++) {                      // L·y = b
-      const k0 = Math.max(0, i - bw);
-      let s = x[i];
-      for (let k = k0; k < i; k++) s -= a[k * w + (i - k)] * x[k];
-      x[i] = s;
+    for (let k = 0; k < n; k++) {                      // L·y = b
+      const yk = x[k];
+      if (yk === 0) continue;
+      const fk = k * w, dMax = Math.min(bw, n - 1 - k);
+      for (let d = 1; d <= dMax; d++) x[k + d] -= a[fk + d] * yk;
     }
     for (let i = 0; i < n; i++) x[i] /= a[i * w];      // D·z = y
     for (let i = n - 1; i >= 0; i--) {                 // Lᵀ·x = z
-      const jMax = Math.min(n - 1, i + bw);
+      const jMax = Math.min(n - 1, i + bw), fi = i * w;
       let s = x[i];
-      for (let j = i + 1; j <= jMax; j++) s -= a[i * w + (j - i)] * x[j];
+      for (let j = i + 1; j <= jMax; j++) s -= a[fi + (j - i)] * x[j];
       x[i] = s;
     }
     return x;
+  }
+  /* Varios segundos miembros a la vez, entrelazados (B[i·m + r]): cada término
+     del factor se lee una vez para los m. */
+  resolverVarios(B, m) {
+    if (m === 8) return this.resolver8(B);
+    const { n, bw, a } = this, w = bw + 1;
+    const X = Float64Array.from(B);
+    for (let k = 0; k < n; k++) {
+      const fk = k * w, dMax = Math.min(bw, n - 1 - k), bk = k * m;
+      for (let d = 1; d <= dMax; d++) {
+        const l = a[fk + d];
+        if (l === 0) continue;
+        const bd = (k + d) * m;
+        for (let r = 0; r < m; r++) X[bd + r] -= l * X[bk + r];
+      }
+    }
+    for (let i = 0; i < n; i++) { const inv = 1 / a[i * w], bi = i * m; for (let r = 0; r < m; r++) X[bi + r] *= inv; }
+    for (let i = n - 1; i >= 0; i--) {
+      const jMax = Math.min(n - 1, i + bw), fi = i * w, bi = i * m;
+      for (let j = i + 1; j <= jMax; j++) {
+        const l = a[fi + (j - i)];
+        if (l === 0) continue;
+        const bj = j * m;
+        for (let r = 0; r < m; r++) X[bi + r] -= l * X[bj + r];
+      }
+    }
+    return X;
+  }
+  /* lo mismo con ocho, desenrollado: los ocho valores de la fila van en variables. Con un
+     tramo [ini, fin] de filas, se resuelve solo ahí: las cargas deben caer dentro, y fuera la
+     solución se toma nula (para cargas locales cuyo efecto se apaga antes de los extremos) */
+  resolver8(B, ini = 0, fin = this.n - 1) {
+    const { bw, a } = this, w = bw + 1, n = fin + 1;
+    let X;
+    if (ini === 0 && fin === this.n - 1) X = Float64Array.from(B);
+    else { X = new Float64Array(B.length); X.set(B.subarray(8 * ini, 8 * n), 8 * ini); }
+    for (let k = ini; k < n; k++) {
+      const bk = 8 * k;
+      const x0 = X[bk], x1 = X[bk + 1], x2 = X[bk + 2], x3 = X[bk + 3], x4 = X[bk + 4], x5 = X[bk + 5], x6 = X[bk + 6], x7 = X[bk + 7];
+      if (x0 === 0 && x1 === 0 && x2 === 0 && x3 === 0 && x4 === 0 && x5 === 0 && x6 === 0 && x7 === 0) continue;
+      const fk = k * w, dMax = Math.min(bw, n - 1 - k);
+      for (let d = 1, bd = bk + 8; d <= dMax; d++, bd += 8) {
+        const l = a[fk + d];
+        if (l === 0) continue;
+        X[bd] -= l * x0; X[bd + 1] -= l * x1; X[bd + 2] -= l * x2; X[bd + 3] -= l * x3;
+        X[bd + 4] -= l * x4; X[bd + 5] -= l * x5; X[bd + 6] -= l * x6; X[bd + 7] -= l * x7;
+      }
+    }
+    for (let i = ini; i < n; i++) { const inv = 1 / a[i * w], bi = 8 * i; for (let r = 0; r < 8; r++) X[bi + r] *= inv; }
+    for (let i = n - 1; i >= ini; i--) {
+      const jMax = Math.min(n - 1, i + bw), fi = i * w, bi = 8 * i;
+      let s0 = X[bi], s1 = X[bi + 1], s2 = X[bi + 2], s3 = X[bi + 3], s4 = X[bi + 4], s5 = X[bi + 5], s6 = X[bi + 6], s7 = X[bi + 7];
+      for (let j = i + 1, bj = bi + 8; j <= jMax; j++, bj += 8) {
+        const l = a[fi + (j - i)];
+        if (l === 0) continue;
+        s0 -= l * X[bj]; s1 -= l * X[bj + 1]; s2 -= l * X[bj + 2]; s3 -= l * X[bj + 3];
+        s4 -= l * X[bj + 4]; s5 -= l * X[bj + 5]; s6 -= l * X[bj + 6]; s7 -= l * X[bj + 7];
+      }
+      X[bi] = s0; X[bi + 1] = s1; X[bi + 2] = s2; X[bi + 3] = s3; X[bi + 4] = s4; X[bi + 5] = s5; X[bi + 6] = s6; X[bi + 7] = s7;
+    }
+    return X;
   }
 }
 
@@ -198,7 +261,13 @@ class Banda {
  * Cada elemento puede traer frac, la parte de su superficie dentro de la losa
  * (junto a un lado inclinado): escala su carga repartida y su terreno.
  */
-export function calcularPlaca(malla, o) {
+/**
+ * La parte de la placa que no depende de las cargas: el montaje de la rigidez
+ * sin el terreno y una memoria de las factorizaciones por zona apoyada. Las
+ * tres combinaciones de la losa y cada posición de un vehículo comparten el
+ * mismo sistema: si la zona apoyada coincide, la factorización también.
+ */
+export function sistemaPlaca(malla, o) {
   const { nodos, elementos } = malla;
   const nn = nodos.length, n = 4 * nn;
   const nu = o.nu ?? 0.2;
@@ -211,31 +280,13 @@ export function calcularPlaca(malla, o) {
     bwN = Math.max(bwN, mx - mn);
   }
   const bw = 4 * bwN + 3;
-
-  /* cargas: uniforme por elemento y puntuales donde caigan */
-  const F = new Float64Array(n);
-  const q = +o.q || 0;
-  const qf = typeof o.qElemento === 'function' ? o.qElemento : null;
-  elementos.forEach((e, ie) => {
-    const qe = (q + (qf ? qf(e, ie) : 0)) * (e.frac ?? 1);
-    if (!qe) return;
-    const M = matricesElemento(e.a, e.b, nu);
-    for (const p of M.puntos) for (let i = 0; i < 16; i++) F[4 * e.n[i >> 2] + (i & 3)] += qe * p.N[i] * p.dA;
-  });
-  for (const p of o.puntos || []) {
-    const r = localizar(malla, p.x, p.y);
-    if (!r) continue;
-    const e = elementos[r.ie], f = forma(r.xi, r.eta, e.a, e.b);
-    for (let i = 0; i < 16; i++) F[4 * e.n[i >> 2] + (i & 3)] += p.P * f.N[i];
-  }
-
-  /* zona apoyada: por punto de Gauss de cada elemento, y por nodo de borde */
-  const apoyaGP = elementos.map(() => new Uint8Array(16).fill(1));
   const bordes = o.borde ? (malla.bordes || []) : [];
-  const apoyaB = new Uint8Array(bordes.length).fill(1);
   /* C1 y C2 en el centro de cada elemento, por la parte que apoya */
   const c1e = elementos.map(e => C1f(e.x0 + e.a / 2, e.y0 + e.b / 2) * (e.frac ?? 1));
   const c2e = elementos.map(e => C2f(e.x0 + e.a / 2, e.y0 + e.b / 2) * (e.frac ?? 1));
+  /* el terreno de fuera de la losa: muelle √(C1·C2) a lo largo del borde, con
+     el reparto consistente de una barra de cúbicas (aquí, nodal) */
+  const kb = bordes.map(b => Math.sqrt(Math.max(C1f(b.xm, b.ym), 0) * Math.max(C2f(b.xm, b.ym), 0)) * b.L / 2 * (b.f ?? 1));
 
   /* la placa y los apoyos no cambian de una iteración a otra: se montan una vez */
   const gdl = elementos.map(e => e.n.flatMap(nd => [4 * nd, 4 * nd + 1, 4 * nd + 2, 4 * nd + 3]));
@@ -263,36 +314,98 @@ export function calcularPlaca(malla, o) {
       for (let i = 0; i < 4; i++) for (let j = i; j < 4; j++) base.add(g[i], g[j], c * kv[i][j]);
     }
   }
+  return { malla, n, bw, nu, D: o.D, gdl, base, bordes, kb, c1e, c2e, memoria: new Map() };
+}
 
-  let u = null, iter = 0, cambio = true;
+/* Clave de una zona apoyada: «todo» si apoya toda la losa. */
+function claveContacto(apoyaGP, apoyaB) {
+  const fuera = [];
+  apoyaGP.forEach((g, ie) => { for (let ip = 0; ip < 16; ip++) if (!g[ip]) fuera.push(ie * 16 + ip); });
+  const fueraB = [];
+  for (let ib = 0; ib < apoyaB.length; ib++) if (!apoyaB[ib]) fueraB.push(ib);
+  return fuera.length || fueraB.length ? fuera.join(',') + '|' + fueraB.join(',') : 'todo';
+}
+
+/** La rigidez con el terreno de una zona apoyada, factorizada (de la memoria si ya se hizo). */
+export function factorDe(sis, apoyaGP, apoyaB) {
+  const clave = claveContacto(apoyaGP, apoyaB);
+  if (sis.memoria.has(clave)) return sis.memoria.get(clave);
+  const { malla, nu, gdl, c1e, c2e, bordes, kb } = sis;
+  const A = sis.base.copia();
+  malla.elementos.forEach((e, ie) => {
+    const M = matricesElemento(e.a, e.b, nu);
+    const g = gdl[ie];
+    const c1 = c1e[ie], c2 = c2e[ie];
+    if (c1 > 0 || c2 > 0) {
+      M.puntos.forEach((p, ip) => {
+        if (!apoyaGP[ie][ip]) return;
+        let k = 0;
+        for (let i = 0; i < 16; i++) for (let j = i; j < 16; j++, k++) {
+          const v = c1 * p.W[k] + c2 * p.P[k];
+          if (v !== 0) A.add(g[i], g[j], v);
+        }
+      });
+    }
+  });
+  bordes.forEach((b, ib) => {
+    if (!apoyaB[ib] || !(kb[ib] > 0)) return;
+    A.add(4 * b.n1, 4 * b.n1, kb[ib]);
+    A.add(4 * b.n2, 4 * b.n2, kb[ib]);
+  });
+  A.factorizar();
+  /* como mucho dos en memoria: cada una ocupa lo que la banda entera */
+  if (sis.memoria.size >= 2) sis.memoria.delete(sis.memoria.keys().next().value);
+  sis.memoria.set(clave, A);
+  A.clave = clave;
+  return A;
+}
+
+/**
+ * Vector de cargas: la repartida de cada elemento (q uniforme más qElemento) y
+ * las puntuales [{x, y, P}] donde caigan.
+ */
+export function vectorCargas(malla, o, nu = o.nu ?? 0.2) {
+  const { elementos } = malla;
+  const F = new Float64Array(4 * malla.nodos.length);
+  const q = +o.q || 0;
+  const qf = typeof o.qElemento === 'function' ? o.qElemento : null;
+  elementos.forEach((e, ie) => {
+    const qe = (q + (qf ? qf(e, ie) : 0)) * (e.frac ?? 1);
+    if (!qe) return;
+    const M = matricesElemento(e.a, e.b, nu);
+    for (const p of M.puntos) for (let i = 0; i < 16; i++) F[4 * e.n[i >> 2] + (i & 3)] += qe * p.N[i] * p.dA;
+  });
+  for (const p of o.puntos || []) sumarPuntual(malla, F, p.x, p.y, p.P);
+  return F;
+}
+
+/** Suma al vector de cargas F una puntual P en (x, y), con las funciones de forma del elemento. */
+export function sumarPuntual(malla, F, x, y, P) {
+  const r = localizar(malla, x, y);
+  if (!r) return false;
+  const e = malla.elementos[r.ie], f = forma(r.xi, r.eta, e.a, e.b);
+  for (let i = 0; i < 16; i++) F[4 * e.n[i >> 2] + (i & 3)] += P * f.N[i];
+  return true;
+}
+
+export function calcularPlaca(malla, o) {
+  const { elementos } = malla;
+  const nn = malla.nodos.length;
+  const nu = o.nu ?? 0.2;
+  const sis = o.sistema || sistemaPlaca(malla, o);
+  const { bordes, kb, c1e, c2e } = sis;
+
+  /* cargas: uniforme por elemento y puntuales donde caigan */
+  const F = vectorCargas(malla, o, nu);
+
+  /* zona apoyada: por punto de Gauss de cada elemento, y por nodo de borde */
+  const apoyaGP = elementos.map(() => new Uint8Array(16).fill(1));
+  const apoyaB = new Uint8Array(bordes.length).fill(1);
+
+  let u = null, iter = 0, cambio = true, A = null;
   while (cambio && iter < 40) {
     iter++;
-    const A = base.copia();
-    elementos.forEach((e, ie) => {
-      const M = matricesElemento(e.a, e.b, nu);
-      const g = gdl[ie];
-      const c1 = c1e[ie], c2 = c2e[ie];
-      if (c1 > 0 || c2 > 0) {
-        M.puntos.forEach((p, ip) => {
-          if (!apoyaGP[ie][ip]) return;
-          let k = 0;
-          for (let i = 0; i < 16; i++) for (let j = i; j < 16; j++, k++) {
-            const v = c1 * p.W[k] + c2 * p.P[k];
-            if (v !== 0) A.add(g[i], g[j], v);
-          }
-        });
-      }
-    });
-    /* el terreno de fuera de la losa: muelle √(C1·C2) a lo largo del borde, con
-       el reparto consistente de una barra de cúbicas (aquí, nodal) */
-    bordes.forEach((b, ib) => {
-      if (!apoyaB[ib]) return;
-      const kb = Math.sqrt(Math.max(C1f(b.xm, b.ym), 0) * Math.max(C2f(b.xm, b.ym), 0)) * b.L / 2 * (b.f ?? 1);
-      if (!(kb > 0)) return;
-      A.add(4 * b.n1, 4 * b.n1, kb);
-      A.add(4 * b.n2, 4 * b.n2, kb);
-    });
-    A.factorizar();
+    A = factorDe(sis, apoyaGP, apoyaB);
     u = A.resolver(F);
 
     cambio = false;
@@ -328,8 +441,7 @@ export function calcularPlaca(malla, o) {
   });
   bordes.forEach((b, ib) => {
     if (!apoyaB[ib]) return;
-    const kb = Math.sqrt(Math.max(C1f(b.xm, b.ym), 0) * Math.max(C2f(b.xm, b.ym), 0)) * b.L / 2 * (b.f ?? 1);
-    reaccionBorde += kb * (u[4 * b.n1] + u[4 * b.n2]);
+    reaccionBorde += kb[ib] * (u[4 * b.n1] + u[4 * b.n2]);
   });
   /* lo que toman los apoyos puntuales (pilotes) en la flecha */
   let reaccionApoyos = 0;
@@ -341,10 +453,85 @@ export function calcularPlaca(malla, o) {
   let carga = 0;
   for (let k = 0; k < nn; k++) carga += F[4 * k];
 
+  /* factor y sistema, para resolver otras cargas con la misma zona apoyada (el
+     tráfico); quien guarde el resultado los suelta, que pesan lo que la banda */
   return { u, iter, convergido: !cambio, apoyaGP, apoyaB, c1e, c2e,
            despegue: Atot > 0 ? Asep / Atot : 0, nu, D: o.D, F,
            reaccion: reaccion + reaccionBorde + reaccionApoyos, reaccionBorde, reaccionApoyos, reaccionesApoyo,
-           reaccionTerreno: reaccion + reaccionBorde, carga };
+           reaccionTerreno: reaccion + reaccionBorde, carga,
+           factor: cambio ? null : A, sistema: sis };
+}
+
+/* ---------- campos en los nodos y en el centro de los elementos ----------
+   Las derivadas de las funciones de forma en las cuatro esquinas y en el
+   centro de un elemento solo dependen de su tamaño: se guardan por tamaño y
+   cada campo es una suma de 16 productos. */
+const ESQUINAS5 = [[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5]];
+const CACHE_PUNTOS = new Map();
+function derivadasPuntos(a, b) {
+  const clave = a.toFixed(6) + '·' + b.toFixed(6);
+  let r = CACHE_PUNTOS.get(clave);
+  if (r) return r;
+  r = ESQUINAS5.map(([xi, eta]) => {
+    const f = forma(xi, eta, a, b, 3);
+    const qx = new Float64Array(16), qy = new Float64Array(16);
+    for (let i = 0; i < 16; i++) { qx[i] = f.Nxxx[i] + f.Nxyy[i]; qy[i] = f.Nyyy[i] + f.Nxxy[i]; }
+    return { N: f.N, Nxx: f.Nxx, Nyy: f.Nyy, Nxy: f.Nxy, qx, qy };
+  });
+  CACHE_PUNTOS.set(clave, r);
+  return r;
+}
+
+/**
+ * Flecha, momentos, cortantes y presión del terreno en los nodos (promedio de
+ * los elementos que concurren) y en el centro de cada elemento; lo mismo que
+ * esfuerzosEn punto a punto, pero de una vez.
+ * @param {object} sol  {u, D, nu, c1e, c2e, apoyaGP?}: sin apoyaGP no se anula la presión donde despega
+ * @param {number[]} [solo]  solo estos elementos (fuera, los campos quedan a cero)
+ */
+export function camposPlaca(malla, sol, solo = null) {
+  const nn = malla.nodos.length, ne = malla.elementos.length;
+  const claves = ['w', 'mx', 'my', 'mxy', 'p', 'qx', 'qy'];
+  const nodo = Object.fromEntries(claves.map(k => [k, new Float64Array(nn)]));
+  const centro = Object.fromEntries(claves.map(k => [k, new Float64Array(ne)]));
+  const cuenta = new Float64Array(nn);
+  const u = sol.u, nu = sol.nu, Df = typeof sol.D === 'function' ? sol.D : null;
+  const v = new Float64Array(16);
+  /* las derivadas de cada elemento, guardadas con la malla */
+  if (!malla._der) Object.defineProperty(malla, '_der', { value: malla.elementos.map(e => derivadasPuntos(e.a, e.b)), enumerable: false });
+  const DER = malla._der;
+  const lista = solo || malla.elementos.map((e, ie) => ie);
+  for (const ie of lista) {
+    const e = malla.elementos[ie], P = DER[ie];
+    for (let k = 0; k < 4; k++) { const b = 4 * e.n[k]; v[4 * k] = u[b]; v[4 * k + 1] = u[b + 1]; v[4 * k + 2] = u[b + 2]; v[4 * k + 3] = u[b + 3]; }
+    const D = Df ? Df(e, ie) : sol.D, c1 = sol.c1e[ie], c2 = sol.c2e[ie], fr = e.frac ?? 1;
+    for (let k = 0; k < 5; k++) {
+      const f = P[k];
+      let w = 0, wxx = 0, wyy = 0, wxy = 0, tx = 0, ty = 0;
+      for (let i = 0; i < 16; i++) {
+        const vi = v[i];
+        w += f.N[i] * vi; wxx += f.Nxx[i] * vi; wyy += f.Nyy[i] * vi; wxy += f.Nxy[i] * vi; tx += f.qx[i] * vi; ty += f.qy[i] * vi;
+      }
+      const mx = -D * (wxx + nu * wyy), my = -D * (wyy + nu * wxx), mxy = -D * (1 - nu) * wxy;
+      const p = fr > 0 ? (c1 * w - c2 * (wxx + wyy)) / fr : 0;
+      if (k < 4) {
+        const nd = e.n[k];
+        nodo.w[nd] += w; nodo.mx[nd] += mx; nodo.my[nd] += my; nodo.mxy[nd] += mxy;
+        nodo.p[nd] += p; nodo.qx[nd] += -D * tx; nodo.qy[nd] += -D * ty;
+        cuenta[nd]++;
+      } else {
+        centro.w[ie] = w; centro.mx[ie] = mx; centro.my[ie] = my; centro.mxy[ie] = mxy;
+        centro.p[ie] = p; centro.qx[ie] = -D * tx; centro.qy[ie] = -D * ty;
+      }
+    }
+  }
+  for (let i = 0; i < nn; i++) { const c = cuenta[i]; if (c > 1) claves.forEach(k => { nodo[k][i] /= c; }); }
+  /* donde la losa se ha despegado no hay presión */
+  if (sol.apoyaGP) {
+    for (let i = 0; i < nn; i++) if (nodo.w[i] <= 0) nodo.p[i] = 0;
+    for (let ie = 0; ie < ne; ie++) if (centro.w[ie] <= 0) centro.p[ie] = 0;
+  }
+  return { nodo, centro };
 }
 
 /** Elemento y coordenadas locales de un punto de la planta. */

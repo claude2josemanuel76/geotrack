@@ -64,10 +64,12 @@ export function modeloPorDefecto() {
        'reposo' (muro que no puede girar). */
     /* rhoMax: cuantía máxima (%) de la armadura vertical en el arranque del
        alzado con que el dimensionado automático da por bueno un espesor; 0,6 %
-       deja espesores del orden de H/12, los habituales */
+       deja espesores del orden de H/12, los habituales. caraVista: la vertical de
+       la cara vista, 'igual' que la del trasdós, a su 'separacion' con el diámetro
+       de su cuantía, o 'auto' (el mismo diámetro si añade poco acero) */
     hip: { empuje: 'activo', frente: 'ninguna', redPasivo: 0.5, deltaBase: 0.67, adhBase: 0,
            adhCu: 0.5, tierrasPuntera: true, empotramiento: false, optMin: true,
-           psi2: 0.3, juntas: true, rhoMax: 0.6 },
+           psi2: 0.3, juntas: true, rhoMax: 0.6, caraVista: 'auto' },
     cimiento: { modo: 'analitico', sadm: 200 },
     /* armado (con el marco CTE): 'cte' γE 1,6 de la tabla 2.1 (control normal
        o intenso), 'cteReducido' 1,8 (control reducido) o 'ce' 1,35·G + 1,5·Q

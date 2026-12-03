@@ -9,6 +9,7 @@
    ============================================================ */
 import { alturaTerreno } from '../core/calculo.js';
 import { COLOR_GRAN, COLOR_COH } from './dibujo.js';
+import { abajo } from '../core/formato.js';
 
 const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : '—');
 const n1 = v => v.toFixed(1);
@@ -53,7 +54,7 @@ export function circuloPantalla(m, R, o = {}) {
   let z = 0, iG = 0, iC = 0;
   const estr = R.estratos || [];
   estr.forEach((Lx, i) => {
-    const color = Lx.dr === 'coh' ? COLOR_COH[iC++ % COLOR_COH.length] : COLOR_GRAN[iG++ % COLOR_GRAN.length];
+    const color = Lx.color || (Lx.dr === 'coh' ? COLOR_COH[iC++ % COLOR_COH.length] : COLOR_GRAN[iG++ % COLOR_GRAN.length]);
     const za = z, zb = i === estr.length - 1 ? -yMin : z + (+Lx.e || 0);
     z += +Lx.e || 0;
     if (za >= -yMin) return;
@@ -103,7 +104,7 @@ export function circuloPantalla(m, R, o = {}) {
   for (let k = 0; k <= 160; k++) { const x = c.x1 + (c.x2 - c.x1) * k / 160; pts.push(`${n1(X(x))},${n1(Y(yArc(x)))}`); }
   s += `<polyline points="${pts.join(' ')}" fill="none" stroke="${ARCO}" stroke-width="2.6"/>`;
   const exigido = R.EX && R.EX.glo;
-  s += texto(W - 24, 34, `Bishop · FS = ${f2(c.FS)}` + (exigido ? ` (exigido ${f2(exigido)})` : ''),
+  s += texto(W - 24, 34, `Bishop · FS = ${abajo(c.FS)}` + (exigido ? ` (exigido ${f2(exigido)})` : ''),
              { tam: 12, peso: 700, color: !exigido || c.FS >= exigido ? '#1f6f4a' : '#b0362b', anc: 'end' });
   s += '</svg>';
   return s;

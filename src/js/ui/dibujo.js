@@ -74,8 +74,9 @@ export function dibujarSeccion(svg, m, R) {
     const e = Math.max(+s.e || 0, 0);
     if (e <= 0) return;
     const z1 = z, z2 = Math.min(z + e, zMax);
-    const color = s.dr === 'coh' ? COLOR_COH[iC++ % COLOR_COH.length]
-                                 : COLOR_GRAN[iG++ % COLOR_GRAN.length];
+    /* el color de la ficha del suelo, si lo tiene; si no, el de su comportamiento */
+    const color = s.color || (s.dr === 'coh' ? COLOR_COH[iC++ % COLOR_COH.length]
+                                             : COLOR_GRAN[iG++ % COLOR_GRAN.length]);
     capas.push({ ...s, z1, z2, color });
     z += e;
   });
@@ -246,8 +247,8 @@ export function dibujarSeccion(svg, m, R) {
       ? R.codales.niveles.find(x => !x.nula && Math.abs(x.z - za) < 0.02) : null;
     texto(g, xMuro + 18, a.tipo === 'anclaje' ? y + 16 : y - 6,
       `${a.etiqueta || ((a.tipo === 'anclaje' ? 'Tirante' : 'Codal') + ' ' + (i + 1))}`
-      + ` · z ${za} m`
-      + (Rk !== null ? ` · R ${Rk.toFixed(1)} kN/m` : '')
+      + ` · z ${(+za).toFixed(2).replace('.', ',')} m`
+      + (Rk !== null ? ` · R ${Rk.toFixed(1).replace('.', ',')} kN/m` : '')
       + (Kc ? ` · ${Kc.perfil.nom} cada ${Kc.sep.toFixed(2).replace('.', ',')} m` : '')
       + (atadoEn(za) ? ` · atado ${atadoEn(za).viga.nom}` : ''),
       { tam: 10.5, color: a.tipo === 'anclaje' ? '#9c3d2e' : '#1f6f4a', peso: 600 });

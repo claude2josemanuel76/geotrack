@@ -193,7 +193,7 @@ export function calcularTirante(o) {
     z: o.z, zPie: o.zPie, beta, sh, dp: dp * 1000, tau, gA,
     N, Nv, theta, phi, aPlano, resguardo,
     Lw, Lb, Ltot: Lw + Lb, porMinimo,
-    z1, z2, capas: capas.map(L => L.n), Rk, Rd,
+    z1, z2, capas: capas.map(L => L.n), flojos: malos.map(L => L.n), Rk, Rd,
     /* Vale cuando el bulbo da el esfuerzo, se puede ejecutar y está en
        terreno competente: la longitud sale del arrancamiento, así que lo
        que de verdad se comprueba son las otras dos. */
@@ -378,4 +378,42 @@ export function kranz(R, exigido, dz) {
     FS: Math.min(...niveles.map(x => x.FS)),
     cumple: niveles.every(x => x.cumple),
   };
+}
+
+/**
+ * Kranz con los tirantes alargados si hace falta. Si el bloque de un nivel no
+ * llega a lo exigido, se alarga la longitud libre de ese tirante de 0,5 en
+ * 0,5 m, que aleja el bulbo y agranda el bloque, hasta cumplir o hasta 30 m
+ * de longitud libre. Cambia R.tirantes en su sitio y devuelve el Kranz final.
+ */
+export function kranzAlargando(R, cfg, exigido, dz) {
+  const T = R.tirantes;
+  let K = kranz(R, exigido, dz);
+  if (!K || K.cumple || !T) return K;
+  const apoyos = (R.apoyosProyecto || []).filter(a => a.tipo === 'anclaje');
+  const zPie = R.inp.H + (R.D != null ? R.D : R.gob.tab.D);
+  const base = { zPie, H: R.inp.H, estratos: R.estratosCar || R.estratos,
+    beta: cfg.beta, sh: cfg.sh, dp: cfg.dp, tau: cfg.tau, gA: cfg.gA };
+  const inicial = T.lista.map(t => t.Lw);
+  for (let it = 0; it < 120 && !K.cumple; it++) {
+    const i = K.niveles.findIndex(x => !x.cumple);
+    const t = T.lista[i];
+    if (!t || !apoyos[i] || t.Lw >= 30 - 1e-9) break;
+    const nuevo = calcularTirante({ ...base, z: t.z, Rh: apoyos[i].R, libreMin: Math.min(t.Lw + 0.5, 30) });
+    nuevo.recomendado = t.recomendado;
+    T.lista[i] = nuevo;
+    K = kranz(R, exigido, dz);
+  }
+  const f1 = x => x.toFixed(1).replace('.', ',');
+  T.lista.forEach((t, i) => {
+    if (t.Lw <= inicial[i] + 1e-6) return;
+    t.porKranz = { LwCuna: inicial[i] };
+    t.avisos = t.avisos.filter(a => !a.includes('La longitud libre la fija el mínimo'));
+    t.avisos.push('La longitud libre se ha alargado de ' + f1(inicial[i]) + ' a ' + f1(t.Lw)
+      + ' m para que el bloque de Kranz llegue a FS ≥ ' + exigido.toFixed(2).replace('.', ',') + '.');
+  });
+  T.cumple = T.lista.every(t => t.cumple);
+  T.acero = T.lista.reduce((s, t) => s + t.nCord * CORDON.A / 1e6 * 7850 * t.Ltot / t.sh, 0);
+  if (!K.cumple) K.sinResolver = true;
+  return K;
 }

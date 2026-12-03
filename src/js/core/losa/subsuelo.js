@@ -11,15 +11,21 @@
        estructural: hasta donde el incremento de tensión bajo el
        centro de la losa (Steinbrenner, con la presión neta) supera
        m veces la tensión efectiva previa (m = 0,2 por defecto).
-   2 · En esa profundidad, el modelo de Vlasov con la flecha
-       decreciendo linealmente con la profundidad:
-         C1 = (1/H²)·∫ Eoed dz          C2 = ∫ G·(1 − z/H)² dz
-       con Eoed = E(1−ν)/((1+ν)(1−2ν)) y G = E/(2(1+ν)). Para un
-       terreno uniforme quedan C1 = Eoed/H y C2 = G·H/3.
+   2 · En esa profundidad, E y ν medios ponderados por espesor, y
+       con ellos C1 y C2 por la igualdad de flexibilidades de una
+       zapata corrida rígida de ancho 2b sobre el modelo de dos
+       parámetros y sobre una capa elástica de espesor H (Kuklík,
+       1984: es lo que hace GEO5, con 21 términos de las series):
+         C1·b = 3/2·(k1 + k2) − √(9/4·(k1 + k2)² − 3·k1²)
+         C2/b = 2·k2 − √((k1 + k2)² − 4/3·k1²)
+       con k1 y k2 de las series de su ayuda. Para una zapata muy
+       ancha, C1 tiende a Eoed/H. En la losa, 2b es su lado menor.
 
    Las profundidades de los estratos se miden desde la superficie
    del terreno; la base de la losa está a D bajo ella.
    ============================================================ */
+
+import { eoedSuelo } from '../suelos.js';
 
 export const GW = 9.81;
 
@@ -83,32 +89,61 @@ export function profundidadInfluencia(o) {
   if (!(qn > 0)) return { H: Math.max(1, 0.5 * Math.min(Bx, By)), qn, m, porMinimo: true };
   for (let z = 0.05; z <= Hmax; z += 0.05) {
     const ds = 4 * tensionEsquina(qn, Bx / 2, By / 2, z);
-    if (ds <= m * tensionPrevia(estratos, nf, D + z).efectiva) return { H: Math.max(z, 1), qn, m, porMinimo: z < 1 };
+    /* el coeficiente del estrato, si lo tiene (como en GEO5); si no, el general */
+    const mz = +estratoA(estratos, D + z).m > 0 ? +estratoA(estratos, D + z).m : m;
+    if (ds <= mz * tensionPrevia(estratos, nf, D + z).efectiva) return { H: Math.max(z, 1), qn, m, porMinimo: z < 1 };
   }
   return { H: Hmax, qn, m, porMaximo: true };
 }
 
 /**
- * C1 y C2 a partir del perfil.
- * @returns {{H, C1, C2, Emed, numed, estimados: string[], qn, m}}
+ * C1 y C2 de Winkler-Pasternak de una capa elástica homogénea de espesor H bajo
+ * una zapata corrida rígida de ancho 2b (Kuklík 1984; ayuda de GEO5 «Losa»,
+ * «Cálculo de las constantes de Winkler-Pasternak desde los parámetros de
+ * deformación de suelos», ecuaciones 8 a 11, con los 21 primeros términos).
+ * @param {number} Edef  módulo de deformación (kPa)
+ * @returns {{C1, C2, k1, k2, Eoed, G}}  C1 en kN/m³ y C2 en kN/m
+ */
+export function constantesKuklik(Edef, nu, H, b, terminos = 21) {
+  const Eoed = (1 - nu) * Edef / ((1 + nu) * (1 - 2 * nu)), G = Edef / (2 * (1 + nu));
+  const r = (1 - 2 * nu) / (2 * (1 - nu)), q = Math.PI / 4;
+  let s1 = 0, s2 = 0;
+  for (let n = 0; n < terminos; n++) {
+    const m = 2 * n + 1;
+    s1 += 1 / (m * q * Math.sqrt(r) + m * m * q * q * (2 * b / H));
+    s2 += 1 / (m * q * Math.sqrt(r) + r * H / (2 * b) + m * m * q * q * (2 * b / H) / 3);
+  }
+  const k1 = Eoed / s1, k2 = Eoed / s2;
+  const C1 = (1.5 * (k1 + k2) - Math.sqrt(Math.max(2.25 * (k1 + k2) ** 2 - 3 * k1 * k1, 0))) / b;
+  const C2 = (2 * k2 - Math.sqrt(Math.max((k1 + k2) ** 2 - 4 / 3 * k1 * k1, 0))) * b;
+  return { C1, C2, k1, k2, Eoed, G };
+}
+
+/**
+ * C1 y C2 a partir del perfil: E y ν medios en la profundidad de influencia
+ * (ponderados por espesor, como GEO5) y las constantes de Kuklík con 2b el
+ * lado menor de la losa.
+ * @returns {{H, C1, C2, Emed, numed, b, estimados: string[], qn, m}}
  */
 export function parametrosDelPerfil(o) {
   const inf = profundidadInfluencia(o);
   const { H } = inf;
   const n = Math.max(20, Math.ceil(H / 0.05)), dz = H / n;
-  let C1 = 0, C2 = 0, Es = 0, ns = 0;
+  let Es = 0, ns = 0;
   const estimados = new Set();
   for (let k = 0; k < n; k++) {
     const z = (k + 0.5) * dz, s = estratoA(o.estratos, o.D + z);
     const d = deformabilidad(s);
     if (d.estimado) estimados.add(s.n);
-    const E = d.E * 1000, nu = d.nu;                           // kPa
-    const Eoed = E * (1 - nu) / ((1 + nu) * (1 - 2 * nu)), G = E / (2 * (1 + nu));
-    C1 += Eoed / (H * H) * dz;
-    C2 += G * (1 - z / H) ** 2 * dz;
-    Es += d.E * dz; ns += nu * dz;
+    /* si el estrato trae su módulo edométrico, el E equivalente con su ν */
+    const Eoed = eoedSuelo(s, d.E, d.nu) / 1000, nu = d.nu;
+    const E = Eoed * (1 + nu) * (1 - 2 * nu) / (1 - nu);
+    Es += E * dz; ns += nu * dz;
   }
-  return { ...inf, C1, C2, Emed: Es / H, numed: ns / H, estimados: [...estimados] };
+  const Emed = Es / H, numed = ns / H;
+  const b = Math.min(+o.Bx || 10, +o.By || 10) / 2;
+  const K = constantesKuklik(Emed * 1000, numed, H, b);
+  return { ...inf, C1: K.C1, C2: K.C2, k1: K.k1, k2: K.k2, Emed, numed, b, estimados: [...estimados] };
 }
 
 /* ============================================================

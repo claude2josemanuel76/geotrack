@@ -8,11 +8,13 @@
 import hinca from './hinca.js';
 import muro from './muro.js';
 import losaModulo from './losa.js';
+import zapataModulo from './zapata.js';
 
-/* El módulo de losas ya se puede usar, pero está en pruebas: así lo dicen su
+/* El módulo de zapatas ya se puede usar, pero está en pruebas: así lo dicen su
    tarjeta de inicio, su panel de resultados y su nota de cálculo. */
-const losa = { ...losaModulo, enPruebas: true };
+const losa = losaModulo;
+const zapata = { ...zapataModulo, enPruebas: true };
 
-export const MODULOS = [hinca, muro, losa];
+export const MODULOS = [hinca, muro, losa, zapata];
 
 export const moduloPorId = id => MODULOS.find(m => m.id === id) || null;

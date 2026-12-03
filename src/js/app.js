@@ -9,9 +9,10 @@
    ============================================================ */
 import { cargarCatalogos, ORIGENES, SUELOS } from './core/catalogos.js';
 import { abrirImportador } from './ui/importador.js';
-import { S, $, hacerCalculo, ajustarModo, exportarPDF, avisoLectura, importarGeotecnico,
+import { S, $, hacerCalculo, calcularConAviso, ajustarModo, exportarPDF, avisoLectura, importarGeotecnico,
          registrarImportador } from './ui/comun.js';
 import { MODULOS, moduloPorId } from './modulos/registro.js';
+import { montarAyudaFlotante, abrirAyuda } from './ui/ayuda.js';
 
 registrarImportador(abrirImportador);
 
@@ -44,6 +45,14 @@ const CROQUIS = {
     <rect x="96" y="30" width="8" height="40" fill="#c8d0d8" stroke="#4a5a6a"/>
     <rect x="148" y="30" width="8" height="40" fill="#c8d0d8" stroke="#4a5a6a"/>
     <path d="M48 26 v-8 M100 26 v-8 M152 26 v-8" stroke="#4a5c70" stroke-width="2"/>
+  </svg>`,
+  zapata: `<svg viewBox="0 0 200 120" aria-hidden="true">
+    <path d="M10 60 H190 V114 H10 Z" fill="#e6d39c"/>
+    <path d="M10 60 H190" stroke="#8a7d63" stroke-width="1.2"/>
+    <rect x="62" y="80" width="76" height="18" fill="#b9c2cc" stroke="#4a5a6a" stroke-width="1.5"/>
+    <rect x="92" y="22" width="16" height="58" fill="#c8d0d8" stroke="#4a5a6a"/>
+    <path d="M100 6 v12" stroke="#4a5c70" stroke-width="2"/><path d="M100 20 l-4 -7 h8 z" fill="#4a5c70"/>
+    <path d="M62 98 L62 106 Q100 118 138 106 L138 98 Z" fill="rgba(126,155,110,.55)" stroke="#5d7a4f"/>
   </svg>`,
 };
 
@@ -156,14 +165,20 @@ async function arrancar() {
   await cargarLosCatalogos();
 
   MODULOS.forEach(m => { if (m.montarOrbita) m.montarOrbita(); });
+  montarAyudaFlotante();
+  $('#btAyuda').addEventListener('click', () => abrirAyuda());
 
-  $('#btCalcular').addEventListener('click', hacerCalculo);
+  $('#btCalcular').addEventListener('click', calcularConAviso);
   $('#btModulos').addEventListener('click', () => mostrarInicio(true));
   $('#btVolver').addEventListener('click', () => mostrarInicio(false));
   $('#btAbrirInicio').addEventListener('click', abrir);
+  /* los cuadros nativos dejan a veces la ventana sin teclado: se le devuelve el foco */
+  const conFoco = f => (...a) => { const r = f(...a); if (window.hinca.reenfocar) window.hinca.reenfocar(); return r; };
+  window.confirm = conFoco(window.confirm.bind(window));
+  window.alert = conFoco(window.alert.bind(window));
   document.addEventListener('keydown', e => {
     if (e.key === 'F9' && S.mod && !document.body.classList.contains('en-inicio')) {
-      e.preventDefault(); hacerCalculo();
+      e.preventDefault(); calcularConAviso();
     }
   });
 
@@ -180,12 +195,13 @@ async function arrancar() {
       case 'nuevo':
         if (S.mod) nuevoProyecto(S.mod); else mostrarInicio(true);
         break;
-      case 'calcular': if (enProyecto) hacerCalculo(); break;
+      case 'calcular': if (enProyecto) calcularConAviso(); break;
       case 'abrir': await abrir(); break;
       case 'geotecnico': if (enProyecto) await importarGeotecnico(); break;
       case 'guardar': await guardar(false); break;
       case 'guardarComo': await guardar(true); break;
       case 'pdf': if (enProyecto) await exportarPDF(); break;
+      case 'ayuda': abrirAyuda(); break;
       case 'recargarCatalogos':
         await cargarLosCatalogos();
         if (enProyecto) { ajustarModo(); hacerCalculo(); }

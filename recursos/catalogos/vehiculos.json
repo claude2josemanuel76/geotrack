@@ -1,0 +1,300 @@
+{
+  "id": "vehiculos-fabrica",
+  "nombre": "Vehículos de cálculo",
+  "tipo": "vehiculos",
+  "fuente": "Modelos de carga del CTE, de los Eurocódigos y de la IAP-11; vehículos reales con masas por eje habituales (orientativas: contrástalas con la ficha del vehículo).",
+  "nota": "x: posición del eje o de la huella desde el frontal (m); y: desde el eje del vehículo, positiva a la izquierda (m); l: largo de la huella en el sentido de la marcha (m); b: ancho de la huella (m); P: carga estática del eje o de la huella (kN); via: separación entre los centros de las ruedas de un eje (m); gemelas: dos ruedas a cada lado separadas sep (m); phi: coeficiente de impacto; psi2: coeficiente casi permanente; q: carga repartida simultánea en la zona de circulación (kN/m²).",
+  "vehiculos": [
+    {
+      "id": "cte-e", "grupo": "Modelos de norma",
+      "nombre": "Garaje de vehículos ligeros · CTE DB SE-AE, categoría E",
+      "fuente": "CTE DB SE-AE, tabla 3.1 y su nota (1): 2 kN/m² y 20 kN en dos cargas de 10 kN separadas 1,8 m, sobre cuadrados de 200 mm del pavimento acabado; la concentrada actúa a la vez que la repartida (3.1.1.2).",
+      "phi": 1, "psi2": 0.6, "q": 2, "modo": "ejes",
+      "ejes": [{ "x": 0.1, "P": 20, "via": 1.8, "l": 0.2, "b": 0.2 }]
+    },
+    {
+      "id": "ec-f", "grupo": "Modelos de norma",
+      "nombre": "Garaje de vehículos ligeros · UNE-EN 1991-1-1, categoría F",
+      "fuente": "UNE-EN 1991-1-1, tabla 6.8 y figura 6.2: qk 2,5 kN/m² y un eje de 20 kN en dos ruedas a 1,8 m sobre cuadrados de 100 mm (valores recomendados).",
+      "phi": 1, "psi2": 0.6, "q": 2.5, "modo": "ejes",
+      "ejes": [{ "x": 0.05, "P": 20, "via": 1.8, "l": 0.1, "b": 0.1 }]
+    },
+    {
+      "id": "ec-g", "grupo": "Modelos de norma",
+      "nombre": "Vehículos medios hasta 160 kN · UNE-EN 1991-1-1, categoría G",
+      "fuente": "UNE-EN 1991-1-1, tabla 6.8 y figura 6.2: qk 5,0 kN/m² y un eje de 90 kN en dos ruedas a 1,8 m sobre cuadrados de 200 mm (accesos, zonas de reparto y de bomberos hasta 160 kN).",
+      "phi": 1, "psi2": 0.3, "q": 5, "modo": "ejes",
+      "ejes": [{ "x": 0.1, "P": 90, "via": 1.8, "l": 0.2, "b": 0.2 }]
+    },
+    {
+      "id": "iap11-c1", "grupo": "Modelos de norma",
+      "nombre": "Vehículo pesado de la IAP-11 · carril 1 (2 ejes de 300 kN)",
+      "fuente": "IAP-11, 4.1.2: dos ejes de 300 kN separados 1,20 m, ruedas a 2,00 m con huellas de 0,40 × 0,40 m; 9 kN/m² en el carril de 3 m y 2,5 kN/m² en el resto. El modelo ya incluye el impacto.",
+      "nota": "La repartida de 9 kN/m² es la del carril 1, de 3 m de ancho: si la zona de circulación es más ancha, conviene definir el carril como zona o bajar la repartida.",
+      "phi": 1, "psi2": 0, "q": 9, "modo": "ejes",
+      "ejes": [{ "x": 0.2, "P": 300, "via": 2.0, "l": 0.4, "b": 0.4 },
+               { "x": 1.4, "P": 300, "via": 2.0, "l": 0.4, "b": 0.4 }]
+    },
+    {
+      "id": "iap11-c2", "grupo": "Modelos de norma",
+      "nombre": "Vehículo pesado de la IAP-11 · carril 2 (2 ejes de 200 kN)",
+      "fuente": "IAP-11, 4.1.2: dos ejes de 200 kN separados 1,20 m, ruedas a 2,00 m con huellas de 0,40 × 0,40 m; 2,5 kN/m² en el carril. Incluye el impacto.",
+      "phi": 1, "psi2": 0, "q": 2.5, "modo": "ejes",
+      "ejes": [{ "x": 0.2, "P": 200, "via": 2.0, "l": 0.4, "b": 0.4 },
+               { "x": 1.4, "P": 200, "via": 2.0, "l": 0.4, "b": 0.4 }]
+    },
+
+    {
+      "id": "turismo", "grupo": "Camiones y autobuses",
+      "nombre": "Turismo · 2 t",
+      "fuente": "Turismo grande o todoterreno: 11 kN en el eje delantero y 9 kN en el trasero, batalla 2,8 m, vía 1,58 m.",
+      "largo": 4.7, "ancho": 1.85, "phi": 1.2, "psi2": 0.6, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 0.95, "P": 11, "via": 1.58, "l": 0.15, "b": 0.2 },
+               { "x": 3.75, "P": 9, "via": 1.58, "l": 0.15, "b": 0.2 }]
+    },
+    {
+      "id": "furgoneta", "grupo": "Camiones y autobuses",
+      "nombre": "Furgoneta · 3,5 t",
+      "fuente": "Furgoneta de reparto de 3,5 t de masa máxima: 15 kN delante y 20 kN detrás, batalla 3,6 m.",
+      "largo": 6.0, "ancho": 2.05, "phi": 1.2, "psi2": 0.6, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 0.95, "P": 15, "via": 1.75, "l": 0.18, "b": 0.22 },
+               { "x": 4.55, "P": 20, "via": 1.75, "l": 0.18, "b": 0.22 }]
+    },
+    {
+      "id": "camion-2e", "grupo": "Camiones y autobuses",
+      "nombre": "Camión rígido de 2 ejes · 18 t",
+      "fuente": "Masas máximas del Reglamento General de Vehículos (anexo IX): 18 t, con 11,5 t en el eje motor de ruedas gemelas; batalla 5,0 m.",
+      "largo": 9.0, "ancho": 2.55, "phi": 1.2, "psi2": 0.3, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.3, "P": 65, "via": 2.05, "l": 0.2, "b": 0.3 },
+               { "x": 6.3, "P": 115, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 }]
+    },
+    {
+      "id": "camion-3e", "grupo": "Camiones y autobuses",
+      "nombre": "Camión rígido de 3 ejes · 26 t",
+      "fuente": "26 t con suspensión neumática (anexo IX del RGV): 7,5 t delante y un tándem de 2 × 9,25 t a 1,35 m.",
+      "largo": 10.0, "ancho": 2.55, "phi": 1.2, "psi2": 0.3, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.4, "P": 75, "via": 2.05, "l": 0.2, "b": 0.3 },
+               { "x": 5.9, "P": 92.5, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 },
+               { "x": 7.25, "P": 92.5, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 }]
+    },
+    {
+      "id": "hormigonera", "grupo": "Camiones y autobuses",
+      "nombre": "Camión hormigonera de 4 ejes · 32 t",
+      "fuente": "Hormigonera de 4 ejes cargada (32 t): dos ejes delanteros de 7,5 t y un tándem trasero de 2 × 8,5 t.",
+      "largo": 10.0, "ancho": 2.55, "phi": 1.2, "psi2": 0.3, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.35, "P": 75, "via": 2.05, "l": 0.2, "b": 0.3 },
+               { "x": 3.25, "P": 75, "via": 2.05, "l": 0.2, "b": 0.3 },
+               { "x": 6.35, "P": 85, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 },
+               { "x": 7.7, "P": 85, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 }]
+    },
+    {
+      "id": "articulado-40", "grupo": "Camiones y autobuses",
+      "nombre": "Tractora y semirremolque de 5 ejes · 40 t",
+      "fuente": "Vehículo articulado de 40 t: 7,5 t delante, 11,5 t en el eje motor y un trídem de 3 × 7 t a 1,31 m con ruedas anchas.",
+      "largo": 16.5, "ancho": 2.55, "phi": 1.2, "psi2": 0.3, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.4, "P": 75, "via": 2.05, "l": 0.2, "b": 0.3 },
+               { "x": 5.0, "P": 115, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 },
+               { "x": 12.4, "P": 70, "via": 2.04, "l": 0.2, "b": 0.38 },
+               { "x": 13.71, "P": 70, "via": 2.04, "l": 0.2, "b": 0.38 },
+               { "x": 15.02, "P": 70, "via": 2.04, "l": 0.2, "b": 0.38 }]
+    },
+    {
+      "id": "articulado-44", "grupo": "Camiones y autobuses",
+      "nombre": "Tractora y semirremolque de 6 ejes · 44 t",
+      "fuente": "Articulado de 44 t (anexo IX del RGV desde 2025): tractora de 3 ejes con tándem motor de 2 × 9,5 t y trídem de 3 × 5,83 t.",
+      "largo": 16.5, "ancho": 2.55, "phi": 1.2, "psi2": 0.3, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.4, "P": 75, "via": 2.05, "l": 0.2, "b": 0.3 },
+               { "x": 4.6, "P": 95, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 },
+               { "x": 5.95, "P": 95, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 },
+               { "x": 12.6, "P": 58.3, "via": 2.04, "l": 0.2, "b": 0.38 },
+               { "x": 13.91, "P": 58.3, "via": 2.04, "l": 0.2, "b": 0.38 },
+               { "x": 15.22, "P": 58.4, "via": 2.04, "l": 0.2, "b": 0.38 }]
+    },
+    {
+      "id": "autobus", "grupo": "Camiones y autobuses",
+      "nombre": "Autobús urbano de 2 ejes · 19 t",
+      "fuente": "Autobús de 12 m: 7,5 t delante y 11,5 t en el eje motor de ruedas gemelas; batalla 5,9 m.",
+      "largo": 12.0, "ancho": 2.55, "phi": 1.2, "psi2": 0.3, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 2.7, "P": 75, "via": 2.1, "l": 0.2, "b": 0.3 },
+               { "x": 8.6, "P": 115, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 }]
+    },
+
+    {
+      "id": "bomberos-banda", "grupo": "Bomberos",
+      "nombre": "Vehículo de bomberos · CTE DB SE-AE 4.2.2 (20 kN/m² en 3 × 8 m)",
+      "fuente": "CTE DB SE-AE 4.2.2: 20 kN/m² en una superficie de 3 m de ancho por 8 m de largo, en cualquier posición de una banda de 5 m de ancho y de las zonas de maniobra.",
+      "nota": "Define la banda de 5 m (y las zonas de maniobra) como zona de circulación.",
+      "largo": 8, "ancho": 3, "phi": 1, "psi2": 0, "q": 0, "modo": "huellas",
+      "huellas": [{ "x": 4, "y": 0, "l": 8, "b": 3, "P": 480 }]
+    },
+    {
+      "id": "bomberos-local", "grupo": "Bomberos",
+      "nombre": "Carga local de bomberos · CTE DB SE-AE 4.2.3 (100 kN en Ø 20 cm)",
+      "fuente": "CTE DB SE-AE 4.2.3: 100 kN sobre un círculo de 20 cm de diámetro del pavimento terminado, en cualquier punto, no simultánea con la anterior (aquí, el cuadrado de la misma área, de 17,7 cm).",
+      "phi": 1, "psi2": 0, "q": 0, "modo": "huellas",
+      "huellas": [{ "x": 0.0886, "y": 0, "l": 0.177, "b": 0.177, "P": 100 }]
+    },
+    {
+      "id": "autobomba", "grupo": "Bomberos",
+      "nombre": "Autobomba pesada de 3 ejes · 26 t",
+      "fuente": "Autobomba urbana pesada cargada: 7,5 t delante y un tándem de 2 × 9,25 t (orientativo: contrástalo con el parque de bomberos).",
+      "largo": 9.0, "ancho": 2.5, "phi": 1.2, "psi2": 0, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.4, "P": 75, "via": 2.05, "l": 0.2, "b": 0.32 },
+               { "x": 5.6, "P": 92.5, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 },
+               { "x": 6.95, "P": 92.5, "via": 1.85, "gemelas": true, "sep": 0.35, "l": 0.2, "b": 0.25 }]
+    },
+
+    {
+      "id": "fl1", "grupo": "Carretillas elevadoras (UNE-EN 1991-1-1)",
+      "nombre": "Carretilla FL1 · 10 kN de carga (eje de 26 kN)",
+      "fuente": "UNE-EN 1991-1-1, tablas 6.5 y 6.6: peso propio 21 kN, carga 10 kN, eje de 26 kN en dos ruedas a 0,85 m; ancho 1,00 m, largo 2,60 m. φ 1,40 con neumáticos y 2,00 con bandas macizas (6.3.2.3).",
+      "largo": 2.6, "ancho": 1.0, "phi": 1.4, "psi2": 0.6, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.04, "P": 26, "via": 0.85, "l": 0.2, "b": 0.2 }]
+    },
+    {
+      "id": "fl2", "grupo": "Carretillas elevadoras (UNE-EN 1991-1-1)",
+      "nombre": "Carretilla FL2 · 15 kN de carga (eje de 40 kN)",
+      "fuente": "UNE-EN 1991-1-1, tablas 6.5 y 6.6: peso propio 31 kN, carga 15 kN, eje de 40 kN en dos ruedas a 0,95 m; ancho 1,10 m, largo 3,00 m. φ 1,40 con neumáticos y 2,00 con bandas macizas.",
+      "largo": 3.0, "ancho": 1.1, "phi": 1.4, "psi2": 0.6, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.2, "P": 40, "via": 0.95, "l": 0.2, "b": 0.2 }]
+    },
+    {
+      "id": "fl3", "grupo": "Carretillas elevadoras (UNE-EN 1991-1-1)",
+      "nombre": "Carretilla FL3 · 25 kN de carga (eje de 63 kN)",
+      "fuente": "UNE-EN 1991-1-1, tablas 6.5 y 6.6: peso propio 44 kN, carga 25 kN, eje de 63 kN en dos ruedas a 1,00 m; ancho 1,20 m, largo 3,30 m. φ 1,40 con neumáticos y 2,00 con bandas macizas.",
+      "largo": 3.3, "ancho": 1.2, "phi": 1.4, "psi2": 0.6, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.32, "P": 63, "via": 1.0, "l": 0.2, "b": 0.2 }]
+    },
+    {
+      "id": "fl4", "grupo": "Carretillas elevadoras (UNE-EN 1991-1-1)",
+      "nombre": "Carretilla FL4 · 40 kN de carga (eje de 90 kN)",
+      "fuente": "UNE-EN 1991-1-1, tablas 6.5 y 6.6: peso propio 60 kN, carga 40 kN, eje de 90 kN en dos ruedas a 1,20 m; ancho 1,40 m, largo 4,00 m. φ 1,40 con neumáticos y 2,00 con bandas macizas.",
+      "largo": 4.0, "ancho": 1.4, "phi": 1.4, "psi2": 0.6, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.6, "P": 90, "via": 1.2, "l": 0.2, "b": 0.2 }]
+    },
+    {
+      "id": "fl5", "grupo": "Carretillas elevadoras (UNE-EN 1991-1-1)",
+      "nombre": "Carretilla FL5 · 60 kN de carga (eje de 140 kN)",
+      "fuente": "UNE-EN 1991-1-1, tablas 6.5 y 6.6: peso propio 90 kN, carga 60 kN, eje de 140 kN en dos ruedas a 1,50 m; ancho 1,90 m, largo 4,60 m. φ 1,40 con neumáticos y 2,00 con bandas macizas.",
+      "largo": 4.6, "ancho": 1.9, "phi": 1.4, "psi2": 0.6, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.84, "P": 140, "via": 1.5, "l": 0.2, "b": 0.2 }]
+    },
+    {
+      "id": "fl6", "grupo": "Carretillas elevadoras (UNE-EN 1991-1-1)",
+      "nombre": "Carretilla FL6 · 80 kN de carga (eje de 170 kN)",
+      "fuente": "UNE-EN 1991-1-1, tablas 6.5 y 6.6: peso propio 110 kN, carga 80 kN, eje de 170 kN en dos ruedas a 1,80 m; ancho 2,30 m, largo 5,10 m. φ 1,40 con neumáticos y 2,00 con bandas macizas. Por encima de 110 kN de peso propio, la norma pide un estudio más preciso.",
+      "largo": 5.1, "ancho": 2.3, "phi": 1.4, "psi2": 0.6, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 2.04, "P": 170, "via": 1.8, "l": 0.2, "b": 0.2 }]
+    },
+
+    {
+      "id": "transpaleta", "grupo": "Equipos de almacén",
+      "nombre": "Transpaleta eléctrica · 2 t de carga",
+      "fuente": "Orientativa: 24 kN con la carga; dos rodillos de carga de poliuretano bajo las horquillas y la rueda motriz en el timón. Ruedas macizas: φ 2,0.",
+      "largo": 1.9, "ancho": 0.72, "phi": 2.0, "psi2": 0.6, "q": 0, "modo": "huellas",
+      "huellas": [{ "x": 0.15, "y": 0.25, "l": 0.08, "b": 0.07, "P": 8 },
+                  { "x": 0.15, "y": -0.25, "l": 0.08, "b": 0.07, "P": 8 },
+                  { "x": 1.65, "y": 0, "l": 0.1, "b": 0.08, "P": 8 }]
+    },
+    {
+      "id": "retractil", "grupo": "Equipos de almacén",
+      "nombre": "Carretilla retráctil · 1,6 t de carga",
+      "fuente": "Orientativa: 48 kN con la carga; dos ruedas de carga en los brazos a 1,10 m y la motriz detrás, de poliuretano. Ruedas macizas: φ 2,0.",
+      "largo": 2.4, "ancho": 1.27, "phi": 2.0, "psi2": 0.6, "q": 0, "modo": "huellas",
+      "huellas": [{ "x": 0.5, "y": 0.55, "l": 0.1, "b": 0.1, "P": 17 },
+                  { "x": 0.5, "y": -0.55, "l": 0.1, "b": 0.1, "P": 17 },
+                  { "x": 1.9, "y": 0.2, "l": 0.12, "b": 0.1, "P": 14 }]
+    },
+
+    {
+      "id": "retro-mixta", "grupo": "Maquinaria de obra",
+      "nombre": "Retroexcavadora mixta · 9 t",
+      "fuente": "Orientativa: 35 kN delante y 55 kN detrás, neumáticos anchos de obra.",
+      "largo": 5.9, "ancho": 2.35, "phi": 1.2, "psi2": 0, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.8, "P": 35, "via": 1.9, "l": 0.25, "b": 0.35 },
+               { "x": 4.0, "P": 55, "via": 1.85, "l": 0.3, "b": 0.45 }]
+    },
+    {
+      "id": "pala", "grupo": "Maquinaria de obra",
+      "nombre": "Pala cargadora de ruedas · 18 t con el cazo lleno",
+      "fuente": "Orientativa: con el cazo lleno, 120 kN en el eje delantero y 60 kN en el trasero.",
+      "largo": 8.0, "ancho": 2.7, "phi": 1.2, "psi2": 0, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 2.4, "P": 120, "via": 2.1, "l": 0.35, "b": 0.6 },
+               { "x": 5.7, "P": 60, "via": 2.1, "l": 0.35, "b": 0.6 }]
+    },
+    {
+      "id": "dumper", "grupo": "Maquinaria de obra",
+      "nombre": "Dúmper de obra · 6 t de carga",
+      "fuente": "Orientativo: cargado, 75 kN en el eje del volquete y 30 kN en el trasero.",
+      "largo": 4.2, "ancho": 2.2, "phi": 1.2, "psi2": 0, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.0, "P": 75, "via": 1.8, "l": 0.25, "b": 0.4 },
+               { "x": 3.0, "P": 30, "via": 1.8, "l": 0.25, "b": 0.4 }]
+    },
+    {
+      "id": "manipulador", "grupo": "Maquinaria de obra",
+      "nombre": "Manipulador telescópico · 4 t de carga",
+      "fuente": "Orientativo: con la carga máxima cerca del eje delantero, 120 kN delante y 30 kN detrás.",
+      "largo": 5.0, "ancho": 2.4, "phi": 1.2, "psi2": 0, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.2, "P": 120, "via": 1.9, "l": 0.3, "b": 0.45 },
+               { "x": 4.1, "P": 30, "via": 1.9, "l": 0.3, "b": 0.45 }]
+    },
+    {
+      "id": "miniexcavadora", "grupo": "Maquinaria de obra",
+      "nombre": "Miniexcavadora de cadenas · 3,5 t",
+      "fuente": "Orientativa: dos orugas de 1,60 × 0,30 m de apoyo con 1,30 m entre ejes (unos 36 kN/m²).",
+      "largo": 2.0, "ancho": 1.6, "phi": 1.2, "psi2": 0, "q": 0, "modo": "huellas",
+      "huellas": [{ "x": 1.0, "y": 0.65, "l": 1.6, "b": 0.3, "P": 17.5 },
+                  { "x": 1.0, "y": -0.65, "l": 1.6, "b": 0.3, "P": 17.5 }]
+    },
+    {
+      "id": "excavadora", "grupo": "Maquinaria de obra",
+      "nombre": "Excavadora de cadenas · 22 t",
+      "fuente": "Orientativa: dos orugas de 3,65 × 0,60 m de apoyo con 2,39 m entre ejes (unos 50 kN/m²).",
+      "largo": 4.5, "ancho": 3.0, "phi": 1.2, "psi2": 0, "q": 0, "modo": "huellas",
+      "huellas": [{ "x": 2.25, "y": 1.195, "l": 3.65, "b": 0.6, "P": 110 },
+                  { "x": 2.25, "y": -1.195, "l": 3.65, "b": 0.6, "P": 110 }]
+    },
+
+    {
+      "id": "grua-ruedas", "grupo": "Grúas, bombas y plataformas",
+      "nombre": "Grúa autopropulsada de 4 ejes · 48 t en traslación",
+      "fuente": "Orientativa: cuatro ejes de 12 t con neumáticos anchos.",
+      "largo": 12.5, "ancho": 2.75, "phi": 1.2, "psi2": 0, "q": 0, "modo": "ejes",
+      "ejes": [{ "x": 1.6, "P": 120, "via": 2.15, "l": 0.25, "b": 0.5 },
+               { "x": 3.25, "P": 120, "via": 2.15, "l": 0.25, "b": 0.5 },
+               { "x": 7.9, "P": 120, "via": 2.15, "l": 0.25, "b": 0.5 },
+               { "x": 9.55, "P": 120, "via": 2.15, "l": 0.25, "b": 0.5 }]
+    },
+    {
+      "id": "grua-estabilizadores", "grupo": "Grúas, bombas y plataformas",
+      "nombre": "Grúa sobre estabilizadores · plantilla",
+      "fuente": "Plantilla: cuatro zapatas de 0,60 × 0,60 m en un rectángulo de 6 × 6 m, con la más cargada a 450 kN. Pon las reacciones de la tabla del fabricante para la carga, el radio y el giro de la maniobra.",
+      "nota": "Las reacciones cambian con la maniobra: la más cargada suele ser la del lado hacia el que gira la pluma.",
+      "largo": 7.0, "ancho": 6.6, "phi": 1, "psi2": 0, "q": 0, "modo": "huellas",
+      "huellas": [{ "x": 0.5, "y": 3.0, "l": 0.6, "b": 0.6, "P": 450 },
+                  { "x": 0.5, "y": -3.0, "l": 0.6, "b": 0.6, "P": 250 },
+                  { "x": 6.5, "y": 3.0, "l": 0.6, "b": 0.6, "P": 250 },
+                  { "x": 6.5, "y": -3.0, "l": 0.6, "b": 0.6, "P": 100 }]
+    },
+    {
+      "id": "bomba-hormigon", "grupo": "Grúas, bombas y plataformas",
+      "nombre": "Camión bomba de hormigón sobre estabilizadores · plantilla",
+      "fuente": "Plantilla: estabilizadores delanteros a 6,8 m y traseros a 5,2 m, con placas de 0,50 × 0,50 m. Pon las reacciones del fabricante.",
+      "largo": 10.5, "ancho": 7.3, "phi": 1, "psi2": 0, "q": 0, "modo": "huellas",
+      "huellas": [{ "x": 1.5, "y": 3.4, "l": 0.5, "b": 0.5, "P": 250 },
+                  { "x": 1.5, "y": -3.4, "l": 0.5, "b": 0.5, "P": 250 },
+                  { "x": 8.5, "y": 2.6, "l": 0.5, "b": 0.5, "P": 150 },
+                  { "x": 8.5, "y": -2.6, "l": 0.5, "b": 0.5, "P": 150 }]
+    },
+    {
+      "id": "tijera", "grupo": "Grúas, bombas y plataformas",
+      "nombre": "Plataforma elevadora de tijera · 12 m",
+      "fuente": "Orientativa: 30 kN en cuatro ruedas macizas de 0,12 × 0,10 m de apoyo, batalla 1,9 m y vía 1,0 m.",
+      "largo": 2.5, "ancho": 1.2, "phi": 1.2, "psi2": 0, "q": 0, "modo": "huellas",
+      "huellas": [{ "x": 0.3, "y": 0.5, "l": 0.12, "b": 0.1, "P": 7.5 },
+                  { "x": 0.3, "y": -0.5, "l": 0.12, "b": 0.1, "P": 7.5 },
+                  { "x": 2.2, "y": 0.5, "l": 0.12, "b": 0.1, "P": 7.5 },
+                  { "x": 2.2, "y": -0.5, "l": 0.12, "b": 0.1, "P": 7.5 }]
+    }
+  ]
+}

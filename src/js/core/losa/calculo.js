@@ -17,12 +17,15 @@ import { hormigon, acero, ambiente, cuantiasMinimas } from '../muro/materiales.j
 import { cortanteSinArmadura } from '../muro/seccion.js';
 import { ARMADO_CTE } from '../muro/calculo.js';
 import { generarMalla, dentroDeLosa, areaLosa, cajaLosa, poligonoDe } from './malla.js';
-import { calcularPlaca, localizar, esfuerzosEn } from './placa.js';
+import { calcularPlaca, sistemaPlaca, camposPlaca, localizar, esfuerzosEn } from './placa.js';
 import { parametrosDelPerfil, balastoDePlaca, categoriaExplanada, EXPLANADAS, estratoA,
          hundimientoLosa, GW } from './subsuelo.js';
-import { woodArmer, armarLosa, punzonamiento, cantoUtil, CAPAS } from './armado.js';
+import { woodArmer, armarLosa, punzonamiento, cantoUtil, CAPAS, ESQUEMAS } from './armado.js';
 import { consolidacion } from './consolidacion.js';
 import { planoArmado } from './plano.js';
+import { plantaDe } from './planta.js';
+import { envolventeTrafico, punzonamientoTrafico } from './trafico.js';
+import { abajo, arriba, pareja, minimo } from '../formato.js';
 
 const f1 = x => (isFinite(x) ? x.toFixed(1).replace('.', ',') : '∞');
 const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : '∞');
@@ -33,7 +36,134 @@ const rad = g => g * Math.PI / 180;
 export function exigenciasLosa(n = {}) {
   const A = ARMADO_CTE[n.armado] || ARMADO_CTE.cte;
   return { gG: A.gG, gQ: A.gQ, armado: A.nom, sadm: +n.sadm || 200, psi2: n.psi2 != null ? +n.psi2 : 0.3,
-           distorsion: +n.distorsion || 500, asiento: +n.asiento || 50, picos: n.picos === 'pico' ? 'pico' : 'cara' };
+           distorsion: +n.distorsion || 500, asiento: +n.asiento || 50, picos: n.picos === 'pico' ? 'pico' : 'cara',
+           simplificar: isFinite(+n.simplificar) && n.simplificar !== null && n.simplificar !== '' ? Math.max(+n.simplificar, 0) : 25,
+           esquema: ESQUEMAS.includes(n.esquema) ? n.esquema : 'auto' };
+}
+
+/* Cantos que se prueban al calcularlo: de 0,30 a 2,50 m, de 5 en 5 cm. */
+export const CANTOS = Array.from({ length: 45 }, (_, i) => Math.round((0.30 + 0.05 * i) * 100) / 100);
+
+/** ¿Vale el canto? La estructura: flexión y fisura, cortante y punzonamiento (sin cercos, si se pide). */
+export function cantoCumple(R, sinCercos) {
+  const estructura = R.comp.filter(x => x.g === 'armado' || x.g === 'punzonamiento').every(x => x.ok);
+  const cercos = [...R.punz, ...R.punzPilotes, ...R.punzRecrecidos, ...(R.punzRuedas || [])].some(z => !z.sinArmadura);
+  return estructura && !(sinCercos && cercos);
+}
+
+/**
+ * Cálculo completo de la losa. Con el canto «a calcular», el menor de CANTOS con el
+ * que cumple la estructura: se empieza por el canto dado y se busca hacia arriba o
+ * hacia abajo, con pasos que se duplican y luego a medias (con más canto todo
+ * mejora). El terreno se comprueba después con ese canto, porque más canto no lo
+ * arregla.
+ */
+export function calcularLosa(m) {
+  if (m.geom.canto !== 'calcular') return calcularConCanto(m);
+  const sinCercos = m.geom.sinCercos !== false;
+  /* las zonas de canto conservan lo que sobresalen (o lo que les falta) respecto del canto de partida */
+  const h0 = +m.geom.h || 0.6;
+  const conCanto = h => ({ ...m.geom, h, zonas: (m.geom.zonas || []).map(z =>
+    ({ ...z, h: Math.max(Math.round((h + (+z.h - h0)) * 100) / 100, 0.25) })) });
+  /* con tráfico, primero el canto sin él (que es más rápido de buscar) y desde ahí hacia arriba con
+     el tráfico: los vehículos solo añaden carga, así que el canto no puede bajar */
+  const conTrafico = !!(m.trafico && m.trafico.activo && (m.trafico.vehiculos || []).length);
+  const n = CANTOS.length;
+  const probados = [], hechos = new Map();
+  const prueba = (i, trafico) => {
+    const clave = i + (trafico ? 't' : '');
+    if (hechos.has(clave)) return hechos.get(clave);
+    const mi = { ...m, geom: conCanto(CANTOS[i]), ...(trafico ? {} : { trafico: { ...(m.trafico || {}), activo: false } }) };
+    const R = calcularConCanto(mi);
+    const r = { R, ok: cantoCumple(R, sinCercos) };
+    probados.push({ h: CANTOS[i], ok: r.ok, trafico: !!trafico });
+    hechos.set(clave, r);
+    return r;
+  };
+  const ordenados = () => probados.slice().sort((a, b) => a.h - b.h || (a.trafico ? 1 : -1));
+  const i0 = Math.min(Math.max(Math.round(((+m.geom.h || 0.6) - CANTOS[0]) / 0.05), 0), n - 1);
+  /* el menor que vale sin el tráfico: lo, el mayor que se sabe que no vale (−1 si ninguno); hi, el menor que vale */
+  let lo = -1, hi = -1;
+  if (prueba(i0, false).ok) {
+    hi = i0;
+    for (let paso = 1; hi > 0; paso *= 2) {
+      const j = Math.max(hi - paso, 0);
+      if (prueba(j, false).ok) hi = j; else { lo = j; break; }
+    }
+  } else {
+    lo = i0;
+    for (let paso = 1; ; paso *= 2) {
+      const j = Math.min(lo + paso, n - 1);
+      if (prueba(j, false).ok) { hi = j; break; }
+      lo = j;
+      if (j === n - 1) break;
+    }
+  }
+  const sinSolucion = (i, trafico) => {
+    const Rf = prueba(i, trafico).R;
+    Rf.avisos.push(`Ni con ${f2(CANTOS[n - 1])} m de canto cumple la estructura${trafico ? ' con el tráfico' : ''}`
+      + `${sinCercos ? ' sin cercos de punzonamiento' : ''}: `
+      + 'revisa las cargas, añade recrecidos bajo los pilares o admite armadura de punzonamiento.');
+    Rf.canto = { modo: 'calcular', h: CANTOS[i], sinCercos, probados: ordenados(), ok: false };
+    return Rf;
+  };
+  if (hi < 0) return sinSolucion(n - 1, false);
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (prueba(mid, false).ok) hi = mid; else lo = mid;
+  }
+  if (conTrafico) {
+    /* con el tráfico, desde ese canto hacia arriba: a pasos que se duplican y luego a medias */
+    let loT = hi - 1, hiT = -1;
+    if (prueba(hi, true).ok) hiT = hi;
+    else {
+      loT = hi;
+      for (let paso = 1; ; paso *= 2) {
+        const j = Math.min(loT + paso, n - 1);
+        if (prueba(j, true).ok) { hiT = j; break; }
+        loT = j;
+        if (j === n - 1) break;
+      }
+    }
+    if (hiT < 0) return sinSolucion(n - 1, true);
+    while (hiT - loT > 1) {
+      const mid = (loT + hiT) >> 1;
+      if (prueba(mid, true).ok) hiT = mid; else loT = mid;
+    }
+    hi = hiT;
+  }
+  const R = prueba(hi, conTrafico).R;
+  R.canto = { modo: 'calcular', h: CANTOS[hi], sinCercos, probados: ordenados(), ok: true,
+              zonas: (R.geom.zonas || []).map(z => z.h) };
+  return R;
+}
+
+/**
+ * Esquinas donde la placa tiene picos que no son reales: las entrantes del contorno y
+ * de los huecos (más de media vuelta de losa alrededor) y las de las zonas de canto.
+ * @returns {{x, y, tipo}[]}
+ */
+export function esquinasSingulares(g) {
+  const out = [], visto = new Set();
+  const añade = (x, y, tipo) => {
+    const k = Math.round(x * 1000) + ',' + Math.round(y * 1000);
+    if (!visto.has(k)) { visto.add(k); out.push({ x, y, tipo }); }
+  };
+  /* losa alrededor del punto: en ocho direcciones que no caen sobre los lados */
+  const alrededor = (x, y) => {
+    let n = 0;
+    for (let k = 0; k < 8; k++) {
+      const t = (k + 0.5) * Math.PI / 4;
+      if (dentroDeLosa(g, x + 0.02 * Math.cos(t), y + 0.02 * Math.sin(t))) n++;
+    }
+    return n;
+  };
+  const esquinasDe = r => [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]].map(([x, y]) => [+x, +y]);
+  const candidatos = [...(g.partes || []).flatMap(esquinasDe), ...(g.huecos || []).flatMap(esquinasDe),
+                      ...(poligonoDe(g) || []).map(v => [v.x, v.y])];
+  candidatos.forEach(([x, y]) => { if (alrededor(x, y) >= 5) añade(x, y, 'entrante'); });
+  (g.zonas || []).forEach(z => esquinasDe(z).forEach(([x, y]) => { if (alrededor(x, y) >= 1) añade(x, y, 'zona'); }));
+  return out;
 }
 
 const solape = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
@@ -58,7 +188,7 @@ export function fuerzasPilar(p, grupo, h) {
  * @param {Float64Array|null} pesoEl  peso propio de cada elemento (kPa), solo en G
  */
 export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
-  const c = m.cargas;
+  const c = m.cargas, g = plantaDe(m.geom);
   const uni = +((c.uniforme || {})[grupo]) || 0;
   const qe = Float64Array.from(malla.elementos.map((e, ie) => uni + (pesoEl ? pesoEl[ie] : 0)));
   for (const z of c.zonas || []) {
@@ -74,7 +204,7 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
   let fuera = 0;
   /* el pilar reparte en su sección el axil y, linealmente, los momentos */
   for (const p of c.pilares || []) {
-    const F = fuerzasPilar(p, grupo, cantoEn(m.geom, p.x, p.y));
+    const F = fuerzasPilar(p, grupo, cantoEn(g, p.x, p.y));
     if (!F.P && !F.Mx && !F.My) continue;
     const n = 6, pts = [];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -83,7 +213,7 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
     const Sxx = pts.reduce((t, q) => t + (q.x - p.x) ** 2, 0), Syy = pts.reduce((t, q) => t + (q.y - p.y) ** 2, 0);
     for (const q of pts) {
       const v = F.P / (n * n) + (Sxx > 0 ? F.Mx * (q.x - p.x) / Sxx : 0) + (Syy > 0 ? F.My * (q.y - p.y) / Syy : 0);
-      if (dentroDeLosa(m.geom, q.x, q.y)) puntos.push({ x: q.x, y: q.y, P: v }); else fuera += v;
+      if (dentroDeLosa(g, q.x, q.y)) puntos.push({ x: q.x, y: q.y, P: v }); else fuera += v;
     }
   }
   for (const l of c.lineas || []) {
@@ -92,7 +222,7 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
     const L = Math.hypot(l.x1 - l.x0, l.y1 - l.y0), ns = Math.max(2, Math.ceil(L / 0.1));
     for (let k = 0; k < ns; k++) {
       const t = (k + 0.5) / ns, x = l.x0 + t * (l.x1 - l.x0), y = l.y0 + t * (l.y1 - l.y0);
-      if (dentroDeLosa(m.geom, x, y)) puntos.push({ x, y, P: v * L / ns }); else fuera += v * L / ns;
+      if (dentroDeLosa(g, x, y)) puntos.push({ x, y, P: v * L / ns }); else fuera += v * L / ns;
     }
   }
   let total = puntos.reduce((s, p) => s + p.P, 0);
@@ -103,29 +233,7 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
 /* Campos en los nodos (promedio de los elementos que concurren) y en el
    centro de cada elemento. */
 export function campos(malla, sol) {
-  const nn = malla.nodos.length, ne = malla.elementos.length;
-  const claves = ['w', 'mx', 'my', 'mxy', 'p', 'qx', 'qy'];
-  const nodo = Object.fromEntries(claves.map(k => [k, new Float64Array(nn)]));
-  const cuenta = new Float64Array(nn);
-  const centro = Object.fromEntries(claves.map(k => [k, new Float64Array(ne)]));
-  const ESQ = [[0, 0], [1, 0], [1, 1], [0, 1]];
-  malla.elementos.forEach((e, ie) => {
-    ESQ.forEach(([xi, eta], k) => {
-      const r = esfuerzosEn(malla, sol, ie, xi, eta);
-      const nd = e.n[k];
-      claves.forEach(c => { nodo[c][nd] += r[c]; });
-      cuenta[nd]++;
-    });
-    const r = esfuerzosEn(malla, sol, ie, 0.5, 0.5);
-    claves.forEach(c => { centro[c][ie] = r[c]; });
-  });
-  for (let i = 0; i < nn; i++) claves.forEach(c => { nodo[c][i] /= cuenta[i] || 1; });
-  /* donde la losa se ha despegado no hay presión */
-  if (sol.apoyaGP) {
-    for (let i = 0; i < nn; i++) if (nodo.w[i] <= 0) nodo.p[i] = 0;
-    for (let ie = 0; ie < ne; ie++) if (centro.w[ie] <= 0) centro.p[ie] = 0;
-  }
-  return { nodo, centro };
+  return camposPlaca(malla, sol);
 }
 
 const extremos = (arr, nodos) => {
@@ -150,10 +258,10 @@ function distorsion(pil, w) {
   return dist;
 }
 
-/** Cálculo completo de la losa. */
-export function calcularLosa(m) {
+/** Cálculo de la losa con el canto dado. */
+function calcularConCanto(m, op = {}) {
   const EX = exigenciasLosa(m.normativa);
-  const g = m.geom, h = +g.h, D0 = +g.D, nf = +m.agua.nf;
+  const g = plantaDe(m.geom), h = +g.h, D0 = +g.D, nf = +m.agua.nf;
   const avisos = [];
   const mat = {
     H: hormigon(m.material.hormigon), A: acero(m.material.acero), amb: ambiente(m.material.ambiente),
@@ -248,12 +356,15 @@ export function calcularLosa(m) {
     if (nodos.length >= 2) vigas.push({ nodos, giro: enX ? 1 : 2, EI: mat.H.Ecm * 1000 * +l.t * (+l.hw) ** 3 / 12, muro: i });
   });
 
-  /* las tres combinaciones */
+  /* las tres combinaciones, con la misma rigidez: si la zona apoyada coincide,
+     se factoriza una vez para las tres */
+  const opPlaca = { D: (e, ie) => Del[ie], nu: mat.nu, C1: sub.C1, C2: sub.C2, apoyos, vigas,
+                    sinTraccion: S.sinTraccion !== false, borde: S.borde !== false && sub.C2 > 0 };
+  const sistema = sistemaPlaca(malla, opPlaca);
   const combinar = (fG, fQ) => {
     const qe = cG.qe.map((v, i) => fG * v + fQ * cQ.qe[i]);
     const puntos = [...cG.puntos.map(p => ({ ...p, P: fG * p.P })), ...cQ.puntos.map(p => ({ ...p, P: fQ * p.P }))];
-    const sol = calcularPlaca(malla, { D: (e, ie) => Del[ie], nu: mat.nu, C1: sub.C1, C2: sub.C2, qElemento: (e, ie) => qe[ie],
-      puntos, apoyos, vigas, sinTraccion: S.sinTraccion !== false, borde: S.borde !== false && sub.C2 > 0 });
+    const sol = calcularPlaca(malla, { ...opPlaca, qElemento: (e, ie) => qe[ie], puntos, sistema });
     const total = fG * cG.total + fQ * cQ.total;
     return { fG, fQ, sol, total, campos: campos(malla, sol) };
   };
@@ -263,6 +374,14 @@ export function calcularLosa(m) {
     CP: combinar(1, EX.psi2),
   };
   Object.values(C).forEach(c => { if (!c.sol.convergido) avisos.push('El reparto del terreno sin tracciones no ha terminado de estabilizarse.'); });
+
+  /* --- el tráfico rodado: cada vehículo en sus posiciones pésimas, sumado a las tres
+     combinaciones con la misma factorización; la envolvente sustituye a los campos --- */
+  const dMedio = hc => (cantoUtil(CAPAS[0], hc, mat) + cantoUtil(CAPAS[1], hc, mat)) / 2000;
+  const pilConNodo = pilotes.filter(p => p.ap !== undefined);
+  const T = envolventeTrafico({ m, g, malla, mat, EX, C, Del, h, cantoEn: (x, y) => cantoEn(g, x, y), dMedio,
+                                pilotes: pilConNodo, esquinas: esquinasSingulares(g) });
+  if (T) avisos.push(...T.avisos);
 
   /* --- capacidad portante: hundimiento de la losa como una cimentación B × L
      (CTE anejo F), con la excentricidad de la resultante de las cargas de
@@ -279,24 +398,68 @@ export function calcularLosa(m) {
   malla.elementos.forEach(e => { const ae = e.a * e.b * (e.frac ?? 1); Ax += ae * (e.x0 + e.a / 2); Ay += ae * (e.y0 + e.b / 2); });
   const fEq = Math.sqrt(A / (Bx * By));
   const Vterreno = C.CAR.total - (C.CAR.sol.reaccionApoyos || 0);
-  const hund = hundimientoLosa({ estratos: m.estratos, D: D0, nf, B: Bx * fEq, L: By * fEq,
+  const hund0 = hundimientoLosa({ estratos: m.estratos, D: D0, nf, B: Bx * fEq, L: By * fEq,
     eB: Pt > 0 ? Px / Pt - Ax / Amalla : 0, eL: Pt > 0 ? Py / Pt - Ay / Amalla : 0, V: Math.max(Vterreno, 1e-6) });
+  /* con el tráfico, cada posición calculada con su carga y su excentricidad */
+  let hund = hund0;
+  const casoTrafico = cs => {
+    const extra = cs.q * T.Azona + cs.V, PT = Pt + extra;
+    return { N: Vterreno + extra, PX: Px + cs.q * T.Azona * T.xgZona + cs.Mx, PY: Py + cs.q * T.Azona * T.ygZona + cs.My, PT };
+  };
+  if (T) {
+    const vistos = new Set();
+    for (const cs of T.casos) {
+      const k = cs.vehiculo + '|' + Math.round(cs.x * 2) + '|' + Math.round(cs.y * 2);
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      const c2 = casoTrafico(cs);
+      const h2 = hundimientoLosa({ estratos: m.estratos, D: D0, nf, B: Bx * fEq, L: By * fEq,
+        eB: c2.PX / c2.PT - Ax / Amalla, eL: c2.PY / c2.PT - Ay / Amalla, V: Math.max(c2.N, 1e-6) });
+      if (h2.FS < hund.FS) hund = { ...h2, conTrafico: T.vehiculos[cs.vehiculo].nombre };
+    }
+  }
   /* la admisible: la del estudio, o con el ensayo de placa, la del asiento
      admitido (σ = ks·s) sin pasar de la de hundimiento con factor 3 */
   let sadm = EX.sadm, origenSadm = 'estudio';
   if (sub.modelo === 'placa') {
     sub.sadmAsiento = sub.ksBL * EX.asiento / 1000;
-    sub.sadmHund = hund.qh / 3;
+    sub.sadmHund = hund0.qh / 3;
     sadm = Math.min(sub.sadmAsiento, sub.sadmHund);
     origenSadm = sub.sadmAsiento <= sub.sadmHund ? 'asiento' : 'hundimiento';
   }
 
-  /* --- tensiones del terreno (característica) --- */
+  /* --- tensiones del terreno (característica). La máxima, la mayor entre la del modelo
+     y la del reparto lineal de la carga con la excentricidad de su resultante, que es la
+     que el CTE limita a 1,25·σadm: con el terreno de fuera de la losa, el borde recoge
+     parte de la carga como una reacción lineal y la presión del modelo bajo la losa
+     puede quedar por debajo de la media. --- */
   const car = C.CAR.campos.nodo;
-  const pE = extremos(car.p, malla.nodos), wE = extremos(car.w, malla.nodos);
-  const pmed = Math.max(Vterreno, 0) / A;
-  const presiones = { pmax: pE.max, enMax: pE.enMax, pmin: pE.min, pmed, sadm, origenSadm,
-                      ok: pmed <= sadm + 1e-9 && pE.max <= 1.25 * sadm + 1e-9 };
+  const pE = extremos(T ? T.env.p : car.p, malla.nodos), wE = extremos(car.w, malla.nodos);
+  /* la media, con la mayor carga de tráfico que pueda haber a la vez */
+  const extraTrafico = T && T.casos.length ? Math.max(...T.casos.map(cs => cs.q * T.Azona + cs.V)) : 0;
+  const pmed = Math.max(Vterreno + extraTrafico, 0) / A;
+  const xg = Ax / Amalla, yg = Ay / Amalla;
+  let Ixx = 0, Iyy = 0, Ixy = 0;
+  malla.elementos.forEach(e => {
+    const ae = e.a * e.b * (e.frac ?? 1), dx = e.x0 + e.a / 2 - xg, dy = e.y0 + e.b / 2 - yg;
+    Ixx += ae * (dy * dy + e.b * e.b / 12); Iyy += ae * (dx * dx + e.a * e.a / 12); Ixy += ae * dx * dy;
+  });
+  const sigmaLineal = (N0, PX, PY, PT) => {
+    const N = Math.max(N0, 0), My = PT > 0 ? N * (PX / PT - xg) : 0, Mx = PT > 0 ? N * (PY / PT - yg) : 0;
+    const det = Ixx * Iyy - Ixy * Ixy;
+    let max = -Infinity, en = null;
+    malla.nodos.forEach(nd => {
+      const s = N / Amalla + ((My * Ixx - Mx * Ixy) * (nd.x - xg) + (Mx * Iyy - My * Ixy) * (nd.y - yg)) / det;
+      if (s > max) { max = s; en = nd; }
+    });
+    return { max, en };
+  };
+  let lineal = sigmaLineal(Vterreno, Px, Py, Pt);
+  if (T) T.casos.forEach(cs => { const c2 = casoTrafico(cs), l2 = sigmaLineal(c2.N, c2.PX, c2.PY, c2.PT); if (l2.max > lineal.max) lineal = l2; });
+  const porLineal = lineal.max > pE.max;
+  const pmax = porLineal ? lineal.max : pE.max, enMax = porLineal ? lineal.en : pE.enMax;
+  const presiones = { pmax, enMax, porLineal, pmaxModelo: pE.max, pmaxLineal: lineal.max, pmin: pE.min, pmed, sadm, origenSadm,
+                      ok: pmed <= sadm + 1e-9 && pmax <= 1.25 * sadm + 1e-9 };
   /* --- asientos y distorsión entre pilares (característica) --- */
   const wEn = (x, y, cmb = C.CAR) => {
     const r = localizar(malla, x, y);
@@ -328,8 +491,8 @@ export function calcularLosa(m) {
   malla.elementos.forEach(e => e.n.forEach(nd => { Atrib[nd] += e.a * e.b * (e.frac ?? 1) / 4; }));
   const nodosM = malla.nodos.map((nd, i) => ({
     ...nd, A: Atrib[i], h: isFinite(hNodo[i]) ? hNodo[i] : h,
-    wa: woodArmer(elu.mx[i], elu.my[i], elu.mxy[i]),
-    wq: woodArmer(cp.mx[i], cp.my[i], cp.mxy[i]),
+    wa: T ? { xb: T.env.E[0][i], yb: T.env.E[1][i], xt: T.env.E[2][i], yt: T.env.E[3][i] } : woodArmer(elu.mx[i], elu.my[i], elu.mxy[i]),
+    wq: T ? { xb: T.env.Q[0][i], yb: T.env.Q[1][i], xt: T.env.Q[2][i], yt: T.env.Q[3][i] } : woodArmer(cp.mx[i], cp.my[i], cp.mxy[i]),
   }));
   const huellas = [...pil.map((p, i) => ({ nombre: 'P' + (i + 1), x: p.x, y: p.y, bx: p.bx, by: p.by })),
                    ...pilotes.filter(p => p.nodo !== undefined).map(p => ({ nombre: 'Pt' + (p.i + 1), x: p.x, y: p.y, bx: 0.886 * p.D, by: 0.886 * p.D }))];
@@ -360,11 +523,48 @@ export function calcularLosa(m) {
       picos.push({ nombre: hu.nombre, pico, cara: Math.min(cara, pico) });
     });
   }
+  /* en las esquinas entrantes del contorno y de los huecos, y en las de las zonas de
+     canto, la placa da picos que crecen al afinar la malla (son singularidades del
+     modelo): con el mismo criterio que en la cara de los pilares, dentro de un radio
+     igual al canto se toma el valor de esa distancia */
+  const esquinas = EX.picos === 'cara' ? esquinasSingulares(g) : [];
+  esquinas.forEach(s => {
+    const r = Math.max(cantoEn(g, s.x, s.y), h, 0.3), paso = Math.max(+g.malla || 0.5, 0.1);
+    const dentroS = [], bordeS = [];
+    nodosM.forEach((nd, k) => {
+      const d = Math.hypot(nd.x - s.x, nd.y - s.y);
+      if (d < r - 1e-6) dentroS.push(k); else if (d <= r + paso + 1e-6) bordeS.push(k);
+    });
+    if (!dentroS.length || !bordeS.length) return;
+    for (const clave of ['wa', 'wq']) for (const c of ['xb', 'yb', 'xt', 'yt']) {
+      const abajo = c.endsWith('b');
+      const lim = abajo ? Math.max(...bordeS.map(k => nodosM[k][clave][c])) : Math.min(...bordeS.map(k => nodosM[k][clave][c]));
+      dentroS.forEach(k => { const v = nodosM[k][clave][c]; nodosM[k][clave] = { ...nodosM[k][clave], [c]: abajo ? Math.min(v, lim) : Math.max(v, lim) }; });
+    }
+    s.r = r;
+  });
+  /* los momentos con que se arma, ya recortados (con tráfico, la envolvente), para los mapas */
+  const momentosCalculo = Object.fromEntries(['xb', 'yb', 'xt', 'yt'].map(k => [k, Float64Array.from(nodosM, nd => nd.wa[k])]));
 
-  /* --- armado (ELU para la flexión, casi permanente para la fisura) --- */
+  /* --- armado (ELU para la flexión, casi permanente para la fisura): el esquema más
+     sencillo cuyo acero no pase del del más ajustado más el porcentaje admitido --- */
   const rhoCara = cuantiasMinimas(mat.A.id).zapataCara;
-  const arm = armarLosa(nodosM, mat, h, rhoCara);
-  const plano = planoArmado(malla, arm, mat, g);
+  const kgM2 = As => As * 1e-6 * 7850;                                   // kg por m² de losa y capa
+  const variantes = ESQUEMAS.map(esq => {
+    const a = armarLosa(nodosM, mat, h, rhoCara, esq);
+    const p = a.capas.every(c => c.base) ? planoArmado(malla, a, mat, g) : { zonas: [], kg: 0 };
+    const kgBase = a.capas.reduce((t, c) => t + (c.base ? kgM2(c.base.As) : 0), 0) * A;
+    return { esquema: esq, arm: a, plano: p, kgBase, kg: (kgBase + p.kg) * 1.10 };
+  });
+  const ajustada = variantes.find(v => v.esquema === 'capas');
+  const tope = ajustada.kg * (1 + EX.simplificar / 100);
+  /* el esquema que se pida, aunque no cumpla (así se ve por qué), o el automático */
+  const elegida = (EX.esquema !== 'auto' && variantes.find(v => v.esquema === EX.esquema))
+    || variantes.find(v => v.arm.ok && v.kg <= tope + 1e-6) || ajustada;
+  const arm = elegida.arm, plano = elegida.plano;
+  arm.comparacion = variantes.map(v => ({ esquema: v.esquema, ok: v.arm.ok, kg: v.kg,
+    mallas: v.arm.mallas, refuerzos: v.arm.capas.filter(c => c.refuerzo).length }));
+  arm.kgAjustado = ajustada.kg; arm.kg = elegida.kg;
 
   /* --- punzonamiento en cada pilar (ELU) y de cada pilote hacia arriba --- */
   const dentro = (x, y) => dentroDeLosa(g, x, y);
@@ -379,15 +579,28 @@ export function calcularLosa(m) {
     const dx = cantoUtil(CAPAS[cara === 'inf' ? 0 : 2], hc, mat) / 1000, dy = cantoUtil(CAPAS[cara === 'inf' ? 1 : 3], hc, mat) / 1000;
     return Math.sqrt((cx2.AsTotal / (1e6 * dx)) * (cy2.AsTotal / (1e6 * dy)));
   };
-  const dMedio = hc => (cantoUtil(CAPAS[0], hc, mat) + cantoUtil(CAPAS[1], hc, mat)) / 2000;
-  const punz = pil.map((p, i) => {
-    const hc = cantoEn(g, p.x, p.y), Fg = fuerzasPilar(p, 'G', hc), Fq = fuerzasPilar(p, 'Q', hc);
+  const pesoLosa = hc => EX.gG * (mat.peso * hc - GW * Math.max(D0 + (hc - h) - nf, 0));
+  const punzPilar = (i, presion, cargaSup = null) => {
+    const p = pil[i], hc = cantoEn(g, p.x, p.y), Fg = fuerzasPilar(p, 'G', hc), Fq = fuerzasPilar(p, 'Q', hc);
     const VEd = EX.gG * Fg.P + EX.gQ * Fq.P;
     const M = { x: EX.gG * Fg.Mx + EX.gQ * Fq.Mx, y: EX.gG * Fg.My + EX.gQ * Fq.My };
-    const ucol = GW * Math.max(D0 + (hc - h) - nf, 0);
-    return { i, p, VEd, M, hc, ...punzonamiento({ p, VEd, M, presion: presionELU, pesoLosa: EX.gG * (mat.peso * hc - ucol),
-      dentro, d: dMedio(hc), h: hc, rho: rhoDe('inf', hc), H: mat.H, phiCerco: mat.phiPunz, fyk: mat.A.fyk }) };
-  });
+    return { i, p, VEd, M, hc, ...punzonamiento({ p, VEd, M, presion, pesoLosa: pesoLosa(hc), dentro, d: dMedio(hc), h: hc,
+      rho: rhoDe('inf', hc), H: mat.H, phiCerco: mat.phiPunz, fyk: mat.A.fyk, ...(cargaSup ? { cargaSup } : {}) }) };
+  };
+  const punz = pil.map((p, i) => punzPilar(i, presionELU));
+  /* con el tráfico: bajo cada rueda (y las que van juntas) en sus posiciones pésimas, y en
+     los pilares con ruedas al lado, que cargan dentro de su perímetro */
+  let punzRuedas = [];
+  if (T) {
+    const PT = punzonamientoTrafico(T, { m, g, malla, mat, EX, C, cantoEn: (x, y) => cantoEn(g, x, y), dMedio, rhoDe, pesoLosa, punzPilar });
+    punzRuedas = PT.ruedas.map(z => ({ ...z, ok: z.sinArmadura && z.vEd0 <= z.vRdMax + 1e-9 }));
+    PT.pilares.forEach(z => {
+      const b = punz[z.pilar];
+      if ((z.r ?? Infinity) < (b.r ?? Infinity) || (b.ok && !z.ok)) punz[z.pilar] = { ...z, i: z.pilar, conTrafico: T.vehiculos[z.vehiculo].nombre };
+    });
+    T.reps.forEach(r => { delete r.pE; });
+    delete T.uZonaE;
+  }
   /* un recrecido bajo pilares es un capitel: además del punzonamiento dentro de él,
      el de la losa general alrededor del recrecido (EC2 6.4.2(9)) */
   const punzRecrecidos = (g.zonas || []).filter(z => +z.h > h + 1e-9).map(z => {
@@ -400,7 +613,8 @@ export function calcularLosa(m) {
       dentro, d: dMedio(h), h, rho: rhoDe('inf', h), H: mat.H, phiCerco: mat.phiPunz, fyk: mat.A.fyk }) };
   }).filter(Boolean);
   const punzPilotes = pilotes.filter(p => p.ap !== undefined).map(p => {
-    const hc = cantoEn(g, p.x, p.y), VEd = Math.max(C.ELU.sol.reaccionesApoyo[p.ap], 0);
+    const hc = cantoEn(g, p.x, p.y);
+    const VEd = Math.max(C.ELU.sol.reaccionesApoyo[p.ap], T ? T.pilotes.Relu[pilConNodo.indexOf(p)] : 0, 0);
     const pp = { x: p.x, y: p.y, bx: 0.886 * p.D, by: 0.886 * p.D };
     return { i: p.i, p: pp, VEd, hc, ...punzonamiento({ p: pp, VEd, presion: () => 0, pesoLosa: 0, dentro, d: dMedio(hc), h: hc,
       rho: rhoDe('sup', hc), H: mat.H, phiCerco: mat.phiPunz, fyk: mat.A.fyk }) };
@@ -420,7 +634,8 @@ export function calcularLosa(m) {
     const xc = e.x0 + e.a / 2, yc = e.y0 + e.b / 2, dloc = dMedio(hEl[ie]);
     if (apoyosPunz.some(p => Math.max(Math.abs(xc - p.x) - p.bx / 2, 0) ** 2 + Math.max(Math.abs(yc - p.y) - p.by / 2, 0) ** 2 < (2 * dloc) ** 2)) return;
     if (cercaMuro(xc, yc, 2 * dloc)) return;
-    const v = Math.max(Math.abs(C.ELU.campos.centro.qx[ie]), Math.abs(C.ELU.campos.centro.qy[ie]));
+    if (esquinas.some(s => Math.hypot(xc - s.x, yc - s.y) < Math.max(s.r || 0, dloc))) return;
+    const v = Math.max(Math.abs(C.ELU.campos.centro.qx[ie]), Math.abs(C.ELU.campos.centro.qy[ie]), T ? T.env.v[ie] : 0);
     const VRd = cortanteSinArmadura(Math.min(cantoUtil(CAPAS[0], hEl[ie], mat), cantoUtil(CAPAS[1], hEl[ie], mat)), arm.base.As, mat.H);
     if (v / VRd > uMax) { uMax = v / VRd; vMax = v; vEn = { x: xc, y: yc }; VRdEn = VRd; }
   });
@@ -429,7 +644,9 @@ export function calcularLosa(m) {
 
   /* --- pilotes: lo que lleva cada uno en servicio y en cálculo --- */
   const resPilotes = pilotes.filter(p => p.ap !== undefined).map(p => {
-    const Rcar = C.CAR.sol.reaccionesApoyo[p.ap], Rcp = C.CP.sol.reaccionesApoyo[p.ap], Relu = C.ELU.sol.reaccionesApoyo[p.ap];
+    const it = pilConNodo.indexOf(p);
+    const Rcar = T ? T.pilotes.Rcar[it] : C.CAR.sol.reaccionesApoyo[p.ap], Rcp = C.CP.sol.reaccionesApoyo[p.ap];
+    const Relu = T ? T.pilotes.Relu[it] : C.ELU.sol.reaccionesApoyo[p.ap];
     return { ...p, Rcar, Rcp, Relu, w: wEn(p.x, p.y), util: p.Radm > 0 ? Rcar / p.Radm : null,
              ok: (!(p.Radm > 0) || Rcar <= p.Radm + 1e-9) && Rcar >= -1e-6 };
   });
@@ -469,8 +686,7 @@ export function calcularLosa(m) {
   }));
 
   /* --- mediciones --- */
-  const kgM2 = As => As * 1e-6 * 7850;                                   // kg por m² de losa y capa
-  const aceroBase = 4 * kgM2(arm.base.As) * A;
+  const aceroBase = arm.capas.reduce((t, c) => t + kgM2((c.base || arm.base).As), 0) * A;
   const aceroRef = plano.kg;
   const acePunz = [...punz, ...punzPilotes].reduce((t, z) => t + (z.armadura ? z.armadura.kg : 0), 0);
   const med = { area: A, hormigon: volumen * (Amalla > 0 ? A / Amalla : 1), limpieza: A * 0.10,
@@ -480,40 +696,48 @@ export function calcularLosa(m) {
   /* --- comprobaciones --- */
   const comp = [];
   const deDonde = { estudio: 'del estudio', asiento: 'del ensayo de placa, por asiento', hundimiento: 'por hundimiento' }[origenSadm];
+  const conT = T ? ', con el tráfico' : '';
+  const [pmT, saT] = pareja(pmed, sadm, pmed <= sadm + 1e-9, 1), [pxT, sxT] = pareja(pmax, 1.25 * sadm, pmax <= 1.25 * sadm + 1e-9, 1);
   comp.push({ g: 'terreno', c: 'Tensión media sobre el terreno', ok: pmed <= sadm + 1e-9,
-    v: `σmed ${f1(pmed)} kPa`, e: `≤ σadm ${f0(sadm)} kPa (${deDonde})` });
-  comp.push({ g: 'terreno', c: 'Tensión máxima sobre el terreno', ok: pE.max <= 1.25 * sadm + 1e-9,
-    v: `σmáx ${f1(pE.max)} kPa en (${f2(pE.enMax.x)}; ${f2(pE.enMax.y)})`, e: `≤ 1,25·σadm ${f0(1.25 * sadm)} kPa` });
+    v: `σmed ${pmT} kPa${conT}`, e: `≤ σadm ${saT} kPa (${deDonde})` });
+  comp.push({ g: 'terreno', c: 'Tensión máxima sobre el terreno', ok: pmax <= 1.25 * sadm + 1e-9,
+    v: `σmáx ${pxT} kPa en (${f2(enMax.x)}; ${f2(enMax.y)})${porLineal ? ', reparto lineal con la excentricidad' : ''}${conT}`,
+    e: `≤ 1,25·σadm ${sxT} kPa` });
+  /* el canto no arregla el hundimiento (más canto solo añade peso): hay que decirlo */
+  if (hund.FS < 3 - 1e-9) avisos.push(`El hundimiento no llega (FS = ${abajo(hund.FS)} frente a 3,00) y no depende del canto: `
+    + 'más canto solo añade peso. Hay que ampliar la losa, mejorar el terreno o pasar a pilotes.');
   comp.push({ g: 'terreno', c: 'Hundimiento de la losa (CTE anejo F)', ok: hund.FS >= 3 - 1e-9,
-    v: `FS = ${f2(hund.FS)} · qh ${f0(hund.qh)} frente a ${f1(hund.sigma)} kPa en ${f2(hund.Bs)} × ${f2(hund.Ls)} m`
-      + (hund.fase === 'CP' ? ', sin drenaje' : ''), e: '≥ 3,00' });
+    v: `FS = ${abajo(hund.FS)} · qh ${f0(hund.qh)} frente a ${f1(hund.sigma)} kPa en ${f2(hund.Bs)} × ${f2(hund.Ls)} m`
+      + (hund.fase === 'CP' ? ', sin drenaje' : '') + (hund.conTrafico ? `, con «${hund.conTrafico}»` : ''), e: '≥ 3,00' });
   if (desliz) comp.push({ g: 'terreno', c: 'Deslizamiento de la losa (CTE 4.2.3.1)', ok: desliz.ok,
-    v: `FS = ${f2(desliz.FS)} · resiste ${f0(desliz.R)} frente a ${f0(desliz.H)} kN` + (desliz.und ? ', sin drenaje' : ''), e: '≥ 1,50' });
+    v: `FS = ${abajo(desliz.FS)} · resiste ${f0(desliz.R)} frente a ${f0(desliz.H)} kN` + (desliz.und ? ', sin drenaje' : ''), e: '≥ 1,50' });
   if (flotacion) comp.push({ g: 'terreno', c: 'Subpresión (CTE 7.4.3)', ok: flotacion.ok,
-    v: `0,9·G = ${f0(0.9 * flotacion.G)} kN frente a U = ${f0(flotacion.U)} kN`, e: '0,9·G ≥ U' });
+    v: `0,9·G = ${minimo(0.9 * flotacion.G, flotacion.U, flotacion.ok, 0).join(' kN frente a U = ')} kN`, e: '0,9·G ≥ U' });
+  const [wT, wL] = pareja(wE.max * 1000, EX.asiento, wE.max * 1000 <= EX.asiento + 1e-9, 1);
   comp.push({ g: 'terreno', c: 'Asiento máximo', ok: wE.max * 1000 <= EX.asiento + 1e-9, els: true,
-    v: `${f1(wE.max * 1000)} mm en (${f2(wE.enMax.x)}; ${f2(wE.enMax.y)})`, e: `≤ ${f0(EX.asiento)} mm` });
+    v: `${wT} mm en (${f2(wE.enMax.x)}; ${f2(wE.enMax.y)})`, e: `≤ ${wL} mm` });
   if (dist) comp.push({ g: 'terreno', c: 'Distorsión angular entre pilares', ok: dist.beta <= 1 / EX.distorsion + 1e-12, els: true,
-    v: `1/${f0(1 / Math.max(dist.beta, 1e-9))} entre P${dist.i + 1} y P${dist.j + 1}`, e: `≤ 1/${f0(EX.distorsion)}` });
+    v: `1/${Math.floor(1 / Math.max(dist.beta, 1e-9) + 1e-9)} entre P${dist.i + 1} y P${dist.j + 1}`, e: `≤ 1/${f0(EX.distorsion)}` });
   if (cons) {
+    const [cT, cL] = pareja(cons.wmax * 1000, EX.asiento, cons.wmax * 1000 <= EX.asiento + 1e-9, 1);
     comp.push({ g: 'terreno', c: 'Asiento a largo plazo, con la consolidación', ok: cons.wmax * 1000 <= EX.asiento + 1e-9, els: true,
-      v: `${f1(cons.wmax * 1000)} mm`, e: `≤ ${f0(EX.asiento)} mm` });
+      v: `${cT} mm`, e: `≤ ${cL} mm` });
     if (cons.dist) comp.push({ g: 'terreno', c: 'Distorsión angular a largo plazo', ok: cons.dist.beta <= 1 / EX.distorsion + 1e-12, els: true,
-      v: `1/${f0(1 / Math.max(cons.dist.beta, 1e-9))} entre P${cons.dist.i + 1} y P${cons.dist.j + 1}`, e: `≤ 1/${f0(EX.distorsion)}` });
+      v: `1/${Math.floor(1 / Math.max(cons.dist.beta, 1e-9) + 1e-9)} entre P${cons.dist.i + 1} y P${cons.dist.j + 1}`, e: `≤ 1/${f0(EX.distorsion)}` });
   }
   resPilotes.forEach(p => { if (p.Radm > 0) comp.push({ g: 'terreno', c: `Carga del pilote ${p.i + 1}`, ok: p.ok, els: true,
-    v: `${f0(p.Rcar)} kN en servicio`, e: `≤ ${f0(p.Radm)} kN` }); });
+    v: `${pareja(p.Rcar, p.Radm, p.ok, 0)[0]} kN en servicio`, e: `≤ ${pareja(p.Rcar, p.Radm, p.ok, 0)[1]} kN` }); });
   arm.capas.forEach(c => comp.push({ g: 'armado', c: 'Flexión · ' + c.nom, ok: c.AsTotal >= c.AsMax - 1e-6 && isFinite(c.AsMax),
-    v: `As nec ${f0(c.AsMax)} mm²/m, dispuesta ${f0(c.AsTotal)} mm²/m`, e: 'As ≥ As nec' }));
+    v: `As nec ${pareja(c.AsMax, c.AsTotal, c.AsTotal >= c.AsMax - 1e-6, 0).join(' mm²/m, dispuesta ')} mm²/m`, e: 'As ≥ As nec' }));
   arm.capas.forEach(c => { if (c.Mqp > 0) comp.push({ g: 'armado', c: 'Fisuración · ' + c.nom, ok: c.wk <= mat.amb.wmax + 1e-9, els: true,
-    v: `wk ${f2(c.wk)} mm`, e: `≤ ${f1(mat.amb.wmax)} mm` }); });
+    v: `wk ${pareja(c.wk, mat.amb.wmax, c.wk <= mat.amb.wmax + 1e-9)[0]} mm`, e: `≤ ${pareja(c.wk, mat.amb.wmax, c.wk <= mat.amb.wmax + 1e-9)[1]} mm` }); });
   comp.push({ g: 'armado', c: 'Cortante fuera de pilares y pilotes', ok: cortante.ok,
-    v: `Vd ${f1(vMax)} kN/m frente a VRd,c ${f1(cortante.VRd)} kN/m`, e: 'sin armadura transversal' });
+    v: `Vd ${pareja(vMax, cortante.VRd, cortante.ok, 1).join(' kN/m frente a VRd,c ')} kN/m`, e: 'sin armadura transversal' });
   const textoPunz = z => (z.armadura
     ? `con cercos: ${z.armadura.ramas} ramas Ø${z.armadura.phi} por perímetro, ${z.armadura.perimetros} perímetros a ${f2(z.armadura.sr)} m`
-    : `vEd ${f2(z.vEd)} frente a vRd ${f2(z.vRd)} MPa a ${f2(z.a)} m`);
-  punz.forEach(z => comp.push({ g: 'punzonamiento', c: `Punzonamiento del pilar P${z.i + 1} (${z.posicion})`, ok: z.ok,
-    v: z.ok || z.vEd0 <= z.vRdMax ? textoPunz(z) : `en la cara vEd ${f2(z.vEd0)} > vRd,máx ${f2(z.vRdMax)} MPa: hace falta más canto`,
+    : `vEd ${pareja(z.vEd, z.vRd).join(' frente a vRd ')} MPa a ${f2(z.a)} m`);
+  punz.forEach(z => comp.push({ g: 'punzonamiento', c: `Punzonamiento del pilar P${z.i + 1} (${z.posicion}${z.conTrafico ? ', con ruedas al lado' : ''})`, ok: z.ok,
+    v: z.ok || z.vEd0 <= z.vRdMax ? textoPunz(z) : `en la cara vEd ${pareja(z.vEd0, z.vRdMax).join(' > vRd,máx ')} MPa: hace falta más canto`,
     e: z.armadura ? 'vEd ≤ vRd,cs' : 'vEd ≤ vRd' }));
   punzRecrecidos.forEach(z => comp.push({ g: 'punzonamiento', ok: z.ok,
     c: `Punzonamiento alrededor del recrecido de ${z.cols.map(i => 'P' + (i + 1)).join(', ')}`,
@@ -521,9 +745,29 @@ export function calcularLosa(m) {
   punzPilotes.forEach(z => comp.push({ g: 'punzonamiento', c: `Punzonamiento del pilote ${z.i + 1}`, ok: z.ok,
     v: textoPunz(z), e: z.armadura ? 'vEd ≤ vRd,cs' : 'vEd ≤ vRd' }));
 
+  /* bajo las ruedas, la peor de cada vehículo: aquí no caben cercos, que tendrían que ir en toda
+     la zona de paso, así que manda el hormigón */
+  if (T) T.vehiculos.forEach((vh, vi) => {
+    const zs = punzRuedas.filter(z => z.vehiculo === vi);
+    if (!zs.length) return;
+    const z = zs.reduce((a, b) => ((b.r ?? Infinity) < (a.r ?? Infinity) ? b : a));
+    vh.punz = z;
+    const ori = vh.orientaciones.find(oo => oo.ang === z.ang) || {};
+    vh.criticas.punz = { valor: z.vEd / Math.max(z.vRd, 1e-9), x: z.x, y: z.y, gx: ori.gx || 1, gy: ori.gy || 1, huellas: z.posHuellas };
+    comp.push({ g: 'punzonamiento', c: `Punzonamiento bajo las ruedas · ${vh.nombre}`, ok: z.ok, trafico: true,
+      v: z.vEd0 > z.vRdMax ? `en la huella vEd ${f2(z.vEd0)} > vRd,máx ${f2(z.vRdMax)} MPa: hace falta más canto`
+        : `vEd ${pareja(z.vEd, z.vRd).join(' frente a vRd ')} MPa a ${f2(z.a)} m · ${z.grupo ? 'ruedas juntas' : 'una rueda'}, ${z.posicion}`,
+      e: 'vEd ≤ vRd, sin cercos' });
+  });
+
+  /* las factorizaciones no se guardan con el resultado: pesan lo que la banda entera */
+  Object.values(C).forEach(c => { delete c.sol.factor; delete c.sol.sistema; });
+  sistema.memoria.clear();
+
   return {
-    modelo: m, EX, mat, malla, A, Amalla, D, hEl, sub, C, presiones, hund, asientos, despegue, arm, plano, punz, punzPilotes, punzRecrecidos,
-    cortante, med, comp, avisos, cG, cQ, U, flotacion, desliz, cons, picos, pilotes: resPilotes, repartoPilotes, vigas, tablaPilares,
+    modelo: m, geom: g, h, EX, mat, malla, A, Amalla, D, hEl, sub, C, presiones, hund, asientos, despegue, arm, plano, punz, punzPilotes, punzRecrecidos,
+    punzRuedas, trafico: T, momentosCalculo,
+    cortante, med, comp, avisos, cG, cQ, U, flotacion, desliz, cons, picos, esquinas, pilotes: resPilotes, repartoPilotes, vigas, tablaPilares,
     ok: comp.filter(x => !x.els).every(x => x.ok),
     okServicio: comp.filter(x => x.els).every(x => x.ok),
   };

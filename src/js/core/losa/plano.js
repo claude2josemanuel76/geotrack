@@ -18,7 +18,7 @@ const redondeo = (v, p = 0.05) => Math.ceil(v / p - 1e-9) * p;
 
 /**
  * @param {object} malla  la de la losa
- * @param {object} arm    resultado de armarLosa: {base, capas: [{id, nom, dir, cara, req, refuerzo}]}
+ * @param {object} arm    resultado de armarLosa: {base, capas: [{id, nom, dir, cara, req, base, refuerzo}]}
  * @param {object} mat    {H, A, recInf, recSup}
  * @param {object} geom   la geometría, para no salirse de la caja de la losa
  * @returns {{zonas: object[], kg: number}}
@@ -29,7 +29,8 @@ export function planoArmado(malla, arm, mat, geom) {
   let n = 0;
   for (const capa of arm.capas) {
     if (!capa.refuerzo) continue;
-    const nec = capa.req.map(v => v > arm.base.As + 1e-6);
+    const AsBase = (capa.base || arm.base).As;
+    const nec = capa.req.map(v => v > AsBase + 1e-6);
     const marcado = malla.elementos.map(e => e.n.some(nd => nec[nd]));
     const r = capa.refuerzo, phi = r.phi, sm = r.s / 100;
     const lb = anclajeBasico(phi, mat.H, mat.A, capa.cara === 'inf') / 1000;

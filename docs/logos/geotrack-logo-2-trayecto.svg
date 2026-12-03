@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 150" font-family="Segoe UI, Arial, sans-serif">
+  <title>GeoTrack · propuesta 2 · trayecto bajo el terreno</title>
+  <g transform="translate(15 15)">
+    <rect width="120" height="120" rx="24" fill="#0f2f4f"/>
+    <g stroke="#2c5679" stroke-width="2">
+      <line x1="10" y1="80" x2="110" y2="80"/><line x1="10" y1="89" x2="110" y2="89"/>
+      <line x1="10" y1="98" x2="110" y2="98"/><line x1="14" y1="107" x2="106" y2="107"/>
+    </g>
+    <line x1="8" y1="70" x2="112" y2="70" stroke="#7896b3" stroke-width="1.6"/>
+    <path d="M92 28 H30 V100 H90 V66 H64" fill="none" stroke="#f2b134" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#ffffff" stroke="#0f2f4f" stroke-width="3">
+      <circle cx="92" cy="28" r="7"/><circle cx="30" cy="100" r="7"/><circle cx="90" cy="100" r="7"/><circle cx="64" cy="66" r="7"/>
+    </g>
+  </g>
+  <text x="160" y="82" font-size="44" font-weight="600" fill="#0f2f4f">Geo<tspan font-weight="400" fill="#d99a1e">Track</tspan></text>
+  <text x="162" y="110" font-size="15" fill="#5a6b7d">Hinca · Muros · Losas · Zapatas</text>
+</svg>

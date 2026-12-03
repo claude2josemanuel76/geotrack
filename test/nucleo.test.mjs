@@ -390,6 +390,15 @@ const Rx = conMarco({ marco: 'loquesea' });
 ok(Rx.EX.marco === 'cte', 'un marco desconocido debería resolverse como CTE');
 console.log('34 marco desconocido → se resuelve como', Rx.EX.marco);
 
+/* 34 bis · los Eurocódigos 7 y 3 juntos: el EC7 da los esfuerzos de cálculo del enfoque y
+   el acero se comprueba con UNE-EN 1993-5, γM0 = 1,00; con el CTE sigue el γM del proyecto */
+const Rec7 = conMarco({ marco: 'ec7', da: '2' }), Rcte34 = conMarco({ marco: 'cte' });
+ok(Rec7.inp.gM === 1 && Math.abs(Rec7.inp.gAccion - 1.35) < 1e-9, 'con el EC7 el acero va con γM0 = 1,00 sobre esfuerzos ×1,35');
+ok(Math.abs(Rcte34.inp.gM - 1.5) < 1e-9 && Rcte34.inp.gAccion === 1, 'con el CTE el acero sigue con γM = 1,5');
+const cap7 = Rec7.dic.R.find(x => /Capacidad estructural/.test(x.c));
+ok(cap7 && /1993-5/.test(cap7.n) && /γM0/.test(cap7.n), 'la comprobación del perfil cita UNE-EN 1993-5 y γM0');
+console.log('34 bis EC7 + EC3 → γM0', f2(Rec7.inp.gM), '· esfuerzos ×', f2(Rec7.inp.gAccion));
+
 
 /* ============================================================
    Los esfuerzos tienen que ser valores DE CÁLCULO
@@ -558,6 +567,40 @@ ok(R20.gob.tab.perfil.W >= t15.W, 'con γM 2,0 la tablestaca elegida no puede se
 console.log('44 γM con catálogo → ' + t15.nom + ' ' + cat15.M.toFixed(1) + ' kN·m/m con 1,5 · el mismo perfil, '
   + RF.gob.tab.cap.M.toFixed(1) + ' con 1,05 · elegido con 1,05: ' + R105.gob.tab.perfil.nom
   + ' · con 2,0: ' + R20.gob.tab.perfil.nom);
+
+/* 45 · verificación de una longitud dada. Con la longitud del dimensionado la hinca
+       necesaria coincide con la dada y el FS alcanzado es el exigido; con más, sube; con
+       menos, no hay bastante hinca */
+{
+  const base45 = modeloPorDefecto(), R45 = calcular(base45), H45 = base45.geom.H;
+  const ver = L => { const mv = modeloPorDefecto(); mv.verif = { activa: true, L }; return calcular(mv); };
+  const Rj = ver(H45 + R45.D), Rl = ver(H45 + R45.D + 0.5), Rc = ver(H45 + R45.D - 0.6);
+  ok(Rj.verif && Math.abs(Rj.verif.Dnec - R45.D) < 1e-6 && Math.abs(Rj.verif.FSalc - R45.inp.FS) < 0.02,
+     `longitud justa: necesaria ${f2(Rj.verif.Dnec)} m, FS alcanzado ${f2(Rj.verif.FSalc)}`);
+  ok(Rl.verif.FSalc > R45.inp.FS + 0.1 && Rl.dic.R.find(x => /Hinca dada/.test(x.c)).ok, 'con 50 cm más el FS sube y cumple');
+  ok(!Rc.dic.R.find(x => /Hinca dada/.test(x.c)).ok && !Rc.dic.todo && Rc.verif.FSalc < R45.inp.FS, 'con 60 cm menos no cumple');
+  ok(Math.abs(Rl.D - (R45.D + 0.5)) < 1e-9 && Math.abs(Rl.gob.tab.L - (H45 + R45.D + 0.5)) < 1e-9, 'las comprobaciones usan la hinca dada');
+  /* apuntalada: los esfuerzos se recalculan con la hinca dada */
+  const ma = modeloPorDefecto(); ma.geom.apoyos = [{ z: 1.0, tipo: 'codal', k: 1e6 }];
+  const Ra = calcular(ma), mav = JSON.parse(JSON.stringify(ma)); mav.verif = { activa: true, L: H45 + Ra.D + 1.0 };
+  const Rav = calcular(mav);
+  ok(Math.abs(Rav.gob.tab.E.Mmax - Ra.gob.tab.E.Mmax) > 0.05, `apuntalada: M ${f2(Ra.gob.tab.E.Mmax)} → ${f2(Rav.gob.tab.E.Mmax)} con un metro más de hinca`);
+  /* carriles: con la separación y la longitud exactas del dimensionado cumple; al doble de separación, no */
+  const mc = modeloPorDefecto(); mc.acero.elemento = 'carril';
+  const Rc0 = calcular(mc), c0 = Rc0.mejorCarril;
+  const verC = (sv, L) => { const m2 = JSON.parse(JSON.stringify(mc)); m2.acero.carril = c0.c.nom; m2.verif = { activa: true, L, s: sv }; return calcular(m2); };
+  const Rok = verC(c0.s, H45 + c0.D), Rdob = verC(2 * c0.s, H45 + c0.D);
+  /* el dimensionado itera la separación hasta 5 mm: sus D y M son los de la penúltima vuelta */
+  ok(Rok.verif && Math.abs(Rok.verif.Dnec - c0.D) < 0.02 && Math.abs(Rok.mejorCarril.M - c0.M) < 0.01 * c0.M && Rok.dic.R.find(x => /Capacidad estructural/.test(x.c)).ok,
+     `carril a s = ${f2(c0.s)}: necesaria ${f2(Rok.verif.Dnec)} m, M ${f2(Rok.mejorCarril.M)} kN·m`);
+  ok(Rdob.verif.Dnec > c0.D && Rdob.mejorCarril.M > 2 * c0.M && !Rdob.dic.todo, 'al doble de separación hace falta más hinca y no cumple');
+  const mal = modeloPorDefecto(); mal.verif = { activa: true, L: 1 };
+  ok(validar(mal).some(e => /Verificación/.test(e)), 'la longitud tiene que pasar de la altura libre');
+  const mig45 = migrar({ ...modeloPorDefecto(), esquema: 14, verif: undefined });
+  ok(mig45.esquema === ESQUEMA && mig45.verif && mig45.verif.activa === false, 'los proyectos anteriores se abren dimensionando');
+  console.log('45 verificación → justa FS', f2(Rj.verif.FSalc), '· +0,5 m FS', f2(Rl.verif.FSalc), '· −0,6 m FS', f2(Rc.verif.FSalc),
+    '· carril al doble necesita', f2(Rdob.verif.Dnec), 'm');
+}
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

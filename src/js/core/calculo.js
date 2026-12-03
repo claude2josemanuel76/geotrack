@@ -4,11 +4,14 @@
    Todo el motor trabaja sobre un objeto "modelo" (ver proyecto.js).
    No depende del DOM: se puede ejecutar en Node para pruebas.
    ============================================================ */
+import { k0Suelo } from './suelos.js';
+import { presionesGEO5, analizarFaseGEO5, analizarGEO5, perfilDiscreto, coefZanjaGEO5 } from './geo5.js';
 import { PERFILES, GRADO_POR_FY, perfilPorNombre,
          discretosDe, discretoPorNombre } from './catalogos.js';
-import { calcularTirantes, kranz } from './anclaje.js';
+import { calcularTirantes, kranzAlargando } from './anclaje.js';
 import { calcularCodales } from './codal.js';
 import { calcularAtado } from './atado.js';
+import { abajo, arriba, pareja, minimo } from './formato.js';
 
 export const GW = 9.81;      // peso específico del agua (kN/m³)
 export const DZ = 0.02;      // paso de integración (m)
@@ -104,6 +107,10 @@ export function estratoEn(estratos, z) {
 export function perfilEmpujes(inp, estratos, fase) {
   const Zmax = inp.H + inp.Dmax, n = Math.ceil(Zmax / DZ) + 1, iH = Math.round(inp.H / DZ);
   const zwT = inp.nfT, zwI = inp.H + inp.nfI;
+  /* con los criterios de GEO5 hacen falta además la pasiva detrás y la activa delante,
+     para la contrapresión del pie */
+  const g5 = inp.geo5 || null;
+  const ppR = g5 ? new Float64Array(n) : null, paE = g5 ? new Float64Array(n) : null;
   const pa = new Float64Array(n), pp = new Float64Array(n), uw = new Float64Array(n),
         svR = new Float64Array(n), svE = new Float64Array(n),
         stR = new Float64Array(n), stE = new Float64Array(n);
@@ -125,7 +132,16 @@ export function perfilEmpujes(inp, estratos, fase) {
     const und = (fase === 'CP' && L.dr === 'coh' && L.cu > 0);
     /* el terreno por encima de la coronación (talud limitado o con berma) */
     const T = inp.terreno, gT = inp.gT || 0;
-    if (und) {
+    if (g5) {
+      const dq = und ? (T && T.forma === 'talud' ? gT * z * Math.tan(rad(T.beta)) : sobrecargaTerreno(T, gT, z, 0))
+        : sobrecargaTerreno(T, gT, z, L.phi);
+      const r = presionesGEO5({ L, und, svR: svR[i], svE: svE[i], sigT, sigE: i >= iH ? sigE : 0, dq, q: inp.q, g5, alfa: inp.alfa,
+                                beta: T && T.forma === 'talud' ? T.beta : 0 });
+      pa[i] = r.pa;
+      pp[i] = i >= iH ? r.pp : 0;
+      ppR[i] = r.ppR; paE[i] = i >= iH ? r.paE : 0;
+      uw[i] = und ? 0 : Math.max(uR - uI, 0);
+    } else if (und) {
       const K = 2 * L.cu * Math.sqrt(1 + inp.alfa);       // adherencia a = α·cu
       /* un talud indefinido, sin drenaje: el terreno de encima dentro de la
          cuña de 45º pesa entero, γ·z·tanβ */
@@ -147,7 +163,7 @@ export function perfilEmpujes(inp, estratos, fase) {
     let i0 = 0; while (i0 < n && pa[i0] <= 0.01) i0++;
     for (let i = 0; i < i0; i++) pa[i] = Math.max(pa[i], GW * i * DZ);
   }
-  return { n, iH, pa, pp, uw, svR, svE, stR, stE, fase };
+  return { n, iH, pa, pp, uw, svR, svE, stR, stE, fase, ppR, paE };
 }
 
 /* ============================================================
@@ -213,14 +229,15 @@ export function esfuerzosVoladizo(P, inp, D0, f) {
   const iT = Math.min(Math.round((inp.H + D0) / DZ), P.n - 1);
   const net = new Float64Array(iT + 1);
   for (let i = 0; i <= iT; i++) net[i] = (P.pa[i] + P.uw[i]) - (i >= P.iH ? P.pp[i] * f / inp.FS : 0);
-  let V = 0, M = 0, Mmax = 0, zMmax = 0;
+  let V = 0, M = 0, Mmax = 0, zMmax = 0, Vmax = 0;
   const zs = [], Ms = [], ps = [];
   for (let i = 0; i <= iT; i++) {
     M += V * DZ; V += net[i] * DZ;
+    Vmax = Math.max(Vmax, Math.abs(V));
     if (Math.abs(M) > Math.abs(Mmax)) { Mmax = M; zMmax = i * DZ; }
     if (i % 5 === 0 || i === iT) { zs.push(i * DZ); Ms.push(M); ps.push(net[i]); }
   }
-  return { Mmax: Math.abs(Mmax), zMmax, zs, Ms, ps, reacciones: [] };
+  return { Mmax: Math.abs(Mmax), zMmax, Vmax, zs, Ms, ps, reacciones: [] };
 }
 
 /* ============================================================
@@ -270,7 +287,7 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
     if (i < N1) { p0[i] = paB; pmin[i] = paB; pmax[i] = paB; kk[i] = 0; }
     else {
       const und = (P.fase === 'CP' && Lz.dr === 'coh' && Lz.cu > 0);
-      const K0 = Math.max(1 - Math.sin(rad(Lz.phi)), 0.3);
+      const K0 = Math.max(k0Suelo(Lz, 1 - Math.sin(rad(Lz.phi))), 0.3);
       const uI = Math.max(0, z - (inp.H + inp.nfI)) * GW;
       const ka = KaCo(Lz.phi, Lz.phi * Lz.dd), kp = KpCo(Lz.phi, Lz.phi * Lz.dd);
       let p0F, paF, ppB;
@@ -450,6 +467,9 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns) {
   }
   return { FS, xc, yc, R, x1, x2 };
 }
+/* Direcciones de la búsqueda por patrones: centro (x, y) y holgura del radio. */
+const DIRS_CIRCULO = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+
 export function estabilidadGlobal(inp, estratos, P, D) {
   const H = Math.max(inp.H, 1), toe = inp.H + D;
   let best = null; const todos = [];
@@ -468,7 +488,38 @@ export function estabilidadGlobal(inp, estratos, P, D) {
   }
   if (!best) return null;
   todos.sort((a, b) => a.FS - b.FS);
-  return { crit: best, otros: todos.slice(1, 4), n: todos.length };
+  /* La malla sola se queda gruesa: el pésimo cae entre sus nudos y el FS salía hasta
+     un 3 % alto. Se afina alrededor de los tres mejores círculos con una búsqueda por
+     patrones (el paso se divide por dos seis veces), sin salir de la zona explorada:
+     centros por encima de H/5 y círculos que pasan por debajo de la punta. */
+  const ev = (xc, yc, f) => (yc < H / 5 - 1e-9 || f < 0 ? null
+    : bishopFS(inp, estratos, P, xc, yc, Math.sqrt(xc * xc + (yc + toe) * (yc + toe)) * (1 + f) + 0.05, 40));
+  const afinados = todos.slice(0, 3).map(c0 => {
+    const Rm = Math.sqrt(c0.xc * c0.xc + (c0.yc + toe) * (c0.yc + toe));
+    let p = { xc: c0.xc, yc: c0.yc, f: Math.max(0, (c0.R - 0.05) / Rm - 1) }, mejor = c0;
+    let sx = H / 8, sy = H / 10, sf = 0.025;
+    for (let k = 0; k < 6; k++) {
+      for (let vuelta = 0, mejora = true; mejora && vuelta < 40; vuelta++) {
+        mejora = false;
+        for (const [dx, dy, df] of DIRS_CIRCULO) {
+          const q = { xc: p.xc + dx * sx, yc: p.yc + dy * sy, f: p.f + df * sf };
+          const r = ev(q.xc, q.yc, q.f);
+          if (r && r.FS < mejor.FS - 1e-6) { p = q; mejor = r; mejora = true; }
+        }
+      }
+      sx /= 2; sy /= 2; sf /= 2;
+    }
+    return mejor;
+  });
+  /* los otros círculos que se dibujan, sin repetir el pésimo */
+  const lista = [...afinados, ...todos].sort((a, b) => a.FS - b.FS);
+  const distintos = [];
+  for (const c of lista) {
+    if (distintos.some(d => Math.abs(d.xc - c.xc) < H / 20 && Math.abs(d.yc - c.yc) < H / 20 && Math.abs(d.R - c.R) < 0.02 * d.R)) continue;
+    distintos.push(c);
+    if (distintos.length >= 4) break;
+  }
+  return { crit: distintos[0], otros: distintos.slice(1, 4), n: todos.length };
 }
 
 /* ============================================================
@@ -521,6 +572,7 @@ export function capacidad(t, grado, sadmT, gM) {
    ============================================================ */
 export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
   const P = perfilEmpujes(inp, estratos, fase);
+  if (inp.geo5) return analizarFaseGEO5(inp, estratos, fase, sadmT, sadmC, P);
   const D0 = resolverD(P, inp, 1);
   if (!D0) return { fase, P, ok: false };
   const k = factorSobreempotramiento(inp);
@@ -552,29 +604,19 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
      comportan igual —el terreno arquea entre ellos— y el catálogo los da con
      los mismos campos, así que el cálculo es el mismo. */
   const carriles = discretosDe(inp.familia).map(c => {
-    const b = c.b / 1000;
-    let s = 1.0, out = null;
-    for (let it = 0; it < 24; it++) {
-      const f = Math.min(3 * b, s) / s;
-      const d0 = resolverD(P, inp, f);
-      if (!d0) {
-        /* Con esta separación el ancho eficaz del pasivo no da para
-           equilibrar. Antes de descartar la sección hay que probarla más
-           apretada: al juntar los elementos el pasivo eficaz crece hasta
-           valer el de una pantalla continua. Solo si tampoco hay equilibrio
-           en el mínimo constructivo de 0,30 m la sección no sirve. */
-        if (s > 0.305) { s = Math.max(0.30, 0.5 * s); continue; }
-        out = null; break;
-      }
-      const Ec = aValorDeCalculo(inp.apoyos.length === 0
+    const fDe = s => fDiscreto(inp, c, s);
+    /* Si con una separación el ancho eficaz del pasivo no da para equilibrar, se
+       prueba más apretada: al juntar los elementos el pasivo eficaz crece hasta
+       valer el de una pantalla continua. Solo si tampoco hay equilibrio en el
+       mínimo constructivo de 0,30 m la sección no sirve. */
+    const out = separacionDiscreto(c, inp, sadmC, s => {
+      const f = fDe(s), d0 = resolverD(P, inp, f);
+      if (!d0) return null;
+      const E = inp.apoyos.length === 0
         ? esfuerzosVoladizo(P, inp, d0, f)
-        : winkler(inp, estratos, P, Math.max(k * d0, Math.max(0.2 * inp.H, 1)),
-                  2.1 * c.Ix / Math.max(s, 0.3), inp.FS, f), inp.gAccion);
-      const sN = Math.max(0.30, Math.min(inp.sMaxAdm, c.W * sadmC / (1000 * Ec.Mmax)));
-      out = { s: sN, D: k * d0, L: inp.H + k * d0, M: Ec.Mmax * sN, Mm: Ec.Mmax, f, E: Ec };
-      if (Math.abs(sN - s) < 0.005) { s = sN; break; }
-      s = 0.5 * s + 0.5 * sN;
-    }
+        : winkler(inp, estratos, P, Math.max(k * d0, Math.max(0.2 * inp.H, 1)), 2.1 * c.Ix / Math.max(s, 0.3), inp.FS, f);
+      return { D: k * d0, E };
+    }, fDe);
     if (!out) return { c, viable: false };
     const hin = hincabilidad(inp, estratos, P, out.L, (2 * c.h + 2 * c.b) / 1000, c.A / 1e4);
     const nud = Math.ceil(inp.Lm / out.s) + 1;
@@ -582,6 +624,112 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
   });
 
   return { fase, P, ok: true, tab, carriles, pH: P.pa[P.iH] + P.uw[P.iH] };
+}
+
+/**
+ * Ancho eficaz de un elemento discreto a la separación s, dividido por s: bajo el fondo,
+ * mín(3·b, s)/s, o el coeficiente de reducción que calcula GEO5 con sus criterios.
+ */
+export function fDiscreto(inp, c, s) {
+  const b = c.b / 1000;
+  return inp.geo5 ? coefZanjaGEO5(b, s) : Math.min(3 * b, s) / s;
+}
+
+/**
+ * Separación de un elemento discreto (carril o perfil): la mayor entre 0,30 m y la máxima
+ * admitida con la que su sección aguanta, s·M(s) ≤ W·σadm. Al separarlos baja el ancho
+ * eficaz y sube el momento por metro, así que se busca por bisección; la iteración de punto
+ * fijo de antes oscilaba cuando el momento crece deprisa con la separación (estratos
+ * blandos bajo el fondo) y devolvía una separación con la hinca de otra.
+ * @param analiza  s => {D, E} | null, el análisis con el ancho eficaz de esa separación
+ * @returns {{s, D, L, M, Mm, f, E}|null}  null si no hay equilibrio ni a 0,30 m; si la
+ *          sección no aguanta ni a 0,30 m, el resultado a 0,30 m (para avisar)
+ */
+export function separacionDiscreto(c, inp, sadmC, analiza, fDe) {
+  const cap = c.W * sadmC / 1000;
+  const ev = s => {
+    const A = analiza(s);
+    if (!A) return null;
+    const E = aValorDeCalculo(A.E, inp.gAccion);
+    return { s, D: A.D, L: inp.H + A.D, M: E.Mmax * s, Mm: E.Mmax, f: fDe(s), E };
+  };
+  const aguanta = r => !!r && r.M <= cap * 1.0005;
+  const sMin = 0.30, sMax = Math.max(+inp.sMaxAdm || sMin, sMin);
+  let lo = ev(sMin);
+  if (!lo || !aguanta(lo)) return lo;
+  const tope = ev(sMax);
+  if (aguanta(tope)) return tope;
+  let a = sMin, b = sMax;
+  while (b - a > 0.005) {
+    const m = (a + b) / 2, r = ev(m);
+    if (aguanta(r)) { a = m; lo = r; } else b = m;
+  }
+  return lo;
+}
+
+/* ============================================================
+   7 bis · Verificación de una solución dada
+   ------------------------------------------------------------
+   En vez de dimensionar, el redactor fija la longitud (y, en
+   carriles y perfiles, la separación) y el programa comprueba:
+   la hinca que haría falta frente a la dada, el factor sobre el
+   pasivo que se alcanza con ella, los esfuerzos y todo lo que
+   depende de la longitud (global, sifonamiento, fondo, vertical,
+   hincabilidad). Con apoyos, los esfuerzos se recalculan con la
+   hinca dada; en voladizo, el momento de Blum no depende de ella.
+   ============================================================ */
+/** Con los criterios de GEO5 (voladizo): el mayor FS con el que la hinca Dv basta. */
+export function fsAlcanzadoGEO5(P, inp, Dv) {
+  const basta = FS => { const A = analizarGEO5(P, { ...inp, FS }); return !!A && A.D <= Dv + 1e-9; };
+  if (!basta(0.3)) return 0;
+  let lo = 0.3, hi = 20;
+  if (basta(hi)) return hi;
+  for (let k = 0; k < 28; k++) { const m = (lo + hi) / 2; basta(m) ? lo = m : hi = m; }
+  return lo;
+}
+
+/** El mayor divisor del pasivo con el que la hinca D0 basta (equilibrio de momentos). */
+export function fsAlcanzado(P, inp, D0, f = 1) {
+  const basta = FS => { const d = resolverD(P, { ...inp, FS }, f); return d !== null && d <= D0 + 1e-9; };
+  if (!basta(0.3)) return 0;
+  let lo = 0.3, hi = 20;
+  if (basta(hi)) return hi;
+  for (let k = 0; k < 32; k++) { const m = (lo + hi) / 2; basta(m) ? lo = m : hi = m; }
+  return lo;
+}
+
+/**
+ * Elemento discreto (carril o perfil) a separación s y hinca Dv dadas, en todas las fases.
+ * @returns {object}  como los de analizarFase, con verif: {Dnec, equilibrio}
+ */
+export function verificarDiscreto(c, A, inp, estratos, s, Dv) {
+  const f = fDiscreto(inp, c, s);
+  const k = factorSobreempotramiento(inp), Dmin = Math.max(0.20 * inp.H, 1.00);
+  let Dnec = 0, Mm = 0, E = null, equilibrio = true, fGob = null;
+  for (const a of A.filter(x => x.ok)) {
+    if (inp.geo5) {
+      const G = analizarGEO5(perfilDiscreto(a.P, f), inp);
+      if (!G) { equilibrio = false; Dnec = Infinity; continue; }
+      Dnec = Math.max(Dnec, G.D);
+      const Ef = aValorDeCalculo(G.E, inp.gAccion);
+      if (!E || Ef.Mmax > Mm) { E = Ef; Mm = Ef.Mmax; fGob = a; }
+      continue;
+    }
+    const d0 = resolverD(a.P, inp, f);
+    if (!d0) equilibrio = false;
+    Dnec = Math.max(Dnec, d0 ? Math.max(k * d0, Dmin) : Infinity);
+    /* sin equilibrio de Blum, el modelo de Winkler sigue dando esfuerzos con la hinca dada */
+    const Ef = aValorDeCalculo(inp.apoyos.length === 0 && d0
+      ? esfuerzosVoladizo(a.P, inp, d0, f)
+      : winkler(inp, estratos, a.P, Dv, 2.1 * c.Ix / s, inp.FS, f), inp.gAccion);
+    if (!E || Ef.Mmax > Mm) { E = Ef; Mm = Ef.Mmax; fGob = a; }
+  }
+  const L = inp.H + Dv;
+  if (!E) E = { Mmax: Infinity, zMmax: 0, zs: [], Ms: [], ps: [], reacciones: [] };
+  const hin = hincabilidad(inp, estratos, (fGob || A.find(x => x.ok)).P, L, (2 * c.h + 2 * c.b) / 1000, c.A / 1e4);
+  const nud = Math.ceil(inp.Lm / s) + 1;
+  return { c, viable: true, s, D: Dv, L, M: Mm * s, Mm, f, E, hin, nCarr: nud, kgTot: nud * L * c.kg,
+           verif: { Dv, Dnec, equilibrio, Dmin, f } };
 }
 
 /* ---------- altura libre máxima con una capacidad a flexión dada ---------- */
@@ -610,13 +758,60 @@ export function alturaMax(inp, estratos, Mcap, hayCoh, EI = 2.1 * 20000) {
 /* ============================================================
    8 · Exigencias normativas y dictamen
    ============================================================ */
+/**
+ * El enfoque 1 exige que la misma pantalla cumpla las dos combinaciones: la longitud
+ * es la mayor de las dos, la separación (carriles) la menor y la tablestaca la más
+ * resistente. La combinación que pedía otra cosa se rehace con esa solución, como en
+ * una verificación. Si la longitud la ha dado el redactor, se respeta y solo se iguala
+ * la tablestaca.
+ */
+function igualarEnfoque1(modelo, mc, c1, c2, opciones) {
+  let cs = [c1, c2];
+  if (!c1.gob || !c2.gob || c1.elemento !== c2.elemento) return cs;
+  const H = c1.inp.H, carril = c1.elemento === 'carril';
+  const Vf = modelo.verif || {};
+  const deUsuario = !!Vf.activa && +Vf.L > H;
+  const L = deUsuario ? +Vf.L : H + Math.max(...cs.map(c => c.D));
+  const sep = carril && !deUsuario
+    ? Math.max(0.30, Math.floor(Math.min(...cs.map(c => c.mejorCarril.s)) * 20 + 1e-9) / 20) : null;
+  const propias = cs.map(c => c.D);
+  for (let vuelta = 0; vuelta < 2; vuelta++) {
+    let perfil = null;
+    if (!carril && !(modelo.acero || {}).perfil) {
+      const [p1, p2] = cs.map(c => c.gob.tab.perfil);
+      if (p1 && p2 && p1.nom !== p2.nom) perfil = (cs[0].gob.tab.cap.M >= cs[1].gob.tab.cap.M ? p1 : p2).nom;
+    }
+    const rehacer = cs.map(c => (!deUsuario && Math.abs(H + c.D - L) > 0.005)
+      || (sep != null && Math.abs(c.mejorCarril.s - sep) > 0.001)
+      || (perfil != null && c.gob.tab.perfil.nom !== perfil));
+    if (!rehacer.some(Boolean)) break;
+    cs = cs.map((c, i) => {
+      if (!rehacer[i]) return c;
+      const m = mc(c.EX.da);
+      const m2 = { ...m, verif: deUsuario ? m.verif : { activa: true, L, s: sep },
+                   acero: perfil ? { ...m.acero, perfil } : m.acero };
+      const otra = cs[1 - i].EX.da;
+      const R = calcularUna(m2, { ...opciones, unaSola: true,
+        porEnfoque1: deUsuario ? null : { Dpropia: propias[i], otra } });
+      if (!R.gob) return c;
+      R.modelo = m;
+      if (deUsuario && perfil) R.avisos.push('Enfoque 1: las dos combinaciones se comprueban con la misma tablestaca, '
+        + perfil + ', la más resistente de las que pide cada una.');
+      return R;
+    });
+  }
+  return cs;
+}
+
 /** Gobierna la combinación con más incumplimientos y, en empate, la de
     mayor hinca. Cumplir exige cumplir en las dos. */
-function envolventeEnfoque1(c1, c2) {
+function envolventeEnfoque1(c1, c2, originales = [c1, c2]) {
   const falla = R => !R || !R.gob ? 99
-    : R.dic.R.filter(x => !x.els && !x.info && !x.ok).length;
+    : R.dic.R.filter(x => !x.els && !x.info && !x.off && !x.ok).length;
   const prof = R => (R && R.D) || 0;
-  const peor = (falla(c2) > falla(c1) || (falla(c2) === falla(c1) && prof(c2) > prof(c1))) ? c2 : c1;
+  /* a igualdad de incumplimientos, la que pedía más hinca por sí misma */
+  const [o1, o2] = originales;
+  const peor = (falla(c2) > falla(c1) || (falla(c2) === falla(c1) && prof(o2) > prof(o1))) ? c2 : c1;
   const otra = peor === c1 ? c2 : c1;
   const R = peor;
   if (R && R.dic) {
@@ -627,9 +822,17 @@ function envolventeEnfoque1(c1, c2) {
   R.combinaciones = [c1, c2];
   R.combinacion = peor.EX.da;
   R.avisos = R.avisos || [];
-  R.avisos.push('Enfoque 1 de EN 1997: gobierna la combinación ' + peor.EX.da
-    + ' (D = ' + prof(peor).toFixed(2).replace('.', ',') + ' m frente a '
-    + prof(otra).toFixed(2).replace('.', ',') + ' m de la ' + otra.EX.da + ').');
+  const fD = x => x.toFixed(2).replace('.', ',');
+  if (Math.abs(prof(o1) - prof(o2)) > 0.005 && Math.abs(prof(c1) - prof(c2)) <= 0.005) {
+    const larga = prof(o2) > prof(o1) ? o2 : o1, corta = larga === o1 ? o2 : o1;
+    R.avisos.push('Enfoque 1 de EN 1997: gobierna la combinación ' + peor.EX.da + '. La ' + larga.EX.da + ' pide D = '
+      + fD(prof(larga)) + ' m y la ' + corta.EX.da + ', ' + fD(prof(corta)) + ' m: las dos se comprueban con la misma '
+      + 'pantalla, D = ' + fD(prof(R)) + ' m' + (peor.EX.da !== larga.EX.da ? ', y se presenta la ' + peor.EX.da
+        + ' porque tiene más comprobaciones sin cumplir' : '') + '.');
+  } else {
+    R.avisos.push('Enfoque 1 de EN 1997: gobierna la combinación ' + peor.EX.da
+      + ' (D = ' + fD(prof(peor)) + ' m frente a ' + fD(prof(otra)) + ' m de la ' + otra.EX.da + ').');
+  }
   return R;
 }
 
@@ -648,7 +851,11 @@ function envolventeEnfoque1(c1, c2) {
      El CTE DB SE-C es un caso particular con sus valores de tabla.
    · Estados límite (LSD): se minoran suelo y resistencia, se mayoran
      acciones, y los FS exigidos bajan a la unidad.
-   · EN 1997: un LSD con los juegos A, M y R normalizados.
+   · EN 1997: un LSD con los juegos A, M y R normalizados. Va siempre
+     junto con el Eurocódigo 3: los esfuerzos de cálculo del enfoque
+     (mayorados con su γG) comprueban el perfil con UNE-EN 1993-5,
+     Mc,Rd = W·fy/γM0 con γM0 = 1,00 (5.1 y 5.2.2), sin más margen
+     sobre el acero, que el margen ya está en las acciones.
    ============================================================ */
 
 const A1 = { gG: 1.35, gQ: 1.50 };
@@ -677,6 +884,19 @@ export function exigencias(nor) {
     ...SIN_MINORAR, ...nor, marco: 'man', manual: true, teoria: 'asd',
     ref: 'Criterios fijados manualmente por el redactor',
   };
+
+  /* --- GEO5 · Diseño de muros pantalla, Estándar (factor de seguridad) --- */
+  if (marco === 'geo5') {
+    const G = nor.g5 || {};
+    return {
+      ...SIN_MINORAR, marco: 'geo5', teoria: 'asd', manual: false, situa: nor.situa, sensibles: sen,
+      pas: nz(G.fs, 1.0), glo: nz(G.glo, 1.5), sif: nz(G.sif, 2.0), fon: nz(G.fon, 2.0), des,
+      geo5: { pasiva: G.pasiva === 'coulomb' ? 'coulomb' : 'caquot', minimo: G.minimo !== false,
+              reduc: nz(G.reduc, 0.6), pie: G.pie === 'apoyado' ? 'apoyado' : 'empotrado' },
+      /* la nota de cálculo nombra la norma y los métodos, no el programa de referencia */
+      ref: 'Teoría del factor de seguridad (equilibrio límite) · empujes según ČSN 73 0037',
+    };
+  }
 
   /* --- factor de seguridad, valores del redactor --- */
   if (marco === 'asd') return {
@@ -709,7 +929,8 @@ export function exigencias(nor) {
       /* Con valores de cálculo la comprobación es acción ≤ resistencia. El
          sifonamiento se mantiene como HYD, con γG,dst/γG,stb = 1,35/0,90. */
       glo: 1.0, sif: 1.5, fon: 1.0, des,
-      ref: 'UNE-EN 1997-1 · ' + E.nombre,
+      gM0: 1.00,
+      ref: 'UNE-EN 1997-1 · ' + E.nombre + ' · acero según UNE-EN 1993-5',
     };
   }
 
@@ -811,69 +1032,121 @@ export function dictamen(R) {
        + 'en la altura libre la solución no es válida' });
 
     const Madm = carril.c.W * R.sadmC / 1000;          // kN·m por elemento
+    const okC = carril.M <= Madm * 1.001, [tM, tMa] = pareja(carril.M, Madm, okC, 1);
     L.push({ g: 'elemento', c: 'Capacidad estructural del ' + nEl,
-      v: 'M = ' + f1(carril.M) + ' kN·m frente a ' + f1(Madm) + ' kN·m admisibles',
-      e: 'M ≤ M admisible', ok: carril.M <= Madm * 1.001,
-      n: 'Sección del ' + nEl + ' con la tensión admisible fy/γM' });
+      v: EX.gM0 ? 'MEd = ' + tM + ' kN·m frente a Mc,Rd = ' + tMa + ' kN·m'
+        : 'M = ' + tM + ' kN·m frente a ' + tMa + ' kN·m admisibles',
+      e: EX.gM0 ? 'MEd ≤ Mc,Rd' : 'M ≤ M admisible', ok: okC,
+      n: EX.gM0 ? 'Sección del ' + nEl + ' con W·fy/γM0, γM0 = ' + f2(EX.gM0) + ' (UNE-EN 1993-1-1), frente a los esfuerzos de cálculo del enfoque'
+        : 'Sección del ' + nEl + ' con la tensión admisible fy/γM' });
     L.push({ g: 'elemento', c: 'Separación entre ' + nPl,
       v: f2(carril.s) + ' m', e: '≤ ' + f2(inp.sMaxAdm) + ' m',
       ok: carril.s <= inp.sMaxAdm + 0.005,
-      n: carril.s <= 0.305
+      n: R.verif ? (R.alargada ? 'Separación del dimensionado, con la hinca alargada por ' + motivoAlargada(R.alargada)
+        : R.porEnfoque1 ? 'Separación común a las dos combinaciones del enfoque 1, la menor de las dos'
+        : 'Separación dada en la verificación') : carril.s <= 0.305
         ? 'Está en el mínimo constructivo de 0,30 m: el ' + nEl + ' va al límite'
         : 'Separación deducida del momento admisible del ' + nEl });
   } else {
+    const [tM, tMa] = pareja(tab.E.Mmax, tab.cap.M, tab.cumple, 1);
     L.push({ g: 'elemento', c: 'Capacidad estructural de la tablestaca',
-      v: 'M = ' + f1(tab.E.Mmax) + ' kN·m/m frente a ' + f1(tab.cap.M) + ' kN·m/m admisibles',
-      e: 'M ≤ M admisible', ok: tab.cumple,
-      n: tab.cap.catalogo
+      v: EX.gM0 ? 'MEd = ' + tM + ' kN·m/m frente a Mc,Rd = ' + tMa + ' kN·m/m'
+        : 'M = ' + tM + ' kN·m/m frente a ' + tMa + ' kN·m/m admisibles',
+      e: EX.gM0 ? 'MEd ≤ Mc,Rd' : 'M ≤ M admisible', ok: tab.cumple,
+      n: (tab.cap.catalogo
         ? (tab.cap.reescalado
           ? 'Momento de catálogo (' + f1(tab.cap.Mcat) + ' kN·m/m con γM ' + f2(tab.cap.gMcat) + ') llevado a γM ' + f2(inp.gM) + ' · UNE-EN 1993-5'
           : 'Momento admisible de catálogo · UNE-EN 1993-5')
-        : 'Código Estructural (RD 470/2021) · UNE-EN 1993-5' });
+        : 'Código Estructural (RD 470/2021) · UNE-EN 1993-5')
+        + (EX.gM0 ? ' · Mc,Rd = W·fy/γM0 con γM0 = ' + f2(EX.gM0) + ', frente a los esfuerzos de cálculo del enfoque' : '') });
   }
 
   /* ---------- lo que afecta al conjunto tablestaca/carril + terreno ---------- */
   /* Bajo estados límite no procede hablar de factor de seguridad sobre el
      pasivo: lo que hay es una resistencia minorada y unas acciones mayoradas. */
-  L.push({ g: 'sistema', c: 'Equilibrio de la pantalla (rotación o traslación)',
+  if (R.verif && (R.alargada || R.porEnfoque1)) {
+    const V = R.verif;
+    const porQue = R.alargada ? 'alargada por ' + motivoAlargada(R.alargada)
+      : V.Dv > R.porEnfoque1.Dpropia + 0.005 ? 'alargada para cumplir también la combinación ' + R.porEnfoque1.otra
+        : 'común a las dos combinaciones';
+    L.push({ g: 'sistema', c: 'Equilibrio de la pantalla (rotación o traslación)',
+      v: 'D = ' + f2(V.Dv) + ' m, ' + porQue + '; el equilibrio pide ' + f2(V.Dnec) + ' m'
+        + (V.FSalc != null ? (EX.teoria === 'lsd' ? ' · equilibrio con el pasivo dividido hasta ' + f2(V.FSalc)
+          : ' · FS alcanzado sobre el pasivo ' + f2(V.FSalc)) : ''),
+      e: 'D ≥ D necesaria', ok: V.equilibrio && V.Dv >= V.Dnec - 0.005,
+      n: (R.alargada ? mayus(motivoAlargada(R.alargada)) + (R.alargada.por.length > 1 ? ' piden' : ' pide') + ' más hinca que el equilibrio de la pantalla'
+        : 'El enfoque 1 exige que la misma pantalla cumpla las dos combinaciones') + '; la necesaria incluye el sobreempotramiento ('
+        + (inp.apoyos.length ? '10 %' : '20 %, Blum') + ') y el mínimo constructivo de ' + f2(V.Dmin) + ' m' });
+  } else if (R.verif) {
+    const V = R.verif;
+    L.push({ g: 'sistema', c: 'Hinca dada frente a la necesaria',
+      v: 'D = ' + f2(V.Dv) + ' m frente a ' + (isFinite(V.Dnec) ? f2(V.Dnec) + ' m necesarios' : 'ninguna que equilibre')
+        + (V.FSalc != null ? (EX.teoria === 'lsd' ? ' · equilibrio con el pasivo dividido hasta ' + f2(V.FSalc)
+          : ' · FS alcanzado sobre el pasivo ' + f2(V.FSalc)) : ''),
+      e: 'D ≥ D necesaria', ok: V.equilibrio && V.Dv >= V.Dnec - 0.005,
+      n: 'Verificación de la longitud dada (L = ' + f2(inp.H + V.Dv) + ' m): la necesaria incluye el sobreempotramiento ('
+        + (inp.apoyos.length ? '10 %' : '20 %, Blum') + ') y el mínimo constructivo de ' + f2(V.Dmin) + ' m' });
+  }
+  /* en la verificación, el equilibrio es el de la hinca dada, ya comprobado arriba */
+  const G5 = EX.geo5 && tab.geo5;
+  if (!R.verif && G5) {
+    const g = tab.geo5;
+    L.push({ g: 'sistema', c: 'Equilibrio de la pantalla (rotación o traslación)',
+      v: g.metodo === 'voladizo'
+        ? 'Mres/Mvol = ' + f2(inp.FS) + ' respecto del punto de giro a ' + f2(g.zGiro) + ' m; el pie se alarga '
+          + f2(g.dx) + ' m hasta equilibrar los cortantes'
+        : (g.metodo === 'apoyado' ? 'soporte libre: ' : 'viga equivalente: ') + 'punto de carga nula a ' + f2(g.u)
+          + ' m bajo el fondo, x = ' + f2(g.x) + ' m' + (g.metodo === 'apoyado' ? '' : ' y Δx = ' + f2(g.dx) + ' m')
+          /* con un apoyo en el fondo y la pantalla en voladizo por encima, el pie no queda libre */
+          + (g.metodo === 'apoyado' && Math.abs(g.R || 0) > 0.5
+            ? '; el pie no llega a quedar libre: se articula 0,10 m por debajo, con una reacción de ' + f2(Math.abs(g.R)) + ' kN/m'
+            : ''),
+      e: g.metodo === 'voladizo' ? 'FS = ' + f2(EX.pas) : 'M = 0 y T = 0 en el pie', ok: true, n: EX.ref });
+  }
+  if (!R.verif && !G5) L.push({ g: 'sistema', c: 'Equilibrio de la pantalla (rotación o traslación)',
     v: EX.teoria === 'lsd'
       ? 'D = ' + f2(R.D != null ? R.D : tab.D) + ' m con el pasivo dividido por '
         + f2(inp.FS) + ' (γG·γR)'
       : 'FS = ' + f2(inp.FS) + ' sobre el empuje pasivo',
     e: EX.teoria === 'lsd' ? 'existe equilibrio con los valores de cálculo' : '≥ ' + f2(EX.pas),
     ok: inp.FS >= EX.pas - 0.005, n: EX.ref });
+  const fsLinea = (FS, ex) => { const [a, b] = minimo(FS, ex); return { v: 'FS = ' + a, e: '≥ ' + b, ok: FS >= ex }; };
   if (glob) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
-    v: 'FS = ' + f2(glob.crit.FS), e: '≥ ' + f2(EX.glo), ok: glob.crit.FS >= EX.glo,
-    n: EX.ref });
-  if (C.FSsif !== null) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
-    v: 'FS = ' + f2(C.FSsif), e: '≥ ' + f2(EX.sif), ok: C.FSsif >= EX.sif,
-    n: EX.ref });
+    ...fsLinea(glob.crit.FS, EX.glo), n: EX.ref });
+  /* sin tenerlo en cuenta, el FS se sigue escribiendo para que se pueda revisar,
+     pero no cuenta en el veredicto ni alarga la hinca */
+  if (C.FSsif !== null && !inp.conSif) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
+    ...fsLinea(C.FSsif, EX.sif), off: true,
+    n: 'No se tiene en cuenta por decisión del redactor (paso Agua): no cuenta en el veredicto ni alarga la hinca' });
+  else if (C.FSsif !== null) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
+    ...fsLinea(C.FSsif, EX.sif), n: EX.ref });
   else L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
     v: 'No procede (sin desnivel de agua)', e: '—', ok: true, n: 'CTE DB SE-C, 6.3.2.2' });
   if (C.FSlev !== null) L.push({ g: 'sistema', c: 'Estabilidad del fondo de excavación',
-    v: 'FS = ' + f2(C.FSlev), e: '≥ ' + f2(EX.fon), ok: C.FSlev >= EX.fon,
-    n: EX.ref });
+    ...fsLinea(C.FSlev, EX.fon), n: EX.ref });
   /* Equilibrio vertical: la componente descendente del rozamiento del trasdós más el peso
      propio deben ser absorbidos por el fuste y la punta (CTE DB SE-C 6.3). */
   if (R.vert) L.push({ g: 'sistema', c: 'Equilibrio vertical de la pantalla',
-    v: 'V = ' + f1(R.vert.V) + ' kN/m frente a ' + f0e(R.vert.Rd) + ' kN/m disponibles',
+    v: 'V = ' + arriba(R.vert.V, 1) + ' kN/m frente a ' + f0e(R.vert.Rd) + ' kN/m disponibles · FS = ' + abajo(Math.min(R.vert.FS, 99)),
     e: 'FS ≥ 2,0', ok: R.vert.FS >= 2.0, info: true,
     n: 'Resistencia estimada a partir del N SPT; comprobar con el estudio geotécnico'
      + (R.vert.Vanc ? '. Incluye ' + f1(R.vert.Vanc) + ' kN/m de componente vertical de los '
         + 'tirantes' : '') });
   if (R.kranz) {
     R.kranz.niveles.forEach(k => {
+      const [tF, tE] = minimo(k.FS, R.kranz.exigido, k.cumple);
       L.push({ g: 'sistema', c: 'Conjunto anclado · bloque de Kranz hasta el tirante ' + k.nivel,
-        v: 'FS = ' + f2(k.FS) + ' · esfuerzo posible ' + f1(k.Apos) + ' frente a '
-         + f1(k.A) + ' kN/m',
-        e: '≥ ' + f2(R.kranz.exigido), ok: k.cumple,
+        v: 'FS = ' + tF + ' · esfuerzo posible ' + abajo(k.Apos, 1) + ' frente a '
+         + arriba(k.A, 1) + ' kN/m',
+        e: '≥ ' + tE, ok: k.cumple,
         n: 'Macizo entre la pantalla, el centro del bulbo y la punta; DIN 4125' });
     });
   }
   if (R.atado && R.atado.usar) {
     R.atado.niveles.filter(x => !x.nula).forEach((x, i) => {
+      const [tS, tSa] = pareja(x.sig, x.sadm, x.cumple, 1);
       L.push({ g: 'elemento', c: 'Viga de atado del nivel ' + (i + 1),
-        v: x.viga.nom + ' · σ = ' + f1(x.sig) + ' frente a ' + f1(x.sadm) + ' MPa',
+        v: x.viga.nom + ' · σ = ' + tS + ' frente a ' + tSa + ' MPa',
         e: 'σ ≤ fy/γM', ok: x.cumple,
         n: 'Continua sobre los apoyos cada ' + f2(x.s) + ' m, M = q·s²/10 = ' + f1(x.M)
          + ' kN·m, flectando en horizontal sobre el eje fuerte' });
@@ -885,9 +1158,10 @@ export function dictamen(R) {
   }
   if (R.codales && R.codales.niveles.some(x => !x.nula)) {
     R.codales.niveles.filter(x => !x.nula).forEach((x, i) => {
+      const [tN, tNr] = pareja(x.N, x.NbRdEf, x.cumple, 1);
       L.push({ g: 'elemento', c: 'Pandeo del codal del nivel ' + (i + 1),
-        v: x.perfil.nom + ' cada ' + f2(x.sep) + ' m · N = ' + f1(x.N)
-         + ' kN frente a ' + f1(x.NbRdEf) + ' kN',
+        v: x.perfil.nom + ' cada ' + f2(x.sep) + ' m · N = ' + tN
+         + ' kN frente a ' + tNr + ' kN',
         e: 'N ≤ Nb,Rd·(1 − Mpp/MRd)', ok: x.cumple,
         n: 'Eje débil con la luz libre de ' + f2(x.luz) + ' m, curva c de EN 1993-1-1, '
          + 'más la flexión del peso propio' });
@@ -895,22 +1169,35 @@ export function dictamen(R) {
   }
   if (R.tirantes) {
     R.tirantes.lista.forEach((t, i) => {
+      /* El bulbo se dimensiona para el esfuerzo, así que N y Ra,d salen iguales: si no
+         cumple es por otra cosa, y la línea tiene que decir cuál. */
+      const motivo = [];
+      if (t.Rd < t.N * 0.999) motivo.push('el bulbo no da el esfuerzo');
+      if (t.Lb > 10.001) {
+        const sMax = Math.floor(t.sh * 10 / t.Lb * 20) / 20;
+        motivo.push('bulbo de ' + f1(t.Lb) + ' m, más de los 10 m que se movilizan enteros'
+          + (sMax >= 1 ? ': con los tirantes cada ' + f2(sMax) + ' m o menos bajaría de 10 m' : ': hay que buscar un estrato mejor o añadir un nivel'));
+      }
+      if (t.flojos && t.flojos.length) motivo.push('bulbo en terreno flojo (' + t.flojos.join(', ')
+        + '): hay que llevarlo a un estrato competente, inclinándolo más o bajando el tirante');
       L.push({ g: 'sistema', c: 'Arrancamiento del tirante ' + (i + 1) + ' · z ' + f2(t.z) + ' m',
-        v: 'N = ' + f1(t.N) + ' kN frente a ' + f1(t.Rd) + ' kN de bulbo',
-        e: 'N ≤ Ra,d', ok: t.cumple,
+        v: 'N = ' + f1(t.N) + ' kN frente a ' + f1(t.Rd) + ' kN de bulbo'
+          + (!t.cumple && motivo.length ? ' · ' + motivo.join(' · ') : ''),
+        e: 'N ≤ Ra,d · bulbo ≤ 10 m en terreno competente', ok: t.cumple,
         n: 'Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, valor presuntivo: '
          + 'la longitud definitiva se confirma con los ensayos de UNE-EN 1537' });
     });
   }
   if (desp) {
     const rel = 100 * Math.abs(desp.vHead) / 1000 / inp.H;
+    const [tRel, tDes] = pareja(rel, EX.des);
     L.push({ g: 'sistema', c: 'Desplazamiento en cabeza',
-      v: f1(desp.vHead) + ' mm (' + f2(rel) + ' % de H)',
-      e: '≤ ' + f2(EX.des) + ' % de H', ok: rel <= EX.des, els: true,
+      v: (desp.vHead < 0 ? '-' : '') + arriba(Math.abs(desp.vHead), 1) + ' mm (' + tRel + ' % de H)',
+      e: '≤ ' + tDes + ' % de H', ok: rel <= EX.des, els: true,
       n: 'Aptitud al servicio. El DB SE-C (2.4.3.1) no fija un límite general: debe establecerse en proyecto' });
   }
 
-  const ult = L.filter(x => !x.els && !x.info);
+  const ult = L.filter(x => !x.els && !x.info && !x.off);
   const deGrupo = g => ult.filter(x => x.g === g);
   return {
     R: L, C,
@@ -931,14 +1218,124 @@ export function calcular(modelo, opciones = {}) {
   /* El enfoque 1 obliga a comprobar las dos combinaciones: se calculan
      ambas y se presenta la que gobierna, exigiendo que cumplan las dos. */
   if (nor.marco === 'ec7' && (nor.da || '2') === '1' && !opciones.unaSola) {
-    const c1 = calcular({ ...modelo, normativa: { ...nor, da: '1-1' } }, { unaSola: true });
-    const c2 = calcular({ ...modelo, normativa: { ...nor, da: '1-2' } }, { unaSola: true });
-    return envolventeEnfoque1(c1, c2);
+    const mc = da => ({ ...modelo, normativa: { ...nor, da } });
+    const c1 = calcular(mc('1-1'), { unaSola: true });
+    const c2 = calcular(mc('1-2'), { unaSola: true });
+    const [d1, d2] = igualarEnfoque1(modelo, mc, c1, c2, opciones);
+    return envolventeEnfoque1(d1, d2, [c1, c2]);
   }
-  const m = modelo;
+  return alargarHinca(modelo, calcularUna(modelo, opciones), opciones);
+}
+
+/* ------------------------------------------------------------
+   La hinca del equilibrio es la mínima para que la pantalla no gire,
+   pero hay dos comprobaciones del conjunto que también dependen de ella:
+   - la estabilidad global: el círculo de deslizamiento pasa por debajo
+     de la punta, y con más apoyos la hinca se acorta y el FS empeora;
+   - el sifonamiento: el agua rodea la punta, y con poca hinca el camino
+     es corto y el fondo de la excavación se levanta.
+   Si alguna no llega a lo exigido, se alarga la hinca hasta que lleguen
+   las dos y se recalcula todo con esa longitud, como en una verificación.
+   Al verificar una longitud dada nunca se alarga.
+   ------------------------------------------------------------ */
+const NOMBRE_ALARGA = { global: 'la estabilidad global', sifonamiento: 'el sifonamiento' };
+const mayus = t => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** La menor hinca desde la del equilibrio, redondeada para que la longitud vaya de 5 en 5 cm,
+    con la que llega(D) se cumple; null si ni en el tope llega. */
+function hincaHasta(R, llega) {
+  const P = R.gob.P, H = R.inp.H;
+  const tope = Math.min(R.inp.Dmax, (P.n - 1) * DZ - H - 0.05);
+  if (!(tope > R.D)) return null;
+  /* se sube desde la hinca del equilibrio (+0,25, +0,5, +1, +2 m…) hasta la primera que
+     llega, y se afina por bisección entre esa y la anterior */
+  let lo = R.D, hi = null;
+  for (let paso = 0.25; ; paso *= 2) {
+    const D = Math.min(R.D + paso, tope);
+    if (llega(D)) { hi = D; break; }
+    lo = D;
+    if (D >= tope - 1e-9) return null;
+  }
+  for (let k = 0; k < 16 && hi - lo > 0.01; k++) { const md = (lo + hi) / 2; llega(md) ? hi = md : lo = md; }
+  let D = Math.ceil((H + hi) * 20 - 1e-9) / 20 - H;
+  /* las curvas FS(D) no son del todo monótonas: si con el redondeo aún no llega, se sube de 5 en 5 cm */
+  for (let k = 0; k < 20 && !llega(D); k++) D += 0.05;
+  return D;
+}
+
+/* Bishop descarta los círculos con FS por encima de 25: si con más hinca ya no queda
+   ninguno, es que todos están muy por encima de lo exigido, no que no llegue */
+const globalLlega = R => D => { const g = estabilidadGlobal(R.inp, R.estratos, R.gob.P, D); return !g || g.crit.FS >= R.EX.glo; };
+const sifonLlega = R => D => { const s = chequeos({ ...R, D }).FSsif; return s === null || s >= R.EX.sif; };
+
+/** La menor hinca, redondeada a 5 cm por arriba, con la que la estabilidad global llega a lo exigido. */
+export function hincaPorGlobal(R) { return hincaHasta(R, globalLlega(R)); }
+
+/** La menor hinca, redondeada a 5 cm por arriba, con la que el sifonamiento llega a lo exigido. */
+export function hincaPorSifonamiento(R) { return hincaHasta(R, sifonLlega(R)); }
+
+/** Lo que ha alargado la hinca, en palabras: «la estabilidad global», «el sifonamiento» o los dos. */
+export function motivoAlargada(A, sinArticulo = false) {
+  const t = A.por.map(p => NOMBRE_ALARGA[p]).join(' y ');
+  return sinArticulo ? t.replace(/(^|y )(la|el) /g, '$1') : t;
+}
+
+/** La frase que explica el alargamiento, la misma en el panel y en la nota de cálculo. */
+export function explicaAlargada(A, EX) {
+  const f2 = x => x.toFixed(2).replace('.', ',');
+  const fs = [];
+  if (A.FSeq != null) fs.push('el FS global era ' + abajo(A.FSeq) + ' (exigido ' + f2(EX.glo) + ')');
+  if (A.FSsifEq != null) fs.push('el FS frente al sifonamiento era ' + abajo(A.FSsifEq) + ' (exigido ' + f2(EX.sif) + ')');
+  return 'La hinca la gobierna ' + NOMBRE_ALARGA[A.gobierna] + ': con la del equilibrio de la pantalla, D = '
+    + f2(A.Deq) + ' m, ' + fs.join(' y ') + '. Se ha alargado a D = ' + f2(A.D) + ' m, longitud '
+    + f2(A.L) + ' m, y todo el cálculo se ha rehecho con ella.';
+}
+
+function alargarHinca(m, R, opciones) {
+  if (R.modoVerif || !R.gob) return R;
+  const f2 = x => x.toFixed(2).replace('.', ',');
+  const C = chequeos(R);
+  const fallaGlo = !!R.glob && R.glob.crit.FS < R.EX.glo - 1e-9;
+  const fallaSif = R.inp.conSif && C.FSsif !== null && C.FSsif < R.EX.sif - 1e-9;
+  if (!fallaGlo && !fallaSif) return R;
+  const Dglo = fallaGlo ? hincaPorGlobal(R) : null;
+  const Dsif = fallaSif ? hincaPorSifonamiento(R) : null;
+  if (fallaGlo && Dglo == null) R.avisos.push('La estabilidad global no llega a lo exigido ni alargando la '
+    + 'pantalla hasta ' + f2(R.inp.Dmax) + ' m de hinca: hay que cambiar el planteamiento (menos excavación, '
+    + 'rebajar el agua o mejorar el terreno).');
+  if (fallaSif && Dsif == null) R.avisos.push('El sifonamiento no llega a lo exigido ni alargando la pantalla '
+    + 'hasta ' + f2(R.inp.Dmax) + ' m de hinca: el desnivel de agua es demasiado grande para resolverlo con hinca. '
+    + 'Hay que rebajar el agua del trasdós (pozos o agotamiento), empotrar la pantalla en un estrato impermeable '
+    + 'o lastrar el fondo.');
+  if (Dglo == null && Dsif == null) return R;
+  /* la mayor de las dos y, con ella, que llegue también la otra (las curvas no son del todo
+     monótonas); la que no tiene arreglo no se exige */
+  let D = Math.max(Dglo ?? -1, Dsif ?? -1);
+  const gloOk = globalLlega(R), sifOk = sifonLlega(R);
+  const vale = d => (Dglo == null && fallaGlo ? true : !R.glob || gloOk(d)) && (Dsif == null && fallaSif ? true : sifOk(d));
+  for (let k = 0; k < 20 && !vale(D); k++) D += 0.05;
+  const L = Math.round((R.inp.H + D) * 100) / 100;
+  const sep = R.mejorCarril ? Math.max(0.30, Math.floor(R.mejorCarril.s * 20 + 1e-9) / 20) : null;
+  const por = [];
+  if (Dglo != null) por.push('global');
+  if (Dsif != null) por.push('sifonamiento');
+  const motivo = { por, gobierna: (Dsif ?? -1) > (Dglo ?? -1) ? 'sifonamiento' : 'global' };
+  const R2 = calcularUna({ ...m, verif: { activa: true, L, s: sep } }, { ...opciones, alargada: motivo });
+  if (!R2.gob) return R;
+  R2.modelo = m;
+  R2.avisos.push(...R.avisos.filter(a => /^(La estabilidad global|El sifonamiento) no llega/.test(a)));
+  /* el panel y la nota lo explican con R.alargada; no hace falta repetirlo en los avisos */
+  R2.alargada = { ...motivo, Deq: R.D, D: R2.D, L,
+    FSeq: fallaGlo ? R.glob.crit.FS : null, FSsifEq: fallaSif ? C.FSsif : null };
+  return R2;
+}
+
+function calcularUna(m, opciones = {}) {
   const inp = {
     H: +m.geom.H, Lm: +m.geom.Lm, q: +m.cargas.q,
     nfT: +m.agua.nfT, nfI: +m.agua.nfI,
+    /* el redactor puede decidir no tener en cuenta el sifonamiento (paso Agua) */
+    conSif: m.agua.sif !== false,
     FS: 1.5, gM: +m.acero.gM, fyT: +m.acero.fyT, fyC: +m.acero.fyC,
     alfa: +m.hip.alfa, optMin: !!m.hip.optMin, optGrieta: !!m.hip.optGrieta,
     sMaxAdm: +m.acero.sMax,
@@ -953,6 +1350,9 @@ export function calcular(modelo, opciones = {}) {
   inp.FS = EX.manual ? +m.normativa.pas : Math.round(EX.pas * 100) / 100;
   inp.q = inp.q * (EX.gQ || 1) / (EX.gG || 1);
   inp.gAccion = EX.gG || 1;
+  inp.geo5 = EX.geo5 || null;
+  /* con el Eurocódigo 7, el acero va por UNE-EN 1993-5 con γM0 sobre los esfuerzos de cálculo */
+  if (EX.gM0) inp.gM = EX.gM0;
   inp.Dmax = Math.max(25, 5 * inp.H);
   inp.grado = GRADO_POR_FY[inp.fyT] || '45';
 
@@ -984,17 +1384,44 @@ export function calcular(modelo, opciones = {}) {
   }
   if (!gob) return R;
 
+  /* Verificación de una longitud dada: la hinca deja de ser una incógnita. */
+  const Vf = m.verif || {};
+  R.modoVerif = !!Vf.activa && +Vf.L > inp.H;
+  /* la longitud no la ha dado el redactor: la han alargado la estabilidad global o el sifonamiento */
+  R.alargada = opciones.alargada ? { ...opciones.alargada } : null;
+  /* ... o la ha igualado la otra combinación del enfoque 1 */
+  R.porEnfoque1 = opciones.porEnfoque1 ? { ...opciones.porEnfoque1 } : null;
+  if (R.modoVerif) {
+    const Dv = +Vf.L - inp.H, k = factorSobreempotramiento(inp);
+    const ok = A.filter(a => a.ok);
+    const Dnec = Math.max(...ok.map(a => a.tab.D));
+    const FSalc = opciones.rapido ? null : inp.geo5
+      ? (inp.apoyos.length ? null : Math.min(...ok.map(a => fsAlcanzadoGEO5(a.P, inp, Dv))))
+      : Math.min(...ok.map(a => fsAlcanzado(a.P, inp, Dv / k, 1)));
+    gob.tab.verif = { Dv, Dnec, FSalc, Dmin: gob.tab.Dmin, equilibrio: Dv >= Dnec - 0.005 };
+    gob.tab.D = Dv; gob.tab.L = +Vf.L;
+    gob.tab.hin = hincabilidad(inp, estratos, gob.P, gob.tab.L, 2.4, 0.015);
+    if (inp.apoyos.length > 0 && !inp.geo5) {
+      gob.tab.E = aValorDeCalculo(winkler(inp, estratos, gob.P, Dv, 2.1 * 20000, inp.FS), inp.gAccion);
+      gob.tab.Wreq = 1000 * gob.tab.E.Mmax / sadmT;
+      gob.tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT, inp.gM).M >= gob.tab.E.Mmax)
+                             .sort((a, b) => a.peso - b.peso);
+    }
+  }
+
   /* Perfil adoptado. La referencia guardada en el proyecto es el NOMBRE, nunca un
      índice: así, ampliar o reordenar el catálogo no cambia los proyectos ya guardados. */
   const soloSBH = !!m.acero.soloSBH, sel = m.acero.perfil;
   let t0 = sel ? perfilPorNombre(sel) : null;
   if (sel && !t0) R.avisos.push('El perfil «' + sel + '» guardado en el proyecto no figura en los '
     + 'catálogos cargados; se ha vuelto a elegir perfil automáticamente.');
-  if (!t0) {
-    if (soloSBH) t0 = gob.tab.cand.find(t => t.propio)
-        || PERFILES.filter(t => t.propio).sort((a, b) => b.W - a.W)[0];
-    else t0 = gob.tab.cand[0];
-  }
+  /* Si ningún perfil aguanta, se enseña el más resistente con «No cumple» y un aviso:
+     así el técnico ve cuánto le falta, en lugar de quedarse sin resultado. */
+  const masResistente = lista => lista.slice().sort((a, b) => b.W - a.W)[0];
+  const elegir = () => (soloSBH
+    ? gob.tab.cand.find(t => t.propio) || masResistente(PERFILES.filter(t => t.propio))
+    : gob.tab.cand[0] || masResistente(PERFILES));
+  if (!t0) t0 = elegir();
   gob.tab.perfil = t0; gob.tab.soloSBH = soloSBH;
   const cap = t0 ? capacidad(t0, inp.grado, sadmT, inp.gM) : { M: 0, catalogo: false };
   gob.tab.cap = cap;
@@ -1004,26 +1431,89 @@ export function calcular(modelo, opciones = {}) {
      se recalculan con la rigidez del perfil elegido y se vuelve a seleccionar. */
   const EIde = t => 2.1 * (t.I || t.W * t.h / 20);
   R.EIt = t0 ? EIde(t0) : 2.1 * gob.tab.Wreq * 400 / 20;
-  if (inp.apoyos.length > 0) {
+  /* con los criterios de GEO5 los esfuerzos salen de la estática y no dependen de EI */
+  const conApoyos = inp.apoyos.length > 0 && !inp.geo5;
+  if (conApoyos) {
     for (let it = 0; it < 3; it++) {
       gob.tab.E = aValorDeCalculo(winkler(inp, estratos, gob.P, gob.tab.D, R.EIt, inp.FS), inp.gAccion);
       gob.tab.Wreq = 1000 * gob.tab.E.Mmax / sadmT;
       gob.tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT, inp.gM).M >= gob.tab.E.Mmax)
                              .sort((a, b) => a.peso - b.peso);
-      let nuevo;
       /* La referencia es el NOMBRE del perfil. Aquí quedaba la búsqueda por
          índice de la versión antigua, que con un nombre daba undefined y
          descartaba en silencio la elección del usuario. */
-      if (sel) nuevo = perfilPorNombre(sel) || t0;
-      else if (soloSBH) nuevo = gob.tab.cand.find(t => t.propio)
-        || PERFILES.filter(t => t.propio).sort((a, b) => b.W - a.W)[0];
-      else nuevo = gob.tab.cand[0];
+      const nuevo = sel ? perfilPorNombre(sel) || t0 : elegir();
       if (!nuevo || (t0 && nuevo.nom === t0.nom)) { t0 = nuevo || t0; break; }
       t0 = nuevo; R.EIt = EIde(t0);
     }
     gob.tab.perfil = t0;
-    Object.assign(cap, capacidad(t0, inp.grado, sadmT, inp.gM));
+    Object.assign(cap, t0 ? capacidad(t0, inp.grado, sadmT, inp.gM) : { M: 0, catalogo: false });
     gob.tab.cumple = !!t0 && cap.M >= gob.tab.E.Mmax;
+  }
+
+  /* Desplazamiento en cabeza, que es de servicio: el perfil se elige por resistencia.
+     Si el desplazamiento no llega, se busca el más ligero que cumpla también eso; con
+     la casilla del paso Material se adopta y, sin ella, se sugiere. */
+  const esTablestaca = m.acero.elemento === 'tablestaca';
+  R.porDesp = null;
+  if (!sel && t0 && esTablestaca && !opciones.rapido && EX.des > 0) {
+    const relDe = EI => 100 * Math.abs(winkler(inp, estratos, gob.P, gob.tab.D, EI, 1).vHead) / 1000 / inp.H;
+    const rel0 = relDe(R.EIt);
+    if (rel0 > EX.des) {
+      const buscar = lista => {
+        for (const t of lista.filter(x => EIde(x) > R.EIt * 1.0001).sort((a, b) => a.peso - b.peso)) {
+          const EI = EIde(t), rel = relDe(EI);
+          if (rel > EX.des) continue;
+          const E = conApoyos ? aValorDeCalculo(winkler(inp, estratos, gob.P, gob.tab.D, EI, inp.FS), inp.gAccion) : gob.tab.E;
+          if (capacidad(t, inp.grado, sadmT, inp.gM).M < E.Mmax) continue;
+          return { t, E, rel };
+        }
+        return null;
+      };
+      const propio = soloSBH ? buscar(PERFILES.filter(t => t.propio)) : null;
+      const hallado = soloSBH ? propio : buscar(PERFILES);
+      const fuera = soloSBH && !propio ? buscar(PERFILES.filter(t => !t.propio)) : null;
+      const pc = x => abajo(x) + ' %';
+      const kg = t => Math.round(t.peso) + ' kg/m²';
+      const lim = 'frente a ' + abajo(EX.des) + ' % de H admitido';
+      if (m.acero.porDesp && hallado && gob.tab.cumple) {
+        R.porDesp = { antes: t0.nom, relAntes: rel0, rel: hallado.rel };
+        R.avisos.push('El perfil se ha elegido también por el desplazamiento en cabeza (casilla de Material): '
+          + t0.nom + ', el más ligero por resistencia, daba ' + arriba(rel0) + ' % de H ' + lim + '; '
+          + hallado.t.nom + ' (' + kg(hallado.t) + ') da ' + arriba(hallado.rel) + ' %.');
+        t0 = hallado.t; R.EIt = EIde(t0);
+        if (conApoyos) { gob.tab.E = hallado.E; gob.tab.Wreq = 1000 * gob.tab.E.Mmax / sadmT; }
+        gob.tab.perfil = t0;
+        Object.assign(cap, capacidad(t0, inp.grado, sadmT, inp.gM));
+        gob.tab.cumple = cap.M >= gob.tab.E.Mmax;
+      } else if (hallado) {
+        R.avisos.push('El desplazamiento en cabeza no llega con ' + t0.nom + ' (' + arriba(rel0) + ' % de H ' + lim + '). '
+          + 'Con ' + hallado.t.nom + ' (' + kg(hallado.t) + ') se cumpliría; si hay edificios o servicios cerca, '
+          + 'marca «Elegir el perfil también por el desplazamiento» en Material.');
+      } else {
+        R.avisos.push('El desplazamiento en cabeza no llega (' + arriba(rel0) + ' % de H ' + lim + ') y ningún perfil'
+          + (soloSBH ? ' del catálogo propio' : ' de los catálogos') + ' lo resuelve con esta hinca y estos apoyos'
+          + (fuera ? '; fuera del catálogo propio, ' + fuera.t.nom + ' (' + kg(fuera.t) + ') sí lo cumpliría' : '')
+          + (fuera ? '. Si hay edificios o servicios cerca, para usarlo desmarca «Limitar la elección automática al '
+            + 'catálogo propio» y marca «Elegir el perfil también por el desplazamiento» en Material; si no, '
+            + 'hace falta otro nivel de apoyo o reducir la altura libre.'
+            : '. Si hay edificios o servicios cerca, hace falta otro nivel de apoyo o reducir la altura libre.'));
+      }
+    }
+  }
+
+  /* Ningún perfil aguanta: se dice, y si el límite es el catálogo propio, qué perfil de fuera valdría. */
+  if (!sel && esTablestaca && !gob.tab.cumple) {
+    const Mtxt = arriba(gob.tab.E.Mmax, 1) + ' kN·m/m';
+    const fuera = soloSBH ? gob.tab.cand[0] : null;
+    const muestra = t0 ? ': se muestra el más resistente, ' + t0.nom + ', que no cumple. ' : '. ';
+    const salida = 'Hace falta añadir un nivel de apoyo, reducir la altura libre o cambiar de sistema.';
+    R.avisos.push(soloSBH
+      ? 'Ningún perfil de tablestaca del catálogo propio aguanta el momento de cálculo (' + Mtxt + ')' + muestra
+        + (fuera ? 'Fuera del catálogo propio, el más ligero que cumple es ' + fuera.nom + ' (' + Math.round(fuera.peso)
+          + ' kg/m²): para usarlo, desmarca «Limitar la elección automática al catálogo propio» en Material.'
+          : 'Tampoco hay ninguno en los demás catálogos. ' + salida)
+      : 'Ningún perfil de tablestaca de los catálogos cargados aguanta el momento de cálculo (' + Mtxt + ')' + muestra + salida);
   }
   if (!opciones.rapido) gob.tab.Hmax = t0 ? alturaMax(inp, estratos, cap.M, hayCoh, R.EIt) : null;
 
@@ -1056,14 +1546,31 @@ export function calcular(modelo, opciones = {}) {
   const viables = gob.carriles.filter(x => x.viable).sort(porPeso);
   const aptos = gob.carriles.filter(aguanta).sort(porPeso);
   let mj;
-  if (carrilSel) {
+  if (R.modoVerif && m.acero.elemento !== 'tablestaca') {
+    const sV = Math.max(+Vf.s || 0, 0.30), Dv = +Vf.L - inp.H;
+    const cat = carrilSel ? [carrilSel] : discretosDe(inp.familia);
+    const ev = cat.map(c => verificarDiscreto(c, A, inp, estratos, sV, Dv));
+    const pasa = x => x.verif.equilibrio && x.verif.Dnec <= Dv + 0.005 && x.M <= x.c.W * sadmC / 1000 * 1.001;
+    mj = carrilSel ? ev[0] : (ev.filter(pasa).sort(porPeso)[0] || ev.sort((a, b) => a.c.W - b.c.W)[ev.length - 1]);
+    /* con los criterios de GEO5, el FS del voladizo con el perfil del elemento discreto;
+       en las ancladas GEO5 no tiene FS */
+    const FSalc = opciones.rapido || !mj.verif.equilibrio ? null
+      : inp.geo5
+        ? (inp.apoyos.length ? null : Math.min(...A.filter(a => a.ok).map(a => fsAlcanzadoGEO5(perfilDiscreto(a.P, mj.f), inp, Dv))))
+        : Math.min(...A.filter(a => a.ok).map(a => fsAlcanzado(a.P, inp, Dv / factorSobreempotramiento(inp), mj.f)));
+    mj.verif.FSalc = FSalc;
+    if (!carrilSel && !ev.some(pasa)) R.avisos.push('Ningún ' + nEl + ' del catálogo cumple con la longitud y la '
+      + 'separación dadas: se muestra el de más módulo resistente.');
+  } else if (carrilSel) {
     mj = gob.carriles.find(x => x.c.nom === carrilSel.nom && x.viable);
   } else {
-    mj = aptos[0] || viables[0];
+    /* si ninguno aguanta se enseña el de más módulo resistente, como en la verificación
+       y en las tablestacas: así el «No cumple» dice cuánto falta de verdad */
+    mj = aptos[0] || viables.slice().sort((a, b) => a.c.W - b.c.W)[viables.length - 1];
     if (!aptos.length && viables.length && m.acero.elemento !== 'tablestaca')
       R.avisos.push('Ningún ' + nEl + ' del catálogo aguanta esta excavación ni siquiera a la '
-        + 'separación mínima de 0,30 m. Se muestra el más ligero, que no cumple: hace falta '
-        + 'apuntalar, reducir la altura o pasar a tablestaca.');
+        + 'separación mínima de 0,30 m. Se muestra el de más módulo resistente, que tampoco cumple: '
+        + 'hace falta apuntalar, reducir la altura o pasar a tablestaca.');
   }
   R.mejorCarril = mj || null;
   if (mj) R.despC = winkler(inp, estratos, gob.P, mj.D, 2.1 * mj.c.Ix / mj.s, 1);
@@ -1089,6 +1596,7 @@ export function calcular(modelo, opciones = {}) {
     R.elemento = 'tablestaca';
   }
   R.D = R.elemento === 'carril' ? mj.D : gob.tab.D;
+  R.verif = R.modoVerif ? (R.elemento === 'carril' ? mj.verif : gob.tab.verif) : null;
   R.despElem = R.elemento === 'carril' ? R.despC : R.desp;
 
   /* Tirantes: con la hinca ya decidida se puede situar la cuña activa y, con
@@ -1104,7 +1612,8 @@ export function calcular(modelo, opciones = {}) {
      y se admite 1,3 en provisional, que es lo que declara el elemento. */
   if (R.tirantes) {
     const provis = /provisional/i.test((m.obra && m.obra.elem) || '');
-    R.kranz = kranz(R, provis ? 1.3 : 1.5, DZ);
+    /* si el bloque no llega, se alargan los tirantes que fallan */
+    R.kranz = kranzAlargando(R, m.anclaje || {}, provis ? 1.3 : 1.5, DZ);
   }
   /* Codales: de la reacción por metro al perfil y a cuántos hacen falta. */
   R.codales = calcularCodales(R, m.codal || {});
@@ -1114,5 +1623,13 @@ export function calcular(modelo, opciones = {}) {
 
   R.glob = estabilidadGlobal(inp, estratos, gob.P, R.D);
   R.dic = dictamen(R);
+  const sif = R.dic.C.FSsif;
+  if (!inp.conSif && sif !== null && sif < EX.sif - 1e-9) {
+    const [a, b] = minimo(sif, EX.sif);
+    R.avisos.push('El sifonamiento no se tiene en cuenta (casilla del paso Agua) y no llegaría: FS = ' + a
+      + ' frente a ' + b + ' exigido. Es una decisión del redactor que hay que justificar en el proyecto: '
+      + 'agotamiento por fuera del recinto, un estrato impermeable bajo la punta o agua del intradós por '
+      + 'debajo de la punta, sin flujo hacia el fondo de la excavación.');
+  }
   return R;
 }
