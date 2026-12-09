@@ -168,6 +168,9 @@ export function calcularMuro(m, opciones = {}) {
   }
   if (glob) { const [gF, gE] = minimo(glob.FS, EX.glo);
     comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: glob.FS >= EX.glo, v: `FS = ${gF}`, e: '≥ ' + gE }); }
+  /* GT-05: sin círculo válido la global queda sin resolver, y eso no es cumplir */
+  else comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
+    v: 'No resuelta: ningún círculo válido bajo el muro', e: '≥ ' + f2(EX.glo) });
   arm.comp.forEach(x => comp.push(x));
 
   if (dims && dims.globalSinResolver) {

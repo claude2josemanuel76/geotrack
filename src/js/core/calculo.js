@@ -477,7 +477,10 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns) {
     const nf = res / mot;
     if (Math.abs(nf - FS) < 1e-4) { FS = nf; break; }
     FS = 0.5 * FS + 0.5 * nf;
-    if (FS > 25 || FS < 0.05) return null;
+    /* GT-05: fuera de [0,05, 25] el círculo no se descarta. Por encima, su FS es una cota
+       inferior (muy estable); por debajo, es un colapso y tiene que poder ser el pésimo. */
+    if (FS > 25) return { FS, xc, yc, R, x1, x2, acotado: 'alto' };
+    if (FS < 0.05) return { FS: Math.max(nf, 0), xc, yc, R, x1, x2, acotado: 'colapso' };
   }
   return { FS, xc, yc, R, x1, x2 };
 }
@@ -1133,6 +1136,11 @@ export function dictamen(R) {
   const fsLinea = (FS, ex) => { const [a, b] = minimo(FS, ex); return { v: 'FS = ' + a, e: '≥ ' + b, ok: FS >= ex }; };
   if (glob) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
     ...fsLinea(glob.crit.FS, EX.glo), n: EX.ref });
+  /* GT-05: sin ningún círculo válido la global no está resuelta, y eso no es cumplir */
+  else L.push({ g: 'sistema', c: 'Estabilidad global del conjunto', v: 'No resuelta: ningún círculo válido',
+    e: '≥ ' + f2(EX.glo), ok: false, noResuelto: true,
+    n: 'Bishop no ha encontrado ningún círculo que pase por debajo de la punta: la estabilidad global queda sin '
+      + 'verificar y no se puede dar por buena' });
   /* sin tenerlo en cuenta, el FS se sigue escribiendo para que se pueda revisar,
      pero no cuenta en el veredicto ni alarga la hinca */
   if (C.FSsif !== null && !inp.conSif) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
@@ -1294,7 +1302,8 @@ function hincaHasta(R, llega) {
 
 /* Bishop descarta los círculos con FS por encima de 25: si con más hinca ya no queda
    ninguno, es que todos están muy por encima de lo exigido, no que no llegue */
-const globalLlega = R => D => { const g = estabilidadGlobal(R.inp, R.estratos, R.gob.P, D); return !g || g.crit.FS >= R.EX.glo; };
+/* GT-05: sin círculo no hay verificación, así que no llega (antes se daba por buena) */
+const globalLlega = R => D => { const g = estabilidadGlobal(R.inp, R.estratos, R.gob.P, D); return !!g && g.crit.FS >= R.EX.glo; };
 const sifonLlega = R => D => { const s = chequeos({ ...R, D }).FSsif; return s === null || s >= R.EX.sif; };
 
 /** La menor hinca, redondeada a 5 cm por arriba, con la que la estabilidad global llega a lo exigido. */
