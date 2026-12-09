@@ -425,14 +425,15 @@ function tirantes(R) {
     de la pantalla con 45° + φ′/2 = ${f1(T.lista[0].theta)}°, con un resguardo del mayor valor
     entre 1,5 m y H/5. La longitud libre respeta además el mínimo de UNE-EN 1537 y la de bulbo
     se mantiene entre 3 y 10 m, que es donde se moviliza entera.</p>`;
-  s += tabla(['Nivel', 'z (m)', 'β (°)', 'N (kN)', 'Libre (m)', 'Bulbo (m)', 'Total (m)',
-              'τ (kPa)', 'Ra,d (kN)'],
-    T.lista.map((t, i) => ['Tirante ' + (i + 1), f2(t.z), f0(t.beta), f1(t.N),
-      f2(t.Lw), f2(t.Lb), f2(t.Ltot), f0(t.tau), f1(t.Rd)]));
+  s += tabla(['Nivel', 'z (m)', 'β (°)', 'PN (kN)', 'Pd (kN)', 'Libre (m)', 'Bulbo (m)', 'Total (m)',
+              'τ (kPa)', 'Ra,d (kN)', 'Tendón (kN)', 'Adherencia (kN)'],
+    T.lista.map((t, i) => ['Tirante ' + (i + 1), f2(t.z), f0(t.beta), f1(t.PN), f1(t.Pd),
+      f2(t.Lw), f2(t.Lb), f2(t.Ltot), f0(t.tau), f1(t.Rd), f1(t.RdTendon), f1(t.RdAdh)]));
   s += lista([
     ['Separación horizontal', f2(T.lista[0].sh) + ' m'],
     ['Diámetro de perforación', f0(T.lista[0].dp) + ' mm'],
-    ['Seguridad al arrancamiento', f2(T.lista[0].gA)],
+    ['Situación del anclaje', T.lista[0].situacion + ' · Pd = ' + f2(T.lista[0].F) + '·PN · arrancamiento con FR = '
+      + f2(T.lista[0].FR) + ' · tendón con fpk/1,30 y fp0,1k/1,15 · adherencia con fbpd = ' + f2(T.lista[0].fbpd) + ' MPa (UNE-EN 1992-1-1 8.10.2.3)'],
     ...T.lista.map((t, i) => ['Tirante ' + (i + 1),
       t.nCord + (t.nCord > 1 ? ' cordones' : ' cordón') + ' de 0,6" Y1860S7 · bulbo en '
       + (t.capas.join(' + ') || '—')]),

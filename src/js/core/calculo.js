@@ -1221,7 +1221,9 @@ export function dictamen(R) {
       /* El bulbo se dimensiona para el esfuerzo, así que N y Ra,d salen iguales: si no
          cumple es por otra cosa, y la línea tiene que decir cuál. */
       const motivo = [];
-      if (t.Rd < t.N * 0.999) motivo.push('el bulbo no da el esfuerzo');
+      if (t.Rd < t.Pd * 0.999) motivo.push('el bulbo no da el esfuerzo');
+      if (t.RdTendon < t.Pd * 0.999) motivo.push('el tendón no da el esfuerzo');
+      if (t.RdAdh < t.Pd * 0.999) motivo.push('la adherencia tendón-lechada no da el esfuerzo');
       if (t.Lb > 10.001) {
         const sMax = Math.floor(t.sh * 10 / t.Lb * 20) / 20;
         motivo.push('bulbo de ' + f1(t.Lb) + ' m, más de los 10 m que se movilizan enteros'
@@ -1230,10 +1232,11 @@ export function dictamen(R) {
       if (t.flojos && t.flojos.length) motivo.push('bulbo en terreno flojo (' + t.flojos.join(', ')
         + '): hay que llevarlo a un estrato competente, inclinándolo más o bajando el tirante');
       L.push({ g: 'sistema', c: 'Arrancamiento del tirante ' + (i + 1) + ' · z ' + f2(t.z) + ' m',
-        v: 'N = ' + f1(t.N) + ' kN frente a ' + f1(t.Rd) + ' kN de bulbo'
+        v: 'PN = ' + f1(t.PN) + ' kN · Pd = ' + f2(t.F).replace(/0$/, '') + '·PN = ' + f1(t.Pd) + ' kN frente a ' + f1(t.Rd) + ' kN de bulbo, '
+          + f1(t.RdTendon) + ' kN de tendón y ' + f1(t.RdAdh) + ' kN de adherencia'
           + (!t.cumple && motivo.length ? ' · ' + motivo.join(' · ') : ''),
-        e: 'N ≤ Ra,d · bulbo ≤ 10 m en terreno competente', ok: t.cumple,
-        n: 'Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, valor presuntivo: '
+        e: 'Pd ≤ Ra,d, tendón y adherencia · bulbo ≤ 10 m en terreno competente', ok: t.cumple,
+        n: 'Anclaje ' + t.situacion + ' (F = ' + f2(t.F) + ', FR = ' + f2(t.FR) + '). Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, valor presuntivo: '
          + 'la longitud definitiva se confirma con los ensayos de UNE-EN 1537' });
     });
   }

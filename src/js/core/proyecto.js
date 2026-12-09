@@ -57,7 +57,7 @@ export function modeloPorDefecto() {
     hip: { alfa:0.5, optMin:true, optGrieta:false },
     /* Tirantes: lo que no sale del cálculo de la pantalla y hay que decidir
        en obra. tau nulo = se deduce del estrato que atraviesa el bulbo. */
-    anclaje: { beta:25, sh:2.5, dp:150, tau:null, gA:1.35, libreMin:5.0 },
+    anclaje: { beta:25, sh:2.5, dp:150, tau:null, situacion:'provisional', libreMin:5.0 },   // GT-09: gA sale de la situación
     /* Codales: luz libre que cruzan —el ancho de la excavación— y cada
        cuánto. sep nulo = la elige el programa buscando el mínimo de acero. */
     codal: { luz:6.0, sep:0, perfil:null, fy:275, sepMax:6.0, lambdaMax:150 },
@@ -193,6 +193,8 @@ export function migrar(p) {
   /* GT-24: un proyecto sin terreno se abre sin terreno; nunca se le pone el de ejemplo.
      validar() lo pide y el cálculo no se hace hasta que el usuario lo defina. */
   out.estratos = Array.isArray(p.estratos) ? p.estratos : [];
+  /* GT-09: la situación del anclaje, en los proyectos anteriores, la del elemento */
+  if (!(p.anclaje && p.anclaje.situacion)) out.anclaje.situacion = /definitiva/i.test(out.obra.elem || '') ? 'permanente' : 'provisional';
   return out;
 }
 

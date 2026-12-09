@@ -341,7 +341,8 @@ function pasoApoyos(c) {
     campo(r2, 'Diámetro de perforación (mm)', A, 'dp', { tipo: 'number', paso: '10' });
     campo(r2, 'Rozamiento del bulbo τ (kPa)', A, 'tau',
           { tipo: 'number', paso: '10', marcador: 'del estrato' });
-    campo(r2, 'Seguridad al arrancamiento', A, 'gA', { tipo: 'number', paso: '0.05' });
+    campo(r2, 'Situación del anclaje', A, 'situacion', { opciones: [
+      ['provisional', 'Provisional · F 1,20 · FR 1,45'], ['permanente', 'Permanente · F 1,50 · FR 1,65']] });
     campo(r2, 'Longitud libre mínima (m)', A, 'libreMin', { tipo: 'number', paso: '0.5' });
 
     const n = document.createElement('p');

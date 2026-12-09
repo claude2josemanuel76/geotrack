@@ -95,7 +95,7 @@ const HINCA = {
   'Separación horizontal (m)': 'Distancia entre tirantes a lo largo de la pantalla.',
   'Diámetro de perforación (mm)': 'Diámetro del bulbo del tirante. Con el rozamiento da la longitud de bulbo necesaria.',
   'Rozamiento del bulbo τ (kPa)': 'Adherencia entre el bulbo y el terreno (de ensayos o de tablas). Da la longitud del bulbo.',
-  'Seguridad al arrancamiento': 'Coeficiente de seguridad del bulbo frente al arrancamiento.',
+  'Situación del anclaje': 'Provisional o permanente. La carga nominal PN se mayora una sola vez (Pd = 1,20·PN o 1,50·PN) y el arrancamiento del bulbo se minora con FR = 1,45 o 1,65 (CTE DB SE-C y Guía de anclajes del Ministerio de Fomento).',
   'Longitud libre mínima (m)': 'Longitud libre mínima del tirante, desde la pantalla hasta el bulbo.',
   'Separación máxima entre carriles (m)': 'Separación máxima entre carriles que se admite al dimensionar.',
   'Separación máxima entre perfiles (m)': 'Separación máxima entre perfiles que se admite al dimensionar.',

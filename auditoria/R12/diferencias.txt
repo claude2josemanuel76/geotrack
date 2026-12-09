@@ -1,0 +1,26 @@
+== anclaje.log
+7c7
+< 5 bulbo → 5,93 m con τ 200,0 kPa · Ra,d 413,8 kN frente a N 413,8 kN
+---
+> 5 bulbo → 7,64 m con τ 200,0 kPa · Ra,d 496,5 kN frente a N 413,8 kN
+9c9
+< 7 límites → bulbo largo 25,3 m · en blanda, rechazado
+---
+> 7 límites → bulbo largo 32,6 m · en blanda, rechazado
+11c11
+< 9 tendón → 3 cordones · 284,9 mm² · k 5382 kN/m/m
+---
+> 9 tendón → 3 cordones · 347,0 mm² · k 5382 kN/m/m
+13c13
+< 11 Kranz → bloque de 8,75 m · plano 25,7° · W 931,9 kN/m · Apos 245,5 frente a 183,9 · FS 1,33
+---
+> 11 Kranz → bloque de 9,21 m · plano 23,5° · W 993,0 kN/m · Apos 286,4 frente a 183,9 · FS 1,56
+20c20
+< 18 corrida → dos codales D 1,44 → 2,00 m · tirante libre 5,00 → 5,50 m, Kranz 1,44
+---
+> 18 corrida → dos codales D 1,44 → 2,00 m · tirante libre 5,00 → 6,00 m, Kranz 1,38
+== coherencia.log
+10c10
+< 7 tirante → N = 811,4 kN frente a 811,4 kN de bulbo · bulbo de 38,7 m, más de los 10 m que se movilizan enteros: hay que b
+---
+> 7 tirante → PN = 811,4 kN · Pd = 1,2·PN = 973,7 kN frente a 973,7 kN de bulbo, 1001,5 kN de tendón y 17125,5 kN de adheren

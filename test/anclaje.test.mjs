@@ -63,7 +63,8 @@ ok(Math.abs(calcularTirante(base({ beta: 0 })).N - 150 * 2.5) < 1e-6,
 console.log('4 esfuerzo → sh 2 m', f1(N0), 'kN · sh 4 m', f1(N1), 'kN');
 
 /* 5 · el bulbo sale del arrancamiento, y lo que se comprueba es lo que se ejecuta */
-ok(Math.abs(T.Rd - T.N) < 0.5, 'la longitud se ajusta para que Ra,d iguale al esfuerzo');
+/* GT-09 (R12): el esfuerzo que se compara es la carga mayorada Pd = F·PN, no N */
+ok(Math.abs(T.Rd - T.Pd) < 0.5, 'la longitud se ajusta para que Ra,d iguale al esfuerzo mayorado');
 ok(Math.abs(T.Rk - Math.PI * (T.dp / 1000) * T.Lb * T.tau) < 1e-6,
    'el arrancamiento es el del bulbo que se dibuja');
 ok(T.Ltot === T.Lw + T.Lb, 'la longitud total es la suma');
@@ -253,7 +254,8 @@ ok(!!c2.alargada && c2.alargada.FSeq < c2.EX.glo && c2.D > c2.alargada.Deq,
 ok(c2.glob.crit.FS >= c2.EX.glo - 1e-9, 'con la hinca alargada la global cumple');
 const c2v = corrida(3, dosCodales, { verif: { activa: true, L: 4.5, s: null } });
 ok(c2v.modoVerif && !c2v.alargada && Math.abs(c2v.D - 1.5) < 1e-6, 'al verificar una longitud dada no se alarga');
-const t1 = corrida(5, [{ z: 1.0, tipo: 'anclaje', k: 1e5 }]);
+/* GT-09 (R12): con Pd = 1,20·PN el bulbo de 2,5 m de separación ya pasa Kranz; con 1,5 m sigue haciendo falta alargar */
+const t1 = corrida(5, [{ z: 1.0, tipo: 'anclaje', k: 1e5 }], { anclaje: { ...modeloPorDefecto().anclaje, sh: 1.5 } });
 ok(t1.kranz && t1.kranz.exigido === 1.3, 'obra provisional: Kranz exige 1,30');
 ok(t1.kranz && t1.kranz.cumple && t1.kranz.FS >= 1.3, 'el bloque de Kranz cumple tras alargar el tirante');
 const t1a = t1.tirantes && t1.tirantes.lista[0];

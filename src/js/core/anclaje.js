@@ -36,7 +36,20 @@ function estratoEn(estratos, z) {
 }
 
 /* Cordón de 0,6" Y1860S7, que es lo corriente. */
-export const CORDON = { nom: '0,6" Y1860S7', A: 140, fpk: 1860, fp01k: 1670 };
+export const CORDON = { nom: '0,6" Y1860S7', A: 140, fpk: 1860, fp01k: 1670, phi: 15.2 };
+
+/* GT-09 · Coeficientes de los anclajes (CTE DB SE-C, anclajes al terreno, y Guía para el
+   diseño y la ejecución de anclajes al terreno en obras de carretera, Ministerio de Fomento):
+   la carga nominal P_N se mayora una sola vez, P_d = F·P_N, con F = 1,20 en provisionales y
+   1,50 en permanentes; el arrancamiento del bulbo se minora con F_R = 1,45 / 1,65; el tendón,
+   con f_pk/1,30 y f_p0,1k/1,15. La adherencia del tendón con la lechada, con f_bpd de
+   UNE-EN 1992-1-1 8.10.2.3 (cordón de 7 alambres, η_p2 = 1,2) y lechada de 25 MPa. */
+export const SITUACION_ANCLAJE = {
+  provisional: { nom: 'provisional', F: 1.20, FR: 1.45, kranz: 1.3 },
+  permanente:  { nom: 'permanente',  F: 1.50, FR: 1.65, kranz: 1.5 },
+};
+export const fdTendon = () => Math.min(CORDON.fpk / 1.30, CORDON.fp01k / 1.15);     // MPa
+export const fbpdLechada = (fck = 25) => 1.2 * 1.0 * 0.7 * 0.30 * Math.pow(fck, 2 / 3) / 1.5;  // MPa
 const E_ACERO = 195000;        // MPa, módulo del cordón de pretensado
 
 /**
@@ -124,14 +137,20 @@ export function calcularTirante(o) {
   const beta = Math.min(Math.max(+o.beta || 0, 0), 60);
   const sh = Math.max(+o.sh || 1, 0.5);
   const dp = Math.max(+o.dp || 150, 60) / 1000;        // m
-  const gA = Math.max(+o.gA || 1.35, 1);
+  /* GT-09: situación del anclaje y coeficientes; gF es el factor que ya lleva Rh (el de las
+     acciones del marco elegido): se quita para volver a la carga nominal */
+  const SIT = SITUACION_ANCLAJE[o.situacion] || SITUACION_ANCLAJE.provisional;
+  const gF = Math.max(+o.gF || 1, 1);
+  const gA = SIT.FR;
   const libreMin = Math.max(+o.libreMin || 0, 0);
   const rb = beta * Math.PI / 180;
   const cosB = Math.cos(rb), sinB = Math.sin(rb);
 
   /* --- esfuerzo en el tirante --- */
-  const N = Math.max(+o.Rh || 0, 0) * sh / Math.max(cosB, 0.05);   // kN por tirante
+  const N = Math.max(+o.Rh || 0, 0) * sh / Math.max(cosB, 0.05);   // kN por tirante, en la base de la pantalla
   const Nv = N * sinB / sh;                                        // kN/m de muro, hacia abajo
+  const PN = N / gF;                                               // carga nominal del tirante
+  const Pd = SIT.F * PN;                                           // GT-09: mayorada una sola vez
 
   /* --- longitud libre: más allá de la cuña activa --- */
   const { theta, phi } = planoRotura(o.estratos, o.zPie);
@@ -152,7 +171,7 @@ export function calcularTirante(o) {
   for (let i = 0; i < 6; i++) {
     const z1 = o.z + Lw * sinB, z2 = o.z + (Lw + Lb) * sinB;
     tau = +o.tau > 0 ? +o.tau : tauMedio(o.estratos, z1, Math.max(z2, z1 + 0.05));
-    const nuevo = N * gA / Math.max(Math.PI * dp * tau, 1e-6);
+    const nuevo = Pd * gA / Math.max(Math.PI * dp * tau, 1e-6);
     if (Math.abs(nuevo - Lb) < 0.01) { Lb = nuevo; break; }
     Lb = 0.5 * Lb + 0.5 * nuevo;
   }
@@ -162,20 +181,28 @@ export function calcularTirante(o) {
   const z1 = o.z + Lw * sinB;
   tau = +o.tau > 0 ? +o.tau
     : tauMedio(o.estratos, z1, Math.max(o.z + (Lw + Lb) * sinB, z1 + 0.05));
-  Lb = Math.max(3, N * gA / Math.max(Math.PI * dp * tau, 1e-6));
+  const LbArr = Pd * gA / Math.max(Math.PI * dp * tau, 1e-6);
+  /* --- tendón: P_d ≤ A_p·f_d --- */
+  const fd = fdTendon();
+  const Ap = Pd * 1000 / fd;                           // mm²
+  const nCord = Math.max(1, Math.ceil(Ap / CORDON.A));
+  const RdTendon = nCord * CORDON.A * fd / 1000;       // kN
+  /* --- adherencia del tendón con la lechada a lo largo del bulbo --- */
+  const fbpd = fbpdLechada();
+  const LbAdh = Pd / Math.max(nCord * Math.PI * CORDON.phi / 1000 * fbpd * 1000, 1e-6);
+  Lb = Math.max(3, LbArr, LbAdh);
+  const RdAdh = nCord * Math.PI * CORDON.phi / 1000 * Lb * fbpd * 1000;
   const z2 = o.z + (Lw + Lb) * sinB;
   const capas = estratosDelBulbo(o.estratos, z1, Math.max(z2, z1 + 0.05));
   const Rk = Math.PI * dp * Lb * tau;                  // arrancamiento característico, kN
   const Rd = Rk / gA;
 
-  /* --- tendón --- */
-  const Ap = N * 1.15 * 1000 / CORDON.fp01k;           // mm², con γM del acero de pretensado
-  const nCord = Math.max(1, Math.ceil(Ap / CORDON.A));
   /* rigidez horizontal que aporta el tirante, para el modelo de muelles */
   const kh = E_ACERO * nCord * CORDON.A * cosB * cosB / (Math.max(Lw, 0.5) * 1000 * sh);
 
   /* --- avisos --- */
   const porMinimo = Lb <= 3.0001;
+  if (LbAdh > LbArr && LbAdh > 3) avisos.push('El bulbo lo fija la adherencia del tendón con la lechada, no el arrancamiento.');
   if (porMinimo) avisos.push('El bulbo lo fija el mínimo de 3 m de EN 1537, no el '
     + 'arrancamiento: para el esfuerzo que lleva bastaría con menos.');
   if (Lb > 10) avisos.push('El bulbo pasa de 10 m y a partir de ahí deja de movilizarse '
@@ -191,15 +218,15 @@ export function calcularTirante(o) {
 
   return {
     z: o.z, zPie: o.zPie, beta, sh, dp: dp * 1000, tau, gA,
-    N, Nv, theta, phi, aPlano, resguardo,
+    N, Nv, PN, Pd, F: SIT.F, FR: SIT.FR, situacion: SIT.nom, gF, theta, phi, aPlano, resguardo,
     Lw, Lb, Ltot: Lw + Lb, porMinimo,
     z1, z2, capas: capas.map(L => L.n), flojos: malos.map(L => L.n), Rk, Rd,
     /* Vale cuando el bulbo da el esfuerzo, se puede ejecutar y está en
        terreno competente: la longitud sale del arrancamiento, así que lo
        que de verdad se comprueba son las otras dos. */
-    cumple: Rd >= N * 0.999 && Lb <= 10.001 && !malos.length,
-    aprov: N / Math.max(Rd, 1e-9),
-    Ap, nCord, kh,
+    cumple: Rd >= Pd * 0.999 && RdTendon >= Pd * 0.999 && RdAdh >= Pd * 0.999 && Lb <= 10.001 && !malos.length,
+    aprov: Pd / Math.max(Math.min(Rd, RdTendon, RdAdh), 1e-9),
+    Ap, nCord, kh, fd, RdTendon, fbpd, RdAdh, LbArr, LbAdh,
     avisos,
   };
 }
@@ -230,7 +257,7 @@ export function calcularTirantes(R, cfg) {
   const base = {
     zPie, H: R.inp.H, estratos: R.estratosCar || R.estratos,
     beta: cfg.beta, sh: cfg.sh, dp: cfg.dp, tau: cfg.tau,
-    gA: cfg.gA, libreMin: cfg.libreMin,
+    situacion: cfg.situacion, gF: R.inp.gAccion || 1, libreMin: cfg.libreMin,
   };
   const lista = apoyos.map(a => {
     const t = calcularTirante({ ...base, z: a.z, Rh: a.R });
@@ -366,7 +393,7 @@ export function kranz(R, exigido, dz) {
     const xM = centros[i].x;
     /* esfuerzo de los tirantes anclados dentro de este bloque, por metro */
     const A = T.lista.reduce((s, u, j) =>
-      s + (centros[j].x <= xM + 1e-6 ? u.N / u.sh : 0), 0);
+      s + (centros[j].x <= xM + 1e-6 ? (u.PN ?? u.N) / u.sh : 0), 0);   // GT-09: con la carga nominal
     const b = bloqueKranz({ P: R.gob.P, dz, estratos,
       nfT: inp.nfT, q: inp.q, zPie, phi, c, beta: t.beta,
       zM: centros[i].z, xM, A });
