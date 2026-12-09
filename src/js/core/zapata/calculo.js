@@ -89,48 +89,82 @@ export function contacto(N, ex, ey, B, L, corrida = false) {
     const ae = Math.abs(ex);
     if (ae <= B / 6) {
       const b = 12 * N * ex / (B ** 3);
-      return { ok: true, smax: smed * (1 + 6 * ae / B), smin: smed * (1 - 6 * ae / B), smed, contacto: 1,
+      return { ok: true, convergido: true, residuo: 0, smax: smed * (1 + 6 * ae / B), smin: smed * (1 - 6 * ae / B), smed, contacto: 1,
                sigma: x => smed + b * x, a: smed, b, c: 0 };
     }
     const c = 3 * (B / 2 - ae), smax = 2 * N / c, s = Math.sign(ex);
     /* triángulo desde el borde cargado (x = s·B/2) hasta c hacia dentro */
-    return { ok: true, smax, smin: 0, smed, contacto: c / B,
+    return { ok: true, convergido: true, residuo: 0, smax, smin: 0, smed, contacto: c / B,
              sigma: x => Math.max(smax * (1 - (s * B / 2 - x) * s / c), 0) };
   }
   if (Math.abs(ex) / B + Math.abs(ey) / L <= 1 / 6 + 1e-12) {
     const b = 12 * N * ex / (B ** 3 * L), c = 12 * N * ey / (B * L ** 3);
     const smax = smed + Math.abs(b) * B / 2 + Math.abs(c) * L / 2;
-    return { ok: true, smax, smin: smed - Math.abs(b) * B / 2 - Math.abs(c) * L / 2, smed, contacto: 1,
+    return { ok: true, convergido: true, residuo: 0, smax, smin: smed - Math.abs(b) * B / 2 - Math.abs(c) * L / 2, smed, contacto: 1,
              sigma: (x, y) => smed + b * x + c * y, a: smed, b, c };
   }
-  /* despegue: se itera la zona comprimida sobre una cuadrícula */
-  const n = 48, dx = B / n, dy = L / n, dA = dx * dy;
-  const X = [], Y = [];
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { X.push(-B / 2 + (i + 0.5) * dx); Y.push(-L / 2 + (j + 0.5) * dy); }
-  let activo = X.map(() => true), p = [smed, 0, 0];
-  for (let it = 0; it < 80; it++) {
-    let S0 = 0, Sx = 0, Sy = 0, Sxx = 0, Syy = 0, Sxy = 0;
-    for (let k = 0; k < X.length; k++) {
-      if (!activo[k]) continue;
-      const x = X[k], y = Y[k];
-      S0 += dA; Sx += x * dA; Sy += y * dA; Sxx += x * x * dA; Syy += y * y * dA; Sxy += x * y * dA;
-    }
-    p = resolver3([[S0, Sx, Sy], [Sx, Sxx, Sxy], [Sy, Sxy, Syy]], [N, N * ex, N * ey]);
-    if (!p) return { ok: false, smax: Infinity, smin: 0, smed, contacto: 0, sigma: () => 0 };
-    let cambia = false;
-    const nuevo = X.map((x, k) => {
-      const v = p[0] + p[1] * x + p[2] * Y[k] > 0;
-      if (v !== activo[k]) cambia = true;
-      return v;
-    });
-    activo = nuevo;
-    if (!cambia) break;
+  /* GT-01 · despegue: zona comprimida exacta. La base es el rectángulo y la zona que
+     apoya, el polígono donde a + b·x + c·y > 0; sus momentos de área se integran de
+     forma exacta (Green). Se itera la zona hasta que el plano no cambia y al final se
+     comprueba el equilibrio con la propia zona: si no cierra, no se da por resuelto. */
+  const rect = [[-B / 2, -L / 2], [B / 2, -L / 2], [B / 2, L / 2], [-B / 2, L / 2]];
+  const zona = q => recortarSemiplano(rect, q);
+  const resid = (q, M) => Math.max(Math.abs(q[0] * M.A + q[1] * M.Sx + q[2] * M.Sy - N) / N,
+    Math.abs(q[0] * M.Sx + q[1] * M.Sxx + q[2] * M.Sxy - N * ex) / (N * B / 2),
+    Math.abs(q[0] * M.Sy + q[1] * M.Sxy + q[2] * M.Syy - N * ey) / (N * L / 2));
+  let p = [smed, 12 * N * ex / (B ** 3 * L), 12 * N * ey / (B * L ** 3)];
+  let convergido = false, it = 0, residuo = Infinity, M = null;
+  for (; it < 300; it++) {
+    M = momentosPoligono(zona(p));
+    if (!(M.A > 1e-12)) break;
+    const q = resolver3([[M.A, M.Sx, M.Sy], [M.Sx, M.Sxx, M.Sxy], [M.Sy, M.Sxy, M.Syy]], [N, N * ex, N * ey]);
+    if (!q) break;
+    /* amortiguado si oscila: media con el anterior a partir de la iteración 50 */
+    const w = it < 50 ? 1 : 0.5;
+    const nuevo = q.map((v, k) => w * v + (1 - w) * p[k]);
+    const cambio = Math.max(...nuevo.map((v, k) => Math.abs(v - p[k]) / Math.max(Math.abs(p[0]), 1e-9)));
+    p = nuevo;
+    if (cambio < 1e-12) { M = momentosPoligono(zona(p)); residuo = resid(p, M); convergido = residuo < 1e-6; break; }
   }
+  if (!convergido) {
+    if (M && M.A > 1e-12) residuo = resid(p, momentosPoligono(zona(p)));
+    convergido = residuo < 1e-6;
+  }
+  if (!convergido) return { ok: false, convergido: false, residuo, iteraciones: it, smax: Infinity, smin: 0, smed,
+                            contacto: 0, sigma: () => 0 };
   const sigma = (x, y) => Math.max(p[0] + p[1] * x + p[2] * y, 0);
   let smax = 0;
-  for (const [x, y] of [[B / 2, L / 2], [-B / 2, L / 2], [B / 2, -L / 2], [-B / 2, -L / 2]]) smax = Math.max(smax, sigma(x, y));
-  return { ok: true, smax, smin: 0, smed, contacto: activo.filter(Boolean).length / activo.length, sigma,
+  for (const [x, y] of rect) smax = Math.max(smax, sigma(x, y));
+  return { ok: true, convergido: true, residuo, iteraciones: it, smax, smin: 0, smed, contacto: M.A / (B * L), sigma,
            a: p[0], b: p[1], c: p[2] };
+}
+
+/* Parte del polígono (lista de vértices) donde q0 + q1·x + q2·y ≥ 0 (Sutherland–Hodgman). */
+function recortarSemiplano(pol, q) {
+  const f = ([x, y]) => q[0] + q[1] * x + q[2] * y;
+  const out = [];
+  for (let i = 0; i < pol.length; i++) {
+    const P = pol[i], Q = pol[(i + 1) % pol.length], fp = f(P), fq = f(Q);
+    if (fp >= 0) out.push(P);
+    if ((fp >= 0) !== (fq >= 0)) {
+      const t = fp / (fp - fq);
+      out.push([P[0] + t * (Q[0] - P[0]), P[1] + t * (Q[1] - P[1])]);
+    }
+  }
+  return out;
+}
+
+/* Área y momentos de primer y segundo orden de un polígono simple (fórmulas de Green). */
+function momentosPoligono(pol) {
+  let A = 0, Sx = 0, Sy = 0, Sxx = 0, Syy = 0, Sxy = 0;
+  for (let i = 0; i < pol.length; i++) {
+    const [x0, y0] = pol[i], [x1, y1] = pol[(i + 1) % pol.length];
+    const k = x0 * y1 - x1 * y0;
+    A += k; Sx += (x0 + x1) * k; Sy += (y0 + y1) * k;
+    Sxx += (x0 * x0 + x0 * x1 + x1 * x1) * k; Syy += (y0 * y0 + y0 * y1 + y1 * y1) * k;
+    Sxy += (x0 * y1 + 2 * x0 * y0 + 2 * x1 * y1 + x1 * y0) * k;
+  }
+  return { A: A / 2, Sx: Sx / 6, Sy: Sy / 6, Sxx: Sxx / 12, Syy: Syy / 12, Sxy: Sxy / 24 };
 }
 
 function resolver3(A, b) {
@@ -394,8 +428,12 @@ export function armarZapata(m, dims, EX) {
   const casos = (m.cargas.casos || []).map(cs => {
     const r = resultante(cs, dims, EX.gG, EX.gQ, true, null);
     return { cs, r, T: contacto(r.N, r.ex, r.ey, B, L, corrida) };
-  }).filter(c => c.T.ok);
-  if (!casos.length) return { ok: false, motivo: 'la resultante de cálculo sale de la zapata', rigida };
+  });
+  /* GT-01: un caso sin contacto resuelto no se aparta en silencio: bloquea el armado */
+  if (!casos.length || casos.some(c => !c.T.ok)) return { ok: false, rigida,
+    motivo: casos.some(c => c.T.convergido === false)
+      ? 'el reparto de tensiones bajo la zapata no converge en algún caso de cálculo'
+      : 'la resultante de cálculo sale de la zapata en algún caso' };
   /* integrales de la presión neta: resultante y momento más allá de una abscisa, por metro */
   const n = 60;
   const mas = (T, dir, x0, signo) => {
