@@ -12,6 +12,7 @@ import { hoja, lista, tabla, esc, fecha } from '../informe.js';
 import { textoBarras } from '../../core/muro/seccion.js';
 import { seccionZapata, plantaZapata, armadoZapata, casoPesimo } from './dibujos.js';
 import { abajo } from '../../core/formato.js';
+import { nfDe } from '../../core/agua.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -88,7 +89,7 @@ function terrenoYCargas(R, m) {
       return [st.n, f2(a), i === m.estratos.length - 1 ? '…' : f2(z), st.dr === 'coh' ? 'cohesivo' : 'granular', f1(+st.g),
               f1(+st.phi), f1(+st.c), st.dr === 'coh' ? f1(+st.cu) : '—', +st.E > 0 ? f1(+st.E) : 'estimado'];
     }), 'numerica');
-  s += lista([['Nivel freático', +m.agua.nf < 50 ? `a ${f2(+m.agua.nf)} m bajo la superficie` : 'no se considera']]);
+  s += lista([['Nivel freático', nfDe(m) < 50 ? `a ${f2(nfDe(m))} m bajo la superficie` : 'no se considera']]);
   const u = R.dims.corrida ? '/m' : '';
   s += `<h3>Cargas en la cabeza de la zapata</h3>`;
   s += tabla(['Caso', `N (kN${u})`, `Mx (kN·m${u})`, `My (kN·m${u})`, `Hx (kN${u})`, `Hy (kN${u})`],

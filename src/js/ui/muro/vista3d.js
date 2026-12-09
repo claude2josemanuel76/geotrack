@@ -15,6 +15,7 @@ import { camaraOrbita, prismaSeccion, entreCotas, escenaSVG } from '../escena3d.
 import { tramaSuelo, tono, CAPAS } from '../formas.js';
 import { alturaTerreno } from '../../core/calculo.js';
 import { xIntrados } from '../../core/muro/modelo.js';
+import { nfDe } from '../../core/agua.js';
 
 const HORMIGON = '#b4bac3';
 const AGUA = '#4f8fd0';
@@ -90,7 +91,7 @@ export function muro3D(m, G, cam = camaraMuroInicial(), terreno = 'transparente'
       });
     });
     /* el agua: con el terreno transparente, una lámina a su nivel; opaco, su línea en la cara de corte */
-    const nfT = Htot - (+m.agua.nfT), nfI = G.yF - (+m.agua.nfI);
+    const nfT = Htot - (nfDe(m, 'nfT')), nfI = G.yF - (nfDe(m, 'nfI'));
     const lamina = (x0, x1, zz) => {
       if (!(zz > -Hs && zz < Htot + 1e-6) || !(x1 > x0)) return;
       if (terreno !== 'transparente') { lineas.push({ a: [x0, -0.01, zz], b: [x1, -0.01, zz], color: AGUA, ancho: 2, discontinua: true }); return; }

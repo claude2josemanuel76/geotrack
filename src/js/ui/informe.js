@@ -22,7 +22,9 @@ import { vistaPlanta, seccionFoso } from './fosovista.js';
 import { dibujarSeccion } from './dibujo.js';
 import { k0Suelo, gammaSumergido } from '../core/suelos.js';
 import { abajo, arriba, pareja } from '../core/formato.js';
-import { CODAL_CELOSIA } from '../core/foso.js';
+import { CODAL_CELOSIA, describirPunto } from '../core/foso.js';
+import { filasMedicion } from '../core/medicion.js';
+import { hojasPlanosCelosia } from './celosiaplano.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -53,6 +55,8 @@ export function generarInforme(R, m, version, F) {
     ...(F && F.ok && F.vigaElegida ? [recintoDelFoso(F, m)] : []),
     ...(R.glob && R.glob.crit ? [estabilidadGlobal(R, m, F && F.ok && F.vigaElegida ? 4 : 3)] : []),
     verificaciones(R, m),
+    /* anejo: los planos de taller de los codales de celosía */
+    ...(F && F.ok ? hojasPlanosCelosia(F, m) : []),
   ];
   return `<div class="informe">`
        + paginas.map(c => hoja(m, c)).join('')
@@ -160,7 +164,8 @@ function entradaDatos(R, m) {
   s += `<h3>Geometría de la estructura</h3>`;
   s += `<p>Longitud de estructura = <b>${f2(L)} m</b> · altura libre H = <b>${f2(R.inp.H)} m</b>`
      + ` · empotramiento D = <b>${f2(R.D != null ? R.D : R.gob.tab.D)} m</b>`
-     + ` · longitud de pantalla = <b>${f2(R.inp.Lm)} m</b></p>`;
+     + (R.medicion && R.medicion.cerrado ? ` · recinto cerrado de ${f2(R.medicion.longitudObra)} m de perímetro`
+        : ` · longitud de pantalla = <b>${f2(R.inp.Lm)} m</b>`) + `</p>`;
   return s;
 }
 
@@ -257,7 +262,9 @@ function terrenoYExcavacion(R, m) {
 
   s += `<h3>Influencia del agua</h3>`;
   const nfT = R.inp.nfT, H = R.inp.H;
-  s += `<p>` + (nfT >= H
+  if (R.inp.sinAgua) s += `<p>No se considera nivel freático: el agua queda fuera del cálculo, por decisión del
+    redactor. No hay presiones de agua en el trasdós ni en el intradós y no procede el sifonamiento.</p>`;
+  else s += `<p>` + (nfT >= H
     ? `El nivel freático del trasdós está a ${f2(nfT)} m, por debajo del fondo de excavación.`
     : `El nivel freático del trasdós está a ${f2(nfT)} m, dentro de la altura libre.`)
     + ` En el intradós, el agua se sitúa ${f2(R.inp.nfI)} m por debajo del fondo.`
@@ -317,8 +324,7 @@ function resultados(R, m) {
         (R.EX && R.EX.geo5 ? '(1,5·b + 0,5 m)/s ≤ 1' : 'mín(3·b, s)') + ' → factor ' + f2(c.f)],
       ['Momento de cálculo', pareja(c.M, c.c.W * R.sadmC / 1000, c.M <= c.c.W * R.sadmC / 1000 * 1.001, 1)[0] + ' kN·m por ' + nEl],
       [R.EX && R.EX.gM0 ? 'Momento resistente Mc,Rd' : 'Momento admisible', pareja(c.M, c.c.W * R.sadmC / 1000, c.M <= c.c.W * R.sadmC / 1000 * 1.001, 1)[1] + ' kN·m por ' + nEl],
-      ['Número de ' + nEl + 'es', f0(c.nCarr) + ' en ' + f1(R.inp.Lm) + ' m'],
-      ['Acero total', f2(c.kgTot / 1000) + ' t'],
+      ...filasMedicion(R.medicion),
     ]);
   } else {
     const t = R.gob.tab;
@@ -329,8 +335,7 @@ function resultados(R, m) {
       ['Momento de cálculo', pareja(t.E.Mmax, t.cap.M, t.cumple, 1)[0] + ' kN·m/m'],
       [R.EX && R.EX.gM0 ? 'Momento resistente Mc,Rd' : 'Momento admisible', pareja(t.E.Mmax, t.cap.M, t.cumple, 1)[1] + ' kN·m/m'],
       ['Aprovechamiento', f0(100 * t.E.Mmax / Math.max(t.cap.M, 1e-9)) + ' %'],
-      ['Acero total', t.perfil
-        ? f2(t.perfil.peso * (R.inp.H + D) * R.inp.Lm / 1000) + ' t' : '—'],
+      ...filasMedicion(R.medicion).filter(([k]) => k !== 'Longitud de cada tablestaca'),
     ]);
   }
 
@@ -582,6 +587,15 @@ function recintoDelFoso(F, m) {
   return F.niveles && F.niveles.length > 1 ? recintoVariosNiveles(F, m) : recintoUnNivel(F, m);
 }
 
+const filaCarga = c => (c ? [['Origen de la carga', 'interacción suelo-pared ' + f1(c.Rw)
+  + ' kN/m · reparto tributario' + (c.rotula ? ' con rótula en el fondo ' : ' ') + f1(c.Rt)
+  + ' kN/m · se toma la mayor: ' + (c.manda === 'interaccion' ? 'la interacción' : 'el tributario')]] : []);
+const NOTA_CARGA = `<p class="nota">La carga del anillo es la mayor de dos: la reacción del apoyo en el
+    modelo de interacción suelo-pared y el reparto por áreas tributarias. En el reparto, el tramo entre el
+    último nivel y el fondo de la excavación se toma como un vano entre ese nivel y una rótula en el fondo:
+    el nivel recoge la parte que le corresponde y el resto lo lleva el terreno bajo el fondo, como en los
+    métodos de presión aparente. Los codales se reparten en vanos iguales entre las escuadras.</p>`;
+
 /* Varios niveles de arriostramiento: un resumen y, nivel a nivel, el anillo y sus codales. */
 function recintoVariosNiveles(F, m) {
   let s = `<h2>Recinto cerrado y niveles de arriostramiento</h2>`;
@@ -590,7 +604,8 @@ function recintoVariosNiveles(F, m) {
     se empotran entre sí en las esquinas y el cortante de cada lado entra como axil en el
     perpendicular. La pared se calcula con todos los niveles como apoyos rígidos, en su estado
     final de excavación; la carga de cada nivel es la mayor entre la reacción del modelo elástico
-    y el reparto por áreas tributarias. Las fases intermedias de excavación, con los niveles
+    y el reparto por áreas tributarias, con una rótula en el fondo de la excavación para el último
+    nivel. Las fases intermedias de excavación, con los niveles
     inferiores aún sin colocar, no se comprueban. El empuje se obtiene en deformación plana, sin
     descontar el arqueo tridimensional del terreno, del lado de la seguridad.</p>`;
   s += `<h3>Geometría del recinto</h3>`;
@@ -602,11 +617,13 @@ function recintoVariosNiveles(F, m) {
   s += `<h3>Niveles de arriostramiento</h3>`;
   s += tabla(['Nivel', 'Cota z (m)', 'Arriostramiento', 'q (kN/m)', 'Viga', 'Aprov.', 'Codales', 'Veredicto'],
     F.niveles.map(x => {
-      const ok = !!(x.vigaElegida && x.vigaElegida.cumple) && x.codales.every(c => c.pandeo && c.pandeo.cumple);
+      const ok = !!(x.vigaElegida && x.vigaElegida.cumple)
+        && [...x.codales, ...(x.escuadras || [])].every(c => c.pandeo && c.pandeo.cumple);
       return [x.nombre, f2(x.z), x.arriostramiento === 'codales' ? 'codales interiores' : 'solo el anillo',
         f1(x.q), x.vigaElegida ? x.vigaElegida.viga.nom : '—',
         x.vigaElegida ? f0(100 * x.vigaElegida.aprov) + ' %' : '—',
-        x.codales.map(c => c.n + ' × ' + (c.perfil ? c.perfil.nom : '—')).join(' · ') || '—',
+        [...x.codales.map(c => c.n + ' × ' + (c.perfil ? c.perfil.nom : '—')),
+         ...(x.escuadras || []).map(c => '4 escuadras ' + (c.perfil ? c.perfil.nom : '—'))].join(' · ') || '—',
         ok ? 'CUMPLE' : 'NO CUMPLE'];
     }));
   s += lista([
@@ -616,28 +633,40 @@ function recintoVariosNiveles(F, m) {
   F.niveles.forEach(x => {
     const v = x.vigaElegida;
     s += `<h3>${x.nombre} · z = ${f2(x.z)} m · q = ${f1(x.q)} kN/m</h3>`;
-    s += tabla(['Lado', 'Luz de cálculo (m)', 'M esquina (kN·m)', 'M vano (kN·m)',
-                'M de cálculo (kN·m)', 'Axil (kN)'],
-      x.lados.map(l => [l.nombre, f2(l.luz), f1(l.Mesq), f1(l.Mvano), f1(l.M), f1(l.N)]));
+    if (x.carga) s += lista(filaCarga(x.carga));
+    s += tabla(['Lado', 'Tramo mayor entre apoyos (m)', 'M en apoyos y esquinas (kN·m)', 'M en vano (kN·m)',
+                'M máximo (kN·m)', 'Axil máximo (kN)'],
+      x.lados.map(l => [l.nombre, f2(l.luz), f1(l.Mapoyo != null ? l.Mapoyo : l.Mesq), f1(l.Mvano), f1(l.M), f1(l.N)]));
     if (v) s += lista([
       ['Viga', v.viga.nom + (x.perfil ? ' (impuesta)' : ' (la más ligera que cumple)')
         + ' · alma horizontal, contra la cara interior del perfil hincado'],
+      ...(v.punto ? [['Punto más desfavorable', describirPunto(v.punto, x.escuadra)
+        + ' · M ' + f1(v.punto.M) + ' kN·m · N ' + f1(v.punto.N) + ' kN · pandeo con ' + f2(v.punto.tramo) + ' m']] : []),
       ['Tensiones M/Wy + N/(χ·A)', f1(v.sM) + ' + ' + f1(v.sN) + ' = ' + pareja(v.s, v.sadm, v.cumple, 1).join(' MPa frente a ')
         + ' MPa · χ = ' + f2(v.chi)],
       ['Aprovechamiento', f0(100 * v.aprov) + ' % · ' + (v.cumple ? 'CUMPLE' : 'NO CUMPLE')],
       ['Acero del anillo', f2(x.acero) + ' t'],
     ]);
-    if (x.codales.length) s += tabla(['Dirección', 'Número', 'Longitud (m)', 'Banda tributaria (m)',
+    if (x.codales.length || (x.escuadras || []).length) s += tabla(['Pieza', 'Número', 'Longitud (m)', 'Banda tributaria (m)',
                 'Perfil', 'N (kN)', 'N resistente (kN)', 'Veredicto'],
-      x.codales.map(c => [
-        'Cruzan ' + c.direccion, f0(c.n), f2(c.longitud), f2(c.trib),
+      [...x.codales, ...(x.escuadras || [])].map(c => [
+        c.pieza === 'escuadra' ? 'Escuadras a ' + f2(c.d) + ' m de la esquina' : 'Cruzan ' + c.direccion,
+        f0(c.n), f2(c.longitud), c.pieza === 'escuadra' ? '—' : f2(c.trib),
         c.perfil ? c.perfil.nom : '—', c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[0] : f1(c.N),
         c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[1] : '—',
         c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
     s += codalesCelosia(x.codales, x.nombre, x.perfilCodal);
+    s += codalesCelosia(x.escuadras || [], x.nombre, x.perfilEscuadra);
   });
-  s += `<p class="nota">Anillo sin codales: momento de esquina q·(a³+b³)/[12·(a+b)]. Con codales, cada
-    lado es viga continua sobre ellos: M = q·s²/10 en el apoyo y q·s²/14 en el vano. Los codales se
+  s += `<p class="nota">El anillo se resuelve como pórtico cerrado por rigidez: la viga con su flexión y su
+    axil, cargada hacia dentro con la reacción q de la pared, y los codales y las escuadras como bielas
+    que unen dos puntos del marco. Así cada lado ve sus apoyos reales y la continuidad con los lados
+    perpendiculares y sus codales; el momento de esquina y el axil de cada lado salen del equilibrio del
+    conjunto, y el axil de cada codal y de cada escuadra es el que le da el marco (se dimensiona con el
+    mayor de su dirección). La viga se comprueba en todo el perímetro, punto a punto, con
+    σ = M/Wy + N/(χ·A); χ es el del pandeo en el plano del anillo con el tramo entre apoyos que
+    contiene el punto. El punto más desfavorable es el de mayor σ.</p>`;
+  s += `<p class="nota">Los codales y las escuadras se
     comprueban a pandeo por su eje débil con la luz libre del recinto (curva c de EN 1993-1-1), con
     el alma vertical, y con la flexión de su peso propio (N/Nb,Rd + M/MRd ≤ 1).</p>`;
   if (F.niveles.some(x => x.codales.some(c => c.pandeo && c.pandeo.celosia))) s += notaCelosia();
@@ -650,8 +679,7 @@ function recintoUnNivel(F, m) {
   const v = F.vigaElegida;
   let s = `<h2>Recinto cerrado y anillo de coronación</h2>`;
   s += `<p class="nota">El perímetro cerrado hace que la viga de coronación trabaje como un
-    pórtico: los lados se empotran entre sí en las esquinas y el cortante de cada lado entra
-    como axil en el perpendicular. El empuje de cada paño se obtiene en deformación plana, sin
+    pórtico cerrado, con los codales y las escuadras como apoyos. El empuje de cada paño se obtiene en deformación plana, sin
     descontar el arqueo tridimensional del terreno, lo que queda del lado de la seguridad en un
     foso estrecho y profundo. La viga se supone apoyo rígido de la pared.</p>`;
 
@@ -665,15 +693,22 @@ function recintoUnNivel(F, m) {
     ['Arriostramiento interior', F.arriostramiento === 'codales'
       ? 'codales interiores' : 'ninguno · solo el anillo'],
     ['Reacción de la pared sobre la viga', f2(F.q) + ' kN/m'],
+    ...filaCarga(F.carga),
   ]);
+  s += NOTA_CARGA;
 
   s += `<h3>Esfuerzos en el anillo</h3>`;
-  s += tabla(['Lado', 'Luz de cálculo (m)', 'M esquina (kN·m)', 'M vano (kN·m)',
-              'M de cálculo (kN·m)', 'Axil (kN)'],
-    F.lados.map(l => [l.nombre, f2(l.luz), f1(l.Mesq), f1(l.Mvano), f1(l.M), f1(l.N)]));
-  s += `<p class="nota">${F.lados[0] && F.lados[0].conCodales
-    ? 'Con codales cada lado es viga continua sobre apoyos: M = q·s²/10 en el apoyo y q·s²/14 en el vano.'
-    : 'Sin arriostrar, el momento de esquina del anillo rectangular es q·(a³+b³)/[12·(a+b)], que para un recinto cuadrado se reduce al conocido q·a²/12.'}</p>`;
+  s += tabla(['Lado', 'Tramo mayor entre apoyos (m)', 'M en apoyos y esquinas (kN·m)', 'M en vano (kN·m)',
+                'M máximo (kN·m)', 'Axil máximo (kN)'],
+      F.lados.map(l => [l.nombre, f2(l.luz), f1(l.Mapoyo != null ? l.Mapoyo : l.Mesq), f1(l.Mvano), f1(l.M), f1(l.N)]));
+  s += `<p class="nota">El anillo se resuelve como pórtico cerrado por rigidez: la viga con su flexión y su
+    axil, cargada hacia dentro con la reacción q de la pared, y los codales y las escuadras como bielas
+    que unen dos puntos del marco. Así cada lado ve sus apoyos reales y la continuidad con los lados
+    perpendiculares y sus codales; el momento de esquina y el axil de cada lado salen del equilibrio del
+    conjunto, y el axil de cada codal y de cada escuadra es el que le da el marco (se dimensiona con el
+    mayor de su dirección). La viga se comprueba en todo el perímetro, punto a punto, con
+    σ = M/Wy + N/(χ·A); χ es el del pandeo en el plano del anillo con el tramo entre apoyos que
+    contiene el punto. El punto más desfavorable es el de mayor σ.</p>`;
 
   s += `<h3>Comprobación de la viga de coronación</h3>`;
   s += `<p class="nota">El empuje del terreno es horizontal, así que el anillo flecta en el
@@ -688,20 +723,23 @@ function recintoUnNivel(F, m) {
     ['Módulo resistente Wy', f1(v.viga.Wy) + ' cm³ · eje fuerte, que es el que trabaja'],
     ['Área', f1(v.viga.A) + ' cm²'],
     ['Tensión por flexión M/Wy', f1(v.sM) + ' MPa'],
+    ...(v.punto ? [['Punto más desfavorable', describirPunto(v.punto, F.escuadra)
+      + ' · M ' + f1(v.punto.M) + ' kN·m · N ' + f1(v.punto.N) + ' kN']] : []),
     ['Tensión por axil con su pandeo N/(χ·A)', f1(v.sN) + ' MPa · χ = ' + f2(v.chi)
-      + ', en el plano del anillo con la luz del lado'],
+      + ', en el plano del anillo con el tramo de ' + f2(v.peor.luz) + ' m entre apoyos'],
     ['Tensión total', f1(v.s) + ' MPa frente a ' + f1(v.sadm) + ' MPa admisibles'],
     ['Aprovechamiento', f0(100 * v.aprov) + ' %'],
     ['Veredicto', v.cumple ? 'CUMPLE' : 'NO CUMPLE'],
     ['Acero del anillo', f2(F.acero) + ' t'],
   ]);
 
-  if (F.codales.length) {
-    s += `<h3>Codales interiores</h3>`;
-    s += tabla(['Dirección', 'Número', 'Longitud (m)', 'Banda tributaria (m)',
+  if (F.codales.length || (F.escuadras || []).length) {
+    s += `<h3>${(F.escuadras || []).length ? 'Codales interiores y escuadras' : 'Codales interiores'}</h3>`;
+    s += tabla(['Pieza', 'Número', 'Longitud (m)', 'Banda tributaria (m)',
                 'Perfil', 'N (kN)', 'N resistente (kN)', 'Veredicto'],
-      F.codales.map(c => [
-        'Cruzan ' + c.direccion, f0(c.n), f2(c.longitud), f2(c.trib),
+      [...F.codales, ...(F.escuadras || [])].map(c => [
+        c.pieza === 'escuadra' ? 'Escuadras a ' + f2(c.d) + ' m de la esquina' : 'Cruzan ' + c.direccion,
+        f0(c.n), f2(c.longitud), c.pieza === 'escuadra' ? '—' : f2(c.trib),
         c.perfil ? c.perfil.nom : '—', c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[0] : f1(c.N),
         c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[1] : '—',
         c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
@@ -713,6 +751,8 @@ function recintoUnNivel(F, m) {
       (N/Nb,Rd + M/MRd ≤ 1). Acero de codales: ${f2(F.aceroCodales)} t.</p>`;
     if (F.codales.some(c => c.pandeo && c.pandeo.celosia))
       s += codalesCelosia(F.codales, '', F.niveles && F.niveles[0] ? F.niveles[0].perfilCodal : m.foso.perfilCodal) + notaCelosia();
+    if ((F.escuadras || []).some(c => c.pandeo && c.pandeo.celosia))
+      s += codalesCelosia(F.escuadras, '', m.foso.perfilEscuadra);
   }
 
   s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 3 · Planta del recinto, con el
@@ -724,7 +764,7 @@ function recintoUnNivel(F, m) {
 function codalesCelosia(codales, nivel, pedido) {
   return codales.filter(c => c.pandeo && c.pandeo.celosia && c.perfil).map(c => {
     const p = c.pandeo, e = p.enN, k = c.perfil, ch = k.cordon;
-    const cuadrada = k.forma === 'cuadrada';
+    const cuadrada = k.forma === 'cuadrada', pie = !cuadrada && !!p.dePie;
     const forzada = pedido === CODAL_CELOSIA;
     const eleccion = pedido && !forzada ? 'impuesta en el proyecto'
       : !p.cumple ? (forzada ? 'forzada en celosía' : 'automática')
@@ -734,7 +774,7 @@ function codalesCelosia(codales, nivel, pedido) {
         + '; como último recurso, la celosía cuadrada más ligera que cumple'
       : forzada ? 'forzada en celosía: la plana más ligera que cumple'
       : 'automática: ningún perfil laminado del catálogo resiste el pandeo; la celosía plana más ligera que cumple';
-    let s = `<h3>${esc((nivel ? nivel + ' · ' : '') + 'Codal de celosía que cruza ' + c.direccion
+    let s = `<h3>${esc((nivel ? nivel + ' · ' : '') + (c.pieza === 'escuadra' ? 'Escuadras de celosía' : 'Codal de celosía que cruza ' + c.direccion)
       + ' · ' + k.nom)}</h3>`;
     const f3 = x => x.toFixed(3).replace('.', ',');
     const filas = [
@@ -742,15 +782,19 @@ function codalesCelosia(codales, nivel, pedido) {
       ['Sección', cuadrada
         ? 'celosía cuadrada de ' + f0(k.h) + ' mm de canto: cuatro angulares ' + ch.nom
           + ' en las esquinas y diagonales ' + k.diagonal.nom + ' alternas en las cuatro caras, sin montantes'
-        : 'celosía plana puesta en vertical, de ' + f0(k.h) + ' mm de canto: cordones ' + ch.nom
+        : pie ? 'celosía plana de pie, de ' + f0(k.h) + ' mm de canto: cordones ' + ch.nom
           + ' arriba y abajo, con el alma horizontal, y diagonales ' + k.diagonal.nom + ' alternas en '
-          + (p.n > 1 ? 'dos planos' : 'su plano') + ', sin montantes'],
+          + (p.n > 1 ? 'dos planos' : 'su plano') + ', sin montantes'
+        : 'celosía plana tumbada, de ' + f0(k.h) + ' mm de ancho: cordones ' + ch.nom
+          + ' uno a cada lado, con el alma vertical, y diagonales ' + k.diagonal.nom + ' alternas en '
+          + (p.n > 1 ? 'dos planos horizontales, arriba y abajo' : 'el plano horizontal, sobre las alas de arriba')
+          + ', sin montantes'],
       ['Geometría', 'h0 = ' + f0(p.h0 * 1000) + ' mm entre ejes de los cordones · nudos de un cordón cada a = '
         + f2(p.a) + ' m · diagonal d = ' + f2(p.d) + ' m · ' + f1(p.recuadros) + ' recuadros en ' + f2(c.longitud) + ' m'
         + (p.aplicable ? '' : ' · MENOS DE TRES: EN 1993-1-1, 6.4, NO ES APLICABLE')],
       ['Peso', f1(k.kg) + ' kg/m · ' + f2(k.kg * c.longitud * c.n / 1000) + ' t'
         + (c.n > 1 ? ' los ' + f0(c.n) : '')],
-      [cuadrada ? 'En cada dirección' : 'En su plano', 'Ieff = 0,5·h0²·Ach = ' + f0(p.Ieff) + ' cm⁴'
+      [cuadrada ? 'En cada dirección' : pie ? 'En su plano, vertical' : 'En su plano, horizontal', 'Ieff = 0,5·h0²·Ach = ' + f0(p.Ieff) + ' cm⁴'
         + (cuadrada ? ', con Ach = 2 angulares' : '') + ' · i = ' + f1(p.i) + ' cm · λ = ' + f0(p.lambda)
         + ' · Ncr = π²·E·Ieff/L² = ' + f0(p.Ncr) + ' kN · Sv = n·E·Ad·a·h0²/(2·d³) = ' + f0(p.Sv)
         + ' kN, con n = ' + p.n + (cuadrada ? ' caras' : '')],
@@ -759,10 +803,15 @@ function codalesCelosia(codales, nivel, pedido) {
       filas.push(['Segundo orden', 'N = ' + f1(c.N) + ' kN no deja margen: 1 − N/Ncr − N/Sv ≤ 0. La celosía es inestable con este axil.']);
     } else {
       filas.push(
-        ['Momento de segundo orden', 'MEd = (N·e0 + Mpp)/(1 − N/Ncr − N/Sv) = (' + f1(c.N) + ' · '
-          + f3(p.e0) + ' + ' + f2(p.Mpp) + ')/(1 − ' + f3(c.N / p.Ncr) + ' − ' + f3(c.N / p.Sv) + ') = ' + f1(e.MEd)
-          + ' kN·m · imperfección e0 = L/500 = ' + f0(p.e0 * 1000) + ' mm y Mpp, el momento de su peso, '
-          + (cuadrada ? 'en el mismo plano, que es el pésimo' : 'los dos en el plano de la celosía')],
+        cuadrada || pie
+          ? ['Momento de segundo orden', 'MEd = (N·e0 + Mpp)/(1 − N/Ncr − N/Sv) = (' + f1(c.N) + ' · '
+            + f3(p.e0) + ' + ' + f2(p.Mpp) + ')/(1 − ' + f3(c.N / p.Ncr) + ' − ' + f3(c.N / p.Sv) + ') = ' + f1(e.MEd)
+            + ' kN·m · imperfección e0 = L/500 = ' + f0(p.e0 * 1000) + ' mm y Mpp, el momento de su peso, '
+            + (pie ? 'los dos en el plano de la celosía' : 'en el mismo plano, que es el pésimo')]
+          : ['Momento de segundo orden', 'MEd = N·e0/(1 − N/Ncr − N/Sv) = ' + f1(c.N) + ' · '
+            + f3(p.e0) + '/(1 − ' + f3(c.N / p.Ncr) + ' − ' + f3(c.N / p.Sv) + ') = ' + f1(e.MEd)
+            + ' kN·m, en horizontal · imperfección e0 = L/500 = ' + f0(p.e0 * 1000) + ' mm · el peso propio '
+            + 'flecta en vertical y lo lleva cada cordón (abajo)'],
         ...(cuadrada ? [
           ['Angular más comprimido', 'Nch,Ed = N/4 + MEd/(2·h0) = ' + arriba(e.Nch, 1) + ' kN'],
           ['Angular entre nudos', 'a pandeo con a = ' + f2(p.a) + ' m por su eje v-v: λ = ' + f0(p.lamPl)
@@ -770,12 +819,17 @@ function codalesCelosia(codales, nivel, pedido) {
             + ' kN de Nb,Rd'],
         ] : [
           ['Cordón más comprimido', 'Nch,Ed = N/2 + MEd/h0 = ' + arriba(e.Nch, 1) + ' kN'],
-          ['Cordón en su plano', 'a pandeo entre nudos, con a = ' + f2(p.a) + ' m y su eje débil: λ = ' + f0(p.lamPl)
+          [pie ? 'Cordón en su plano' : 'Cordón en horizontal', 'a pandeo entre nudos, con a = ' + f2(p.a) + ' m y su eje débil: λ = ' + f0(p.lamPl)
             + ', χ = ' + f2(p.chiPl) + ' (curva ' + ch.curvaPlano + ') · ' + pareja(e.Nch, p.NbPl, e.uPl <= 1.001, 1).join(' kN frente a ')
             + ' kN de Nb,Rd'],
-          ['Cordón fuera del plano', 'a pandeo con toda la longitud del codal, ' + f2(c.longitud) + ' m, y su eje fuerte: λ = '
+          pie ? ['Cordón fuera del plano', 'a pandeo con toda la longitud del codal, ' + f2(c.longitud) + ' m, y su eje fuerte: λ = '
             + f0(p.lamFu) + ', χ = ' + f2(p.chiFu) + ' (curva ' + ch.curvaFuera + ') · '
-            + pareja(e.Nch, p.NbFu, e.uFu <= 1.001, 1).join(' kN frente a ') + ' kN de Nb,Rd'],
+            + pareja(e.Nch, p.NbFu, e.uFu <= 1.001, 1).join(' kN frente a ') + ' kN de Nb,Rd']
+          : ['Cordón en vertical', 'a pandeo con toda la longitud del codal, ' + f2(c.longitud) + ' m, y su eje fuerte: λ = '
+            + f0(p.lamFu) + ', χ = ' + f2(p.chiFu) + ' (curva ' + ch.curvaFuera + '), Nb,Rd = ' + f1(p.NbFu)
+            + ' kN · con la mitad del peso: Mv = (Mpp/2)/(1 − Nch,Ed/Ncr,ch) = (' + f2(p.Mpp) + '/2)/(1 − '
+            + f3(e.Nch / p.NcrCh) + ') = ' + f2(e.Mv) + ' kN·m, Wy = ' + f0(p.Wy) + ' cm³ · Nch,Ed/Nb,Rd + Mv/(Wy·fyd) = '
+            + pareja(e.uFu, 1, e.uFu <= 1.001, 2).join(' ≤ ')],
         ]),
         ['Diagonal', 'VEd = 4·MEd/L = ' + f1(e.VEd) + ' kN · Nd = VEd·d/(n·h0) = '
           + pareja(e.Nd, p.NbD, e.uD <= 1.001, 1).join(' kN frente a ') + ' kN de Nb,Rd · λ = ' + f0(p.lamD)
@@ -783,7 +837,8 @@ function codalesCelosia(codales, nivel, pedido) {
       );
     }
     const manda = (cuadrada ? { diagonal: 'la diagonal', plano: 'el angular entre nudos' }
-      : { diagonal: 'la diagonal', fuera: 'el cordón fuera del plano', plano: 'el cordón en su plano' })[e.manda]
+      : pie ? { diagonal: 'la diagonal', fuera: 'el cordón fuera del plano', plano: 'el cordón en su plano' }
+      : { diagonal: 'la diagonal', fuera: 'el cordón en vertical, con su peso', plano: 'el cordón en horizontal, entre nudos' })[e.manda]
       || 'la pieza más cargada';
     filas.push(['Axil útil', 'NRd = ' + pareja(c.N, p.NbRdEf, p.cumple, 1)[1] + ' kN: el axil que lleva '
       + manda + ' a su resistencia · N = ' + pareja(c.N, p.NbRdEf, p.cumple, 1)[0] + ' kN · '
@@ -795,17 +850,20 @@ function codalesCelosia(codales, nivel, pedido) {
 function notaCelosia() {
   return `<p class="nota">Las celosías solo se usan como codales del foso: en automático, cuando
     ningún perfil laminado del catálogo resiste el pandeo, o siempre que el proyecto lo fuerce. Son
-    planas y van en vertical, con los cordones arriba y abajo y el alma horizontal: el canto de la
-    celosía recoge el peso propio y el pandeo vertical, y el pandeo horizontal, que es fuera de su
-    plano, lo resiste cada cordón por su eje fuerte con toda la longitud del codal. En su plano se
+    planas y van tumbadas, con un cordón a cada lado y el alma vertical: el ancho de la celosía
+    recoge el pandeo horizontal, que es el que no se puede arriostrar, y en vertical cada cordón
+    pandea por su eje fuerte con toda la longitud del codal y lleva la mitad del peso propio, que lo
+    flecta y se amplifica con su axil. En su plano se
     comprueban como barras compuestas en celosía según EN 1993-1-1, 6.4: imperfección e0 = L/500,
     momento de segundo orden con la carga crítica de la inercia eficaz y la rigidez a cortante de
     las diagonales, axil en el cordón más comprimido y su pandeo entre nudos, y axil en la diagonal
-    con el cortante VEd = 4·MEd/L, que queda del lado seguro frente al π·MEd/L de la norma porque
-    cubre también la ley parabólica del peso propio. Fuera del plano, el cordón más comprimido se
-    comprueba con su axil entero, sin contar con que el otro, menos cargado, lo sujete. Si el codal
-    se arriostra en horizontal, la longitud de pandeo fuera del plano baja y la comprobación queda
-    del lado seguro. Las celosías cuadradas, de cuatro angulares con diagonales en las cuatro caras,
+    con el cortante VEd = 4·MEd/L, que queda del lado seguro frente al π·MEd/L de la norma. En
+    vertical, el cordón más comprimido se comprueba con su axil entero, sin contar con que el otro,
+    menos cargado, lo sujete: Nch,Ed/Nb,Rd + Mv/(Wy·fyd) ≤ 1. Si el codal se apoya en vertical en
+    algún punto intermedio, la comprobación queda del lado seguro. Si el proyecto la pone de pie,
+    con los cordones arriba y abajo y el alma horizontal, el canto recoge el peso propio junto con
+    la imperfección, MEd = (N·e0 + Mpp)/(1 − N/Ncr − N/Sv), y fuera del plano, que entonces es el
+    horizontal, el cordón se comprueba a pandeo con todo el codal, sin peso que lo flecte. Las celosías cuadradas, de cuatro angulares con diagonales en las cuatro caras,
     son el último recurso: solo se usan si ninguna plana cumple. Son iguales en las dos direcciones;
     cada par de angulares hace de cordón y el angular más comprimido, N/4 + MEd/(2·h0), se comprueba
     entre nudos por su eje v-v. No se comprueban las uniones de las diagonales ni las placas de testa.</p>`;
@@ -819,7 +877,7 @@ function verificaciones(R) {
   let s = `<h2>Verificaciones</h2>`;
 
   const filas = g => dic.R.filter(x => x.g === g).map(x => [
-    x.c, x.v, x.e, x.off ? 'NO SE TIENE EN CUENTA' : x.ok ? 'CUMPLE' : 'NO CUMPLE', x.n || '']);
+    x.c, x.v, x.e, x.off ? 'NO SE TIENE EN CUENTA' : x.ok ? 'CUMPLE' : x.recom ? 'RECOMENDACIÓN' : 'NO CUMPLE', x.n || '']);
 
   s += `<h3>El elemento hincado</h3>`;
   s += tabla(['Comprobación', 'Obtenido', 'Exigido', 'Resultado', 'Referencia'],
@@ -862,7 +920,7 @@ export function tabla(cab, filas, clase = '') {
        + `<thead><tr>${cab.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>`
        + `<tbody>${filas.map(f => `<tr>${f.map((c, i) => {
            const cl = i === 3 && clase === 'verif'
-             ? (String(c) === 'CUMPLE' ? ' class="ok"' : String(c) === 'NO SE TIENE EN CUENTA' ? ' class="nc"' : ' class="mal"') : '';
+             ? (String(c) === 'CUMPLE' ? ' class="ok"' : String(c) === 'NO SE TIENE EN CUENTA' ? ' class="nc"' : String(c) === 'RECOMENDACIÓN' ? ' class="rec"' : ' class="mal"') : '';
            return `<td${cl}>${esc(c)}</td>`;
          }).join('')}</tr>`).join('')}</tbody></table>`;
 }

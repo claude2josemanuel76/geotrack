@@ -24,6 +24,7 @@ import { areaPorMetro, cuantiasMinimas, GAMMA_C, GAMMA_S } from '../../core/muro
 import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida, momentoResistente,
          fuerzasMuroSVG, circuloMuroSVG } from './dibujos.js';
 import { abajo } from '../../core/formato.js';
+import { nfDe } from '../../core/agua.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -201,11 +202,11 @@ function datosMuro(R, m) {
   s += `<p class="nota">Profundidades desde la coronación del muro, que es la del terreno retenido. El último `
      + `estrato se prolonga indefinidamente.</p>`;
 
-  const nfT = +m.agua.nfT, nfI = +m.agua.nfI;
-  s += `<h3>Agua</h3>` + lista([
+  const nfT = nfDe(m, 'nfT'), nfI = nfDe(m, 'nfI');
+  s += `<h3>Agua</h3>` + (m.agua && m.agua.sinAgua ? `<p>No se considera nivel freático: el agua queda fuera del cálculo, por decisión del redactor.</p>` : lista([
     ['En el trasdós', nfT < G.Htot ? `a ${f2(nfT)} m bajo la coronación` : 'por debajo de la zapata'],
     ['Delante del muro', nfI < G.yF ? `a ${f2(nfI)} m bajo el terreno` : 'por debajo de la zapata'],
-  ]);
+  ]));
 
   const k = m.cargas, F = k.franja || {};
   s += `<h3>Cargas</h3>`;

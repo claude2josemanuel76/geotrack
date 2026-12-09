@@ -39,6 +39,7 @@ import { estratoA, tensionPrevia, tensionEsquina, deformabilidad, profundidadInf
 import { punzonamiento } from '../losa/armado.js';
 import { eoedSuelo } from '../suelos.js';
 import { abajo, arriba, pareja, minimo } from '../formato.js';
+import { nfDe } from '../agua.js';
 
 const rad = g => g * Math.PI / 180;
 const r5 = x => Math.round(x * 20) / 20;
@@ -302,7 +303,7 @@ function pesos(dims, m) {
   const gc = +m.material.peso || 25;
   const Wz = B * L * h * gc;
   const Wr = Math.max(B * L - cx * cy, 0) * Math.max(D - h, 0) * gR;
-  const U = GW * Math.max(D - (+m.agua.nf), 0) * B * L;
+  const U = GW * Math.max(D - (nfDe(m)), 0) * B * L;
   return { Wz, Wr, W: Wz + Wr, U };
 }
 
@@ -313,7 +314,7 @@ function pesos(dims, m) {
  */
 export function verificarTerreno(m, dims, EX, o = {}) {
   const P = pesos(dims, m);
-  const est = m.estratos, nf = +m.agua.nf;
+  const est = m.estratos, nf = nfDe(m);
   const ci = m.cimiento;
   const lim = 1 / EX.excentricidad;
   const casos = (m.cargas.casos || []).map(cs => {
@@ -369,8 +370,8 @@ function asientoDe(m, dims, EX, P, rapido = false) {
   const T = contacto(r.N, r.ex, r.ey, dims.B, dims.L, dims.corrida);
   if (!T.ok) return null;
   /* la subpresión ya está descontada en N: la presión total en la base es N/A + u */
-  const u = GW * Math.max(dims.D - (+m.agua.nf), 0);
-  const as = asientoZapata({ estratos: m.estratos, nf: +m.agua.nf, D: dims.D, B: dims.B, L: dims.L, corrida: dims.corrida,
+  const u = GW * Math.max(dims.D - (nfDe(m)), 0);
+  const as = asientoZapata({ estratos: m.estratos, nf: nfDe(m), D: dims.D, B: dims.B, L: dims.L, corrida: dims.corrida,
                              sigma: (x, y) => T.sigma(x, y) + u, smed: T.smed + u, m: EX.m, rapido });
   return { ...as, caso: cs, r, T };
 }
@@ -698,7 +699,7 @@ export function fichaDe(m, dims, V, as, EX) {
     const fs = V.casos.map(c => c.peorH.hund).filter(h => h && h.qh > 0);
     if (fs.length) sadmH = Math.min(...fs.map(h => h.qh / EX.hund));
   }
-  const smedQP = as ? as.T.smed + GW * Math.max(dims.D - (+m.agua.nf), 0) : null;
+  const smedQP = as ? as.T.smed + GW * Math.max(dims.D - (nfDe(m)), 0) : null;
   const sadmA = as && as.sChar > 0 ? smedQP * (EX.asiento / 1000) / as.sChar : null;
   const sadm = [sadmH, sadmA].filter(x => x > 0).reduce((a, b) => Math.min(a, b), Infinity);
   return {
@@ -712,6 +713,6 @@ export function fichaDe(m, dims, V, as, EX) {
     asientoAdmisible: EX.asiento,
     balasto: as && as.sChar > 0 ? Math.round(smedQP / as.sChar) : null,
     estratos: m.estratos.map(s => ({ ...s })),
-    nf: +m.agua.nf,
+    nf: nfDe(m),
   };
 }

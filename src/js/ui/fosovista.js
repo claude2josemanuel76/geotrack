@@ -28,6 +28,10 @@ const ACERO = '#53687A';
 const VIGA = '#9c3d2e';
 const CODAL = '#1f6f4a';
 const COTA = '#2f5f96';
+const PESIMO = '#d0201a';
+/* posición relativa (0..1) del codal k (desde 1) a lo largo del lado que cruza */
+const posRel = (c, k, B, L) => (c.pos && c.pos.length >= k
+  ? c.pos[k - 1] / (c.direccion === 'B' ? L : B) : k / (c.n + 1));
 
 /* ------------------------------------------------------------
    Cámara con picado
@@ -122,10 +126,12 @@ function aceroEnLado(lado, P) {
     const sec = seccionElemento(car.c).pts;
     const hEl = (car.c.h || 160) / 1000;
     const sep = +car.s > 0 ? +car.s : 0.6;
-    const n = Math.max(1, Math.round(lado.lg / sep));
+    /* como en la medición: un carril en cada esquina (la pieza de esquina) y
+       los intermedios a separación igual, lado/⌈lado/s⌉ ≤ s */
+    const n = Math.max(1, Math.ceil(lado.lg / sep - 1e-9));
     const piezas = [];
-    for (let k = 0; k < n; k++) {
-      const u0 = (k + 0.5) * lado.lg / n;
+    for (let k = 1; k < n; k++) {
+      const u0 = k * lado.lg / n;
       /* el patín contra el terreno retenido, como en el cálculo, y el canto
          entero por fuera de la luz libre: B y L son medidas interiores */
       piezas.push(sec.map(([u, w]) => enLado(lado, u0 + u, hEl / 2 - w)));
@@ -140,7 +146,7 @@ function aceroEnLado(lado, P) {
   const orient = (P.modelo && P.modelo.acero && P.modelo.acero.orientacion) || 'intrados';
   const b = Math.max(0.15, ((t && t.b) || 600) / 1000);
   const hEl = ((t && t.h) || 300) / 1000;
-  const n = Math.max(1, Math.round(lado.lg / b));
+  const n = Math.max(1, Math.ceil(lado.lg / b - 1e-9));   // las mismas que la medición
   const k = lado.lg / (n * b);                       // se ajusta para cerrar el lado
   const r = plantaTablestaca(t, n, orient);
   const e = Math.max((t && t.e ? t.e : 9) / 1000, 0.006);
@@ -247,17 +253,17 @@ export function vistaPlanta(R0) {
   /* codales, topando contra la viga */
   (R.codales || []).forEach(c => {
     for (let k = 1; k <= c.n; k++) {
-      const t = k / (c.n + 1);
+      const t = posRel(c, k, B, L);
       /* con el alma vertical, en planta se ve el ancho de ala */
       const an = Math.max(3.5, ((c.perfil && c.perfil.b) || 200) / 1000 * es);
       const celo = c.perfil && c.perfil.familia === 'celosia';
-      /* la plana va en vertical: desde arriba se ve solo su cordón superior;
-         la cuadrada enseña su cara de arriba, con las diagonales */
+      /* tumbada, o cuadrada, desde arriba se ven los dos cordones y las
+         diagonales; la plana de pie enseña solo su cordón de arriba */
+      const dePie = celo && c.pandeo && c.pandeo.dePie;
       const pieza = (x1, y1, x2, y2) => (!celo ? linea(x1, y1, x2, y2, CODAL, an)
-        : c.perfil.forma === 'cuadrada'
-          ? celosiaPlano(x1, y1, x2, y2, Math.max(an, 8), c.perfil.a / 2000 * es,
-                         Math.max(1.4, c.perfil.cordon.b / 1000 * es))
-          : cordonPlanta(x1, y1, x2, y2, Math.max(an, 5)));
+        : dePie ? cordonPlanta(x1, y1, x2, y2, Math.max(5, c.perfil.cordon.h / 1000 * es))
+        : celosiaPlano(x1, y1, x2, y2, Math.max(an, 8), c.perfil.a / 2000 * es,
+                       Math.max(1.4, c.perfil.cordon.b / 1000 * es)));
       if (c.direccion === 'B') {
         const y = py(L * t);
         s += pieza(px(hv), y, px(B - hv), y);
@@ -269,6 +275,40 @@ export function vistaPlanta(R0) {
       }
     }
   });
+
+  /* escuadras de las esquinas, de cara a cara de la viga */
+  (R.escuadras || []).forEach(c => {
+    const d = c.d;
+    const an = Math.max(3.5, ((c.perfil && c.perfil.b) || 200) / 1000 * es);
+    const celo = c.perfil && c.perfil.familia === 'celosia';
+    const pieza = (x1, y1, x2, y2) => (!celo ? linea(x1, y1, x2, y2, CODAL, an)
+      : celosiaPlano(x1, y1, x2, y2, Math.max(an, 8), c.perfil.a / 2000 * es,
+                     Math.max(1.4, c.perfil.cordon.b / 1000 * es)));
+    [[0, 0, 1, 1], [B, 0, -1, 1], [B, L, -1, -1], [0, L, 1, -1]].forEach(([u0, v0, su, sv]) => {
+      s += pieza(px(u0 + su * d), py(v0 + sv * hv), px(u0 + su * hv), py(v0 + sv * d));
+    });
+  });
+
+  /* el punto más desfavorable de la viga, y sus simétricos */
+  const pp = R.vigaElegida && R.vigaElegida.punto;
+  if (pp) {
+    const pts = [[pp.u, pp.v], [B - pp.u, pp.v], [pp.u, L - pp.v], [B - pp.u, L - pp.v]]
+      .filter((q, i, t) => t.findIndex(r => Math.hypot(r[0] - q[0], r[1] - q[1]) < 1e-6) === i);
+    /* sobre el eje de la viga: medio canto hacia dentro del perímetro */
+    const dentro = ([u, v]) => [u + (u < 1e-6 ? hv / 2 : u > B - 1e-6 ? -hv / 2 : 0),
+                                v + (v < 1e-6 ? hv / 2 : v > L - 1e-6 ? -hv / 2 : 0)];
+    pts.map(dentro).forEach(([u, v]) => {
+      s += `<circle cx="${px(u).toFixed(1)}" cy="${py(v).toFixed(1)}" r="9" fill="none" stroke="${PESIMO}" stroke-width="2.2"/>`
+         + `<circle cx="${px(u).toFixed(1)}" cy="${py(v).toFixed(1)}" r="3" fill="${PESIMO}"/>`;
+    });
+    /* el rótulo, fuera del recinto y a la derecha, para no pisar las cifras de los codales */
+    const [u1, v1] = pts.map(dentro).reduce((a, q) => (q[0] > a[0] + 1e-6 || (Math.abs(q[0] - a[0]) < 1e-6 && q[1] < a[1]) ? q : a));
+    const vg = R.vigaElegida;
+    const xr = x0 + bx + sb + 12, yr = py(v1);
+    s += linea(px(u1) + 9, yr, xr - 3, yr, PESIMO, 1.2);
+    s += texto(xr, yr - 2, 'Punto pésimo', PESIMO, 10.5, 'start', 700);
+    s += texto(xr, yr + 11, 'σ ' + f1(vg.s) + ' de ' + f1(vg.sadm) + ' MPa', PESIMO, 10, 'start', 600);
+  }
 
   /* esfuerzos de cada lado, dentro del hueco y junto a su propio lado */
   const lados = R.lados || [];
@@ -305,12 +345,13 @@ export function vistaPlanta(R0) {
   }
   const yNivel = 40 + 14 * (R.codales && R.codales.length ? rotuloCodales(R.codales).length : 0)
                + (R.codales && R.codales.length ? 2 : 0);
-  if (varios) s += texto(W - 14, yNivel, rotuloNivel,
+  const escR = (R.escuadras || [])[0];
+  const yEsc = yNivel + (escR ? 14 : 0);
+  if (escR) s += texto(W - 14, yNivel, 'escuadras a ' + f2(escR.d) + ' m de la esquina'
+    + (escR.perfil ? ' · ' + escR.perfil.nom.replace(/ · .*/, '') : '') + ' · ' + f1(escR.N) + ' kN', CODAL, 10, 'end', 600);
+  if (varios) s += texto(W - 14, yEsc, rotuloNivel,
                          '#3b4a5c', 10, 'end', 600);
-  const pie = lados.length && lados[0].conCodales
-    ? 'Con codales cada lado es viga continua: M = q·s²/10 en el apoyo y q·s²/14 en el vano.'
-    : 'El anillo se resuelve como pórtico cerrado: los lados se empotran entre sí en las esquinas.';
-  s += texto(14, HS - 12, pie + ' El axil de cada lado es el cortante del perpendicular. '
+  s += texto(14, HS - 12, 'El anillo se resuelve como pórtico cerrado, con codales y escuadras como bielas. '
              + 'La viga va por dentro, con el alma horizontal, y los codales topan contra ella.',
              '#66716B', 9);
   return s + '</svg>';
@@ -464,10 +505,11 @@ export function vistaFoso3D(R, m, cam) {
       if (!c.perfil) return;
       if (c.perfil.familia === 'celosia') {
         for (let k = 1; k <= c.n; k++) {
-          const t = k / (c.n + 1);
+          const t = posRel(c, k, B, L);
           const a = c.direccion === 'B' ? [hv, L * t] : [B * t, hv];
           const b = c.direccion === 'B' ? [B - hv, L * t] : [B * t, L - hv];
-          (c.perfil.forma === 'cuadrada' ? celosiaCuadrada3D : celosia3D)(c.perfil, a, b, -zN)
+          (c.perfil.forma === 'cuadrada' ? celosiaCuadrada3D
+            : c.pandeo && c.pandeo.dePie ? celosiaDePie3D : celosia3D)(c.perfil, a, b, -zN)
             .forEach(x => caras.push(x));
         }
         return;
@@ -475,7 +517,7 @@ export function vistaFoso3D(R, m, cam) {
       const sec = seccionDobleTe(c.perfil);
       const dePie = sec.pts.map(([v, w]) => [w, v - sec.h / 2]);
       for (let k = 1; k <= c.n; k++) {
-        const t = k / (c.n + 1);
+        const t = posRel(c, k, B, L);
         /* topan contra la cara vista de la viga, no contra la pared */
         const a = c.direccion === 'B' ? [hv, L * t] : [B * t, hv];
         const b = c.direccion === 'B' ? [B - hv, L * t] : [B * t, L - hv];
@@ -484,6 +526,41 @@ export function vistaFoso3D(R, m, cam) {
           .forEach(x => caras.push(x));
       }
     });
+  });
+
+  /* 7 · escuadras de las esquinas, al nivel de su viga */
+  const marcas = [];
+  niveles.forEach(N => {
+    const zN = Math.min(Math.max(0, +N.z || 0), 0.94 * H);
+    const vg = N.vigaElegida;
+    const hv = vg ? seccionDobleTe(vg.viga).h : 0;
+    (N.escuadras || []).forEach(c => {
+      if (!c.perfil) return;
+      const d = c.d;
+      [[0, 0, 1, 1], [B, 0, -1, 1], [B, L, -1, -1], [0, L, 1, -1]].forEach(([u0, v0, su, sv]) => {
+        const a = [u0 + su * d, v0 + sv * hv], b = [u0 + su * hv, v0 + sv * d];
+        if (c.perfil.familia === 'celosia') {
+          (c.perfil.forma === 'cuadrada' ? celosiaCuadrada3D
+            : c.pandeo && c.pandeo.dePie ? celosiaDePie3D : celosia3D)(c.perfil, a, b, -zN)
+            .forEach(x => caras.push(x));
+          return;
+        }
+        const sec = seccionDobleTe(c.perfil);
+        const dePie = sec.pts.map(([v, w]) => [w, v - sec.h / 2]);
+        const lg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        barra(dePie, a, b, [-(b[1] - a[1]) / lg, (b[0] - a[0]) / lg], -zN, 0, CODAL, 6, 1, 'rgba(10,50,32,.5)')
+          .forEach(x => caras.push(x));
+      });
+    });
+    /* el punto más desfavorable de la viga de este nivel, y sus simétricos */
+    const pp = vg && vg.punto;
+    if (pp) {
+      [[pp.u, pp.v], [B - pp.u, pp.v], [pp.u, L - pp.v], [B - pp.u, L - pp.v]]
+        .filter((q, i, t) => t.findIndex(r => Math.hypot(r[0] - q[0], r[1] - q[1]) < 1e-6) === i)
+        .forEach(([u, v], i) => marcas.push({
+          p: [u + (u < 1e-6 ? hv / 2 : u > B - 1e-6 ? -hv / 2 : 0), v + (v < 1e-6 ? hv / 2 : v > L - 1e-6 ? -hv / 2 : 0), -zN],
+          primero: i === 0, vg, N }));
+    }
   });
 
   /* ---------- proyección ---------- */
@@ -528,6 +605,26 @@ export function vistaFoso3D(R, m, cam) {
              s += `<polygon points="${poly(c.pts)}" fill="${c.fill}" fill-opacity="${c.op}"`
                 + ` stroke="${c.trazo}" stroke-width="0.5" stroke-linejoin="round"/>`;
            });
+
+  /* ---------- punto más desfavorable de la viga ----------
+     Encima de todo, para que no lo tape el terreno: es lo que se busca.
+     Con varios niveles se rotula el de mayor aprovechamiento. */
+  const peorNivel = marcas.reduce((a, x) => (!a || x.vg.aprov > a.vg.aprov ? x : a), null);
+  marcas.forEach(x => {
+    const [cx, cy] = pr(x.p);
+    s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="none" stroke="${PESIMO}" stroke-width="2.4"/>`
+       + `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="${PESIMO}"/>`;
+  });
+  if (peorNivel) {
+    const x = marcas.find(k => k.N === peorNivel.N && k.primero) || peorNivel;
+    const [cx, cy] = pr(x.p);
+    const vg = x.vg, lx = Math.min(Math.max(cx + 18, 20), W - 260), ly = Math.max(cy - 34, 60);
+    s += linea(cx, cy, lx, ly + 4, PESIMO, 1.2);
+    s += texto(lx + 3, ly, 'Punto pésimo' + (niveles.length > 1 ? ' · ' + x.N.nombre : '') + ' · '
+      + (vg.punto.esquina ? 'esquina' : f2(vg.punto.aEsquina) + ' m de la esquina'), PESIMO, 11, 'start', 700);
+    s += texto(lx + 3, ly + 14, 'M ' + f1(vg.punto.M) + ' kN·m · N ' + f1(vg.punto.N) + ' kN · σ '
+      + f1(vg.s) + ' de ' + f1(vg.sadm) + ' MPa', PESIMO, 10, 'start', 600);
+  }
 
   /* ---------- cotas ----------
      Van junto a la arista izquierda del bloque, que es la única vertical que
@@ -679,9 +776,11 @@ export function seccionFoso(R, m) {
          + ` y2="${y.toFixed(1)}" stroke="#2a7fb8" stroke-width="1.3" stroke-dasharray="7 4"/>`
          + `<path d="M${(x1 + 16).toFixed(1)} ${(y - 8).toFixed(1)} l10 0 l-5 8 z" fill="#2a7fb8"/>`;
   };
-  s += nivel(+m.agua.nfT, izq, x(-hEl));
-  s += nivel(+m.agua.nfT, x(Bs + hEl), W - der);
-  if (+m.agua.nfI >= 0) s += nivel(H + +m.agua.nfI, x(0), x(Bs));
+  if (!m.agua.sinAgua) {
+    s += nivel(+m.agua.nfT, izq, x(-hEl));
+    s += nivel(+m.agua.nfT, x(Bs + hEl), W - der);
+    if (+m.agua.nfI >= 0) s += nivel(H + +m.agua.nfI, x(0), x(Bs));
+  }
 
   /* ---------- sobrecarga, a los dos lados ---------- */
   const q = +(m.cargas && m.cargas.q) || 0;
@@ -736,11 +835,18 @@ export function seccionFoso(R, m) {
     const cod = (N.codales || []).find(c => c.direccion === 'B');
     let bajoCodal = 0;                 // lo que baja el codal por debajo del eje, para el rótulo
     if (cod) {
-      const altoC = Math.max(4, pz(((cod.perfil && cod.perfil.h) || 200) / 1000));
+      /* la celosía plana va tumbada: de frente se ve un cordón de canto,
+         con el alma vertical, que tapa al otro */
+      const plana = cod.perfil && cod.perfil.familia === 'celosia' && cod.perfil.forma !== 'cuadrada'
+        && !(cod.pandeo && cod.pandeo.dePie);
+      const altoC = Math.max(4, pz(((plana ? cod.perfil.cordon.h : cod.perfil && cod.perfil.h) || 200) / 1000));
       bajoCodal = altoC / 2;
-      if (cod.perfil && cod.perfil.familia === 'celosia') {
+      if (plana) {
+        s += cordonPlanta(x(hvm), yv, x(Bs - hvm), yv, altoC);
+      } else if (cod.perfil && cod.perfil.familia === 'celosia') {
         s += celosiaPlano(x(hvm), yv, x(Bs - hvm), yv, Math.max(altoC, 8),
-                          cod.perfil.a / 2000 * escX, Math.max(1.4, pz(cod.perfil.cordon.b / 1000)));
+                          cod.perfil.a / 2000 * escX, Math.max(1.4, pz(((cod.perfil.forma === 'cuadrada'
+                            ? cod.perfil.cordon.b : cod.perfil.cordon.h) || 100) / 1000)));
       } else {
         s += `<rect x="${x(hvm).toFixed(1)}" y="${(yv - altoC / 2).toFixed(1)}"`
            + ` width="${((Bs - 2 * hvm) * escX).toFixed(1)}" height="${altoC.toFixed(1)}"`
@@ -845,8 +951,8 @@ function celosiaPlano(x1, y1, x2, y2, ancho, paso, cuerda) {
   return s;
 }
 
-/* El cordón superior de una celosía visto desde arriba: el ancho del perfil
-   tumbado, claro, con sus dos bordes. Así no se confunde con un laminado. */
+/* El cordón de una celosía tumbada visto de frente: el canto del perfil,
+   claro, con sus dos bordes. Así no se confunde con un laminado. */
 function cordonPlanta(x1, y1, x2, y2, ancho) {
   const lg = Math.hypot(x2 - x1, y2 - y1);
   if (!(lg > 0)) return '';
@@ -859,10 +965,49 @@ function cordonPlanta(x1, y1, x2, y2, ancho) {
 
 /**
  * Codal de celosía plana en perspectiva, de a a b en planta y con su eje a
- * la cota zc. La celosía va en vertical: los dos cordones arriba y abajo,
- * con el alma horizontal, y las diagonales alternas en su plano.
+ * la cota zc. La celosía va tumbada: los dos cordones uno a cada lado, con
+ * el alma vertical, y las diagonales alternas en el plano horizontal, sobre
+ * las alas de arriba (y las de abajo, si tiene dos planos).
  */
 function celosia3D(k, a, b, zc) {
+  const out = [];
+  const lg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(lg > 0)) return out;
+  const u = [(b[0] - a[0]) / lg, (b[1] - a[1]) / lg], v = [-u[1], u[0]];
+  const P = (s, vv, w) => [a[0] + u[0] * s + v[0] * vv, a[1] + u[1] * s + v[1] * vv, zc + w];
+  const ch = k.cordon, trazo = 'rgba(10,50,32,.5)';
+  const h0 = k.h / 1000 - 2 * ch.e / 100;
+  /* el cordón, una doble te de pie: su canto en vertical y sus alas en horizontal */
+  const sec = seccionDobleTe({ h: ch.h, b: ch.b, A: ch.A });
+  const dePie = sec.pts.map(([p, q]) => [q, p - sec.h / 2]);
+  [1, -1].forEach(sg => barra(dePie, a, b, v, zc, sg * h0 / 2, CODAL, 6, 1, trazo)
+    .forEach(x => out.push(x)));
+  /* las diagonales, de ala a ala de los cordones, en horizontal */
+  const bd = Math.max(k.diagonal.b / 1000, 0.03);
+  const r = Math.max(h0 / 2 - sec.b / 2, 0.02);
+  const m = Math.max(2, Math.round(lg / (k.a / 2000)));
+  const arriba = sec.h / 2 + bd / 2;
+  const planos = k.planos === 2 ? [arriba, -arriba] : [arriba];
+  planos.forEach(w => {
+    for (let j = 0; j < m; j++) {
+      const s0 = lg * j / m, s1 = lg * (j + 1) / m;
+      const v0 = j % 2 ? r : -r, v1 = -v0;
+      /* normal a la diagonal dentro de su plano, para darle ancho */
+      const ds = s1 - s0, dv = v1 - v0, nd = Math.hypot(ds, dv);
+      const ns = -dv / nd * bd / 2, nv = ds / nd * bd / 2;
+      const esq = (s, vv) => [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+        .map(([p, q]) => P(s + p * ns, vv + p * nv, w + q * bd / 2));
+      extruir(esq(s0, v0), esq(s1, v1), CODAL, 6, 1, trazo).forEach(x => out.push(x));
+    }
+  });
+  return out;
+}
+
+/**
+ * Codal de celosía plana DE PIE en perspectiva: los dos cordones arriba y
+ * abajo, con el alma horizontal, y las diagonales alternas en su plano.
+ */
+function celosiaDePie3D(k, a, b, zc) {
   const out = [];
   const lg = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (!(lg > 0)) return out;

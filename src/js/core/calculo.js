@@ -12,6 +12,9 @@ import { calcularTirantes, kranzAlargando } from './anclaje.js';
 import { calcularCodales } from './codal.js';
 import { calcularAtado } from './atado.js';
 import { abajo, arriba, pareja, minimo } from './formato.js';
+import { SIN_AGUA } from './agua.js';
+import { medicion } from './medicion.js';
+export { SIN_AGUA };
 
 export const GW = 9.81;      // peso específico del agua (kN/m³)
 export const DZ = 0.02;      // paso de integración (m)
@@ -404,8 +407,14 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
    Método simple de las bielas: cada apoyo recoge el empuje comprendido entre
    los puntos medios de los vanos contiguos; el tramo inferior llega al fondo
    de excavación. Es el reparto que se emplea habitualmente para dimensionar
-   codales y vigas riostras en excavaciones apuntaladas por fases. */
-export function repartoTributario(P, inp) {
+   codales y vigas riostras en excavaciones apuntaladas por fases.
+   Con rotula (el foso), el tramo entre el último apoyo y el fondo se toma
+   como vano simplemente apoyado entre ese apoyo y una rótula en el fondo de
+   la excavación: el apoyo recoge el empuje de ese tramo ponderado por
+   (H − z)/(H − z_apoyo) y el resto lo lleva el terreno bajo el fondo. Es la
+   hipótesis habitual de los métodos de presión aparente; sin ella el único
+   nivel de un recinto cargaba con todo el empuje de la altura excavada. */
+export function repartoTributario(P, inp, rotula = false) {
   const ap = inp.apoyos;
   if (!ap.length) return [];
   const lim = [0];
@@ -414,8 +423,13 @@ export function repartoTributario(P, inp) {
   return ap.map((a, i) => {
     const i1 = Math.round(lim[i] / DZ), i2 = Math.min(Math.round(lim[i + 1] / DZ), P.n - 1);
     let R = 0;
-    for (let k = i1; k <= i2; k++) R += (P.pa[k] + P.uw[k]) * DZ;
-    return { z: a.z, tipo: a.tipo, R, desde: lim[i], hasta: lim[i + 1] };
+    const ult = rotula && i === ap.length - 1 && inp.H > a.z + 1e-6;
+    const ia = Math.round(a.z / DZ);
+    for (let k = i1; k <= i2; k++) {
+      const f = ult && k > ia ? Math.max(0, (inp.H - k * DZ) / (inp.H - a.z)) : 1;
+      R += (P.pa[k] + P.uw[k]) * DZ * f;
+    }
+    return { z: a.z, tipo: a.tipo, R, desde: lim[i], hasta: lim[i + 1], rotula: !!(rotula && i === ap.length - 1) };
   });
 }
 
@@ -807,7 +821,7 @@ function igualarEnfoque1(modelo, mc, c1, c2, opciones) {
     mayor hinca. Cumplir exige cumplir en las dos. */
 function envolventeEnfoque1(c1, c2, originales = [c1, c2]) {
   const falla = R => !R || !R.gob ? 99
-    : R.dic.R.filter(x => !x.els && !x.info && !x.off && !x.ok).length;
+    : R.dic.R.filter(x => !x.els && !x.info && !x.off && !x.recom && !x.ok).length;
   const prof = R => (R && R.D) || 0;
   /* a igualdad de incumplimientos, la que pedía más hinca por sí misma */
   const [o1, o2] = originales;
@@ -1005,7 +1019,9 @@ export function dictamen(R) {
   if (carril) {
     /* Aplicabilidad. Entre carriles no se entiba: el terreno tiene que
        sostenerse solo, por arqueo entre perfiles. Eso lo hace un suelo
-       cohesivo y no lo hace un granular, ni ningún suelo con agua. */
+       cohesivo y no lo hace un granular, ni ningún suelo con agua.
+       Son recomendaciones (recom): se enseñan, pero no entran en el
+       veredicto. Lo decide quien proyecta, que puede entibar entre perfiles. */
     const hastaFondo = [];
     let zz = 0;
     for (const L of R.estratos) {
@@ -1018,18 +1034,22 @@ export function dictamen(R) {
         ? 'hay ' + granulares.length + ' estrato' + (granulares.length > 1 ? 's' : '')
           + ' no cohesivo sobre el fondo: ' + granulares.map(x => x.n).join(', ')
         : 'todos los estratos sobre el fondo son cohesivos',
-      e: 'cohesivo en toda la altura libre', ok: granulares.length === 0,
-      n: 'Sin entibación el terreno salva el vano entre ' + nPl + ' por arqueo, '
-       + 'cosa que un granular no hace' });
+      e: 'cohesivo en toda la altura libre', ok: granulares.length === 0, recom: true,
+      n: granulares.length
+        ? 'Recomendación: en suelos granulares no se recomienda el uso de ' + nPl + ' sin entibación; '
+          + 'sin ella el terreno no salva el vano entre ' + nPl + ' por arqueo. Conviene tablestaca o entibar entre ' + nPl
+        : 'Sin entibación el terreno salva el vano entre ' + nPl + ' por arqueo, cosa que un granular no hace' });
 
     const aguaEnAltura = inp.nfT < inp.H - 0.01;
     L.push({ g: 'elemento', c: 'Ausencia de agua',
       v: aguaEnAltura
         ? 'nivel freático a ' + f2(inp.nfT) + ' m, por encima del fondo (' + f2(inp.H) + ' m)'
         : 'sin agua por encima del fondo de excavación',
-      e: 'nivel freático bajo el fondo', ok: !aguaEnAltura,
-      n: 'El agua arrastra el terreno por el hueco entre ' + nPl + ': con nivel freático '
-       + 'en la altura libre la solución no es válida' });
+      e: 'nivel freático bajo el fondo', ok: !aguaEnAltura, recom: true,
+      n: aguaEnAltura
+        ? 'Recomendación: con agua no se recomienda el uso de ' + nPl + '; el agua arrastra el terreno por el hueco '
+          + 'entre ' + nPl + '. Conviene tablestaca, o rebajar el nivel freático bajo el fondo'
+        : 'El agua arrastra el terreno por el hueco entre ' + nPl + ': por eso se pide el nivel freático bajo el fondo' });
 
     const Madm = carril.c.W * R.sadmC / 1000;          // kN·m por elemento
     const okC = carril.M <= Madm * 1.001, [tM, tMa] = pareja(carril.M, Madm, okC, 1);
@@ -1121,7 +1141,8 @@ export function dictamen(R) {
   else if (C.FSsif !== null) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
     ...fsLinea(C.FSsif, EX.sif), n: EX.ref });
   else L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
-    v: 'No procede (sin desnivel de agua)', e: '—', ok: true, n: 'CTE DB SE-C, 6.3.2.2' });
+    v: inp.sinAgua ? 'No procede (sin nivel freático)' : 'No procede (sin desnivel de agua)', e: '—', ok: true,
+    n: inp.sinAgua ? 'El agua no se considera en el cálculo (paso Agua)' : 'CTE DB SE-C, 6.3.2.2' });
   if (C.FSlev !== null) L.push({ g: 'sistema', c: 'Estabilidad del fondo de excavación',
     ...fsLinea(C.FSlev, EX.fon), n: EX.ref });
   /* Equilibrio vertical: la componente descendente del rozamiento del trasdós más el peso
@@ -1197,13 +1218,14 @@ export function dictamen(R) {
       n: 'Aptitud al servicio. El DB SE-C (2.4.3.1) no fija un límite general: debe establecerse en proyecto' });
   }
 
-  const ult = L.filter(x => !x.els && !x.info && !x.off);
+  const ult = L.filter(x => !x.els && !x.info && !x.off && !x.recom);
   const deGrupo = g => ult.filter(x => x.g === g);
   return {
     R: L, C,
     todo: ult.every(x => x.ok),
     serv: L.filter(x => x.els).every(x => x.ok),
     info: L.filter(x => x.info).every(x => x.ok),
+    recomendaciones: L.filter(x => x.recom && !x.ok).map(x => x.n),
     okElemento: deGrupo('elemento').every(x => x.ok),
     okSistema:  deGrupo('sistema').every(x => x.ok),
     EX,
@@ -1214,6 +1236,13 @@ export function dictamen(R) {
    9 · Orquestador: del modelo al resultado completo
    ============================================================ */
 export function calcular(modelo, opciones = {}) {
+  const R = calcularSinMedir(modelo, opciones);
+  /* piezas y acero reales de la pantalla corrida (el foso la rehace con su perímetro) */
+  if (R && R.gob) R.medicion = medicion(R, { cerrado: false, Lm: +R.inp.Lm });
+  return R;
+}
+
+function calcularSinMedir(modelo, opciones = {}) {
   const nor = modelo.normativa || {};
   /* El enfoque 1 obliga a comprobar las dos combinaciones: se calculan
      ambas y se presenta la que gobierna, exigiendo que cumplan las dos. */
@@ -1330,12 +1359,17 @@ function alargarHinca(m, R, opciones) {
   return R2;
 }
 
+
 function calcularUna(m, opciones = {}) {
   const inp = {
     H: +m.geom.H, Lm: +m.geom.Lm, q: +m.cargas.q,
-    nfT: +m.agua.nfT, nfI: +m.agua.nfI,
+    /* «Sin nivel freático» (paso Agua): el agua queda fuera del cálculo. Los
+       niveles se llevan muy por debajo de la punta: sin presiones de agua ni
+       sifonamiento, y los dibujos no la pintan. */
+    sinAgua: !!m.agua.sinAgua,
+    nfT: m.agua.sinAgua ? SIN_AGUA : +m.agua.nfT, nfI: m.agua.sinAgua ? SIN_AGUA : +m.agua.nfI,
     /* el redactor puede decidir no tener en cuenta el sifonamiento (paso Agua) */
-    conSif: m.agua.sif !== false,
+    conSif: !m.agua.sinAgua && m.agua.sif !== false,
     FS: 1.5, gM: +m.acero.gM, fyT: +m.acero.fyT, fyC: +m.acero.fyC,
     alfa: +m.hip.alfa, optMin: !!m.hip.optMin, optGrieta: !!m.hip.optGrieta,
     sMaxAdm: +m.acero.sMax,
@@ -1575,7 +1609,7 @@ function calcularUna(m, opciones = {}) {
   R.mejorCarril = mj || null;
   if (mj) R.despC = winkler(inp, estratos, gob.P, mj.D, 2.1 * mj.c.Ix / mj.s, 1);
 
-  R.tributario = repartoTributario(gob.P, inp)
+  R.tributario = repartoTributario(gob.P, inp, !!opciones.rotulaFondo)
     .map(t => ({ ...t, R: t.R * (inp.gAccion || 1) }));
   R.apoyosProyecto = inp.apoyos.map((a, i) => {
     const w = (gob.tab.E.reacciones || []).find(r => Math.abs(r.z - a.z) < 0.3);

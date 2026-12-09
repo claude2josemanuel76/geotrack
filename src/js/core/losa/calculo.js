@@ -26,6 +26,7 @@ import { planoArmado } from './plano.js';
 import { plantaDe } from './planta.js';
 import { envolventeTrafico, punzonamientoTrafico } from './trafico.js';
 import { abajo, arriba, pareja, minimo } from '../formato.js';
+import { nfDe } from '../agua.js';
 
 const f1 = x => (isFinite(x) ? x.toFixed(1).replace('.', ',') : '∞');
 const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : '∞');
@@ -261,7 +262,7 @@ function distorsion(pil, w) {
 /** Cálculo de la losa con el canto dado. */
 function calcularConCanto(m, op = {}) {
   const EX = exigenciasLosa(m.normativa);
-  const g = plantaDe(m.geom), h = +g.h, D0 = +g.D, nf = +m.agua.nf;
+  const g = plantaDe(m.geom), h = +g.h, D0 = +g.D, nf = nfDe(m);
   const avisos = [];
   const mat = {
     H: hormigon(m.material.hormigon), A: acero(m.material.acero), amb: ambiente(m.material.ambiente),

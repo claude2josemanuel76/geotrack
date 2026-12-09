@@ -6,6 +6,7 @@ import { calcularFoso, pandeoBarra, CODAL_CELOSIA } from '../src/js/core/foso.js
 import { modeloPorDefecto } from '../src/js/core/proyecto.js';
 import { CELOSIAS, VIGAS, celosiaPorNombre, codalPorNombre, vigaPorNombre } from '../src/js/core/catalogos.js';
 import { vistaPlanta, vistaFoso3D, seccionFoso } from '../src/js/ui/fosovista.js';
+import { piezasCelosia, despieceCelosia, hojasPlanosCelosia } from '../src/js/ui/celosiaplano.js';
 
 let fallos = 0, total = 0;
 const ok = (cond, msg) => { total++; if (!cond) { fallos++; console.log('  FALLO:', msg); } };
@@ -36,9 +37,9 @@ const CUADRADAS = () => CELOSIAS.filter(c => c.forma === 'cuadrada');
     [6, 10, 15, 20, 25].forEach(L => ok(crece(lista, c => pandeoCelosia(c, L, sadm, fy).NbRdEf),
       `${forma}s: con ${L} m, cada celosía resiste más que la anterior`));
   });
-  ok(planas.every(c => c.familia === 'celosia' && c.cordon.b > 0 && c.diagonal.t > 0 && c.b === c.cordon.h)
+  ok(planas.every(c => c.familia === 'celosia' && c.cordon.b > 0 && c.cordon.h > 0 && c.diagonal.t > 0 && c.b === c.h)
      && cuadradas.every(c => c.familia === 'celosia' && c.cordon.t > 0 && c.b === c.h),
-    'cada celosía trae sus perfiles completos; vista desde arriba, la plana ocupa el cordón tumbado y la cuadrada su canto');
+    'cada celosía trae sus perfiles completos; vista desde arriba ocupa su ancho, porque la plana va tumbada');
   ok(!VIGAS.some(v => /celos/i.test(v.nom)) && VIGAS.every(v => v.familia !== 'celosia'),
     'las celosías no se mezclan con las vigas del anillo ni con los codales de la pantalla corrida');
   ok(!vigaPorNombre(CELOSIAS[0].nom) && codalPorNombre(CELOSIAS[0].nom) === CELOSIAS[0]
@@ -54,7 +55,7 @@ const CUADRADAS = () => CELOSIAS.filter(c => c.forma === 'cuadrada');
 {
   const c = celosiaPorNombre('Celosía plana P600 · 2 IPE 270');
   const g = geometriaCelosia(c);
-  const h0 = 600 - 2 * 67.5;                                   // mm: el eje del cordón tumbado, a b/2 de la cara
+  const h0 = 600 - 2 * 67.5;                                   // mm: el eje del cordón, a b/2 de la cara (alas en horizontal)
   ok(cerca(g.h0 * 1000, h0), 'h0 = h − 2·e');
   ok(cerca(g.Ieff, 0.5 * (h0 / 10) ** 2 * 45.9), 'Ieff = 0,5·h0²·Ach, con Ach la de un cordón');
   const d = Math.hypot(475, h0);
@@ -63,21 +64,25 @@ const CUADRADAS = () => CELOSIAS.filter(c => c.forma === 'cuadrada');
   const L = 12, N = 600, p = pandeoCelosia(c, L, sadm, fy, N);
   ok(cerca(p.Ncr, Math.PI ** 2 * 210000 * g.Ieff * 1e4 / (L * 1000) ** 2 / 1000), 'Ncr = π²·E·Ieff/L²');
   ok(cerca(p.Sv, 1 * 210000 * 480 * 950 * h0 ** 2 / (2 * d ** 3) / 1000), 'Sv = n·E·Ad·a·h0²/(2·d³), un plano');
-  const MEd = (N * L / 500 + p.Mpp) / (1 - N / p.Ncr - N / p.Sv);
-  ok(cerca(p.enN.MEd, MEd), 'MEd = (N·e0 + Mpp)/(1 − N/Ncr − N/Sv)');
+  const MEd = (N * L / 500) / (1 - N / p.Ncr - N / p.Sv);
+  ok(cerca(p.enN.MEd, MEd), 'tumbada: MEd = N·e0/(1 − N/Ncr − N/Sv), sin el peso, que flecta en vertical');
   ok(cerca(p.enN.Nch, N / 2 + MEd / (h0 / 1000)), 'Nch,Ed = N/2 + MEd/h0');
   ok(cerca(p.enN.Nd, 4 * MEd / L * d / h0), 'Nd = VEd·d/(n·h0) con VEd = 4·MEd/L');
   ok(cerca(p.NbFu, chiCurva(L * 100 / 11.2 / lambda1, 'a') * 45.9 * sadm / 10),
-     'fuera del plano: el cordón con toda la longitud y su eje fuerte, curva a');
+     'en vertical: el cordón con toda la longitud y su eje fuerte, curva a');
+  const Iy = 45.9 * 11.2 ** 2, Wy = 2 * Iy / 27, NcrCh = Math.PI ** 2 * 210000 * Iy * 1e4 / (L * 1000) ** 2 / 1000;
+  const Nch = N / 2 + MEd / (h0 / 1000), Mv = (p.Mpp / 2) / (1 - Nch / NcrCh);
+  ok(cerca(p.Wy, Wy) && cerca(p.enN.Mv, Mv), 'cada cordón lleva la mitad del peso: Mv = (Mpp/2)/(1 − Nch/Ncr,ch)');
+  ok(cerca(p.enN.uFu, Nch / p.NbFu + Mv * 1000 / (Wy * sadm)), 'en vertical: Nch/Nb,Rd + Mv/(Wy·fyd)');
   ok(cerca(p.NbPl, chiCurva(95 / 3.02 / lambda1, 'b') * 45.9 * sadm / 10),
      'en el plano: el cordón entre nudos y su eje débil, curva b');
   /* el axil útil es el que agota la pieza que manda */
   const q = pandeoCelosia(c, L, sadm, fy, p.NbRdEf);
   ok(Math.abs(q.enN.u - 1) < 1e-6, 'con N = NRd, la pieza que manda está justo en su resistencia');
   ok(p.enN.u < 1 === N < p.NbRdEf, 'cumplir con N es lo mismo que N ≤ NRd');
-  ok(q.enN.manda === 'fuera', 'en una celosía plana de 12 m manda el pandeo fuera del plano');
+  ok(q.enN.manda === 'fuera', 'en una celosía plana de 12 m manda el cordón en vertical');
   console.log('2 P600 de 12 m → Ieff', f1(g.Ieff), 'cm⁴ · Ncr', f1(p.Ncr), 'kN · Sv', f1(p.Sv), 'kN · NRd', f1(p.NbRdEf),
-    'kN, manda el cordón', q.enN.manda === 'fuera' ? 'fuera del plano' : 'en su plano');
+    'kN, manda el cordón', q.enN.manda === 'fuera' ? 'en vertical' : 'en horizontal');
 }
 
 /* 2 bis · la cuadrada: cuatro angulares, igual en las dos direcciones */
@@ -115,9 +120,11 @@ const CUADRADAS = () => CELOSIAS.filter(c => c.forma === 'cuadrada');
 }
 
 /* 4 · el foso: la celosía solo entra cuando ningún laminado resiste el pandeo */
+/* q = 30 kPa: con la rótula en el fondo de la excavación, el anillo de un solo nivel recibe
+   menos empuje, y hace falta más sobrecarga para llegar a las celosías */
 const foso = (B, L, H, extra = {}) => {
   const m = modeloPorDefecto();
-  m.tipo = 'foso'; m.geom.H = H; m.cargas.q = 10;
+  m.tipo = 'foso'; m.geom.H = H; m.cargas.q = 30;
   m.foso = { ...m.foso, B, L, zViga: 0.5, arriostramiento: 'codales', nB: 1, nL: 1, ...extra };
   return calcularFoso(m);
 };
@@ -239,15 +246,36 @@ const gM = 1.5;   // el de modeloPorDefecto
   console.log('7 catálogo propio → «Mía 700»', f1(k && k.kg), 'kg/m · «Mía cuadrada»', f1(q && q.kg), 'kg/m · omitidas «Rota» y «Rota cuadrada»');
 }
 
+/* 7 bis · la plana de pie: el canto lleva el peso; fuera del plano, el cordón sin peso */
+{
+  const c = celosiaPorNombre('Celosía plana P600 · 2 IPE 270');
+  const L = 12, N = 600, t = pandeoCelosia(c, L, sadm, fy, N), p = pandeoCelosia(c, L, sadm, fy, N, true);
+  ok(t.tumbada && !t.dePie && p.dePie && !p.tumbada, 'tumbada por defecto; de pie si se pide');
+  ok(cerca(p.enN.MEd, (N * L / 500 + p.Mpp) / (1 - N / p.Ncr - N / p.Sv)), 'de pie: MEd = (N·e0 + Mpp)/(1 − N/Ncr − N/Sv)');
+  ok(cerca(p.enN.uFu, p.enN.Nch / p.NbFu) && p.enN.Mv === 0, 'de pie: fuera del plano, el cordón sin peso');
+  ok(pandeoCelosia(celosiaPorNombre('Celosía cuadrada C600 · 4 L 100×10'), 20, sadm, fy, 0, true).NbRdEf
+     === pandeoCelosia(celosiaPorNombre('Celosía cuadrada C600 · 4 L 100×10'), 20, sadm, fy, 0).NbRdEf, 'a la cuadrada no le afecta');
+  const T = foso(12, 16, 6, { nB: 3, nL: 2 }), P = foso(12, 16, 6, { nB: 3, nL: 2, posCelosia: 'pie' });
+  const lt = T.codales.find(x => x.direccion === 'L'), lp = P.codales.find(x => x.direccion === 'L');
+  ok(lt.pandeo.tumbada && lp.pandeo.dePie && lp.perfil.forma === 'plana' && lp.pandeo.cumple, 'el foso calcula la celosía en la posición elegida');
+  const N2 = foso(6, 8, 6, { niveles: [{ z: 3.5, arriostramiento: 'codales', nB: 1, nL: 1, perfilCodal: CODAL_CELOSIA, posCelosia: 'pie' }] });
+  ok(N2.niveles[1].codales.every(x => x.pandeo.dePie), 'y nivel a nivel');
+  const m = modeloPorDefecto(); m.tipo = 'foso'; m.geom.H = 6; m.cargas.q = 30;
+  m.foso = { ...m.foso, B: 12, L: 16, zViga: 0.5, arriostramiento: 'codales', nB: 3, nL: 2, posCelosia: 'pie' };
+  const pl = vistaPlanta(P), se = seccionFoso(P, m);
+  ok(/stroke-opacity=".38"/.test(pl) && !/NaN/.test(pl + se + vistaFoso3D(P, m)), 'de pie, en planta se ve su cordón de arriba');
+  console.log('7 bis P700 en 16 m → tumbada', f1(lt.pandeo.NbRdEf), 'kN · de pie', f1(lp.pandeo.NbRdEf), 'kN');
+}
+
 /* 8 · los dibujos la pintan como celosía */
 {
   const m = modeloPorDefecto();
-  m.tipo = 'foso'; m.geom.H = 6; m.cargas.q = 10;
+  m.tipo = 'foso'; m.geom.H = 6; m.cargas.q = 30;
   m.foso = { ...m.foso, B: 12, L: 14, zViga: 0.5, arriostramiento: 'codales', nB: 2, nL: 2, perfilCodal: CODAL_CELOSIA };
   const R = calcularFoso(m);
   const pl = vistaPlanta(R), se = seccionFoso(R, m), v3 = vistaFoso3D(R, m);
-  ok(/<polyline/.test(se), 'en la sección, de alzado, se ven las diagonales');
-  ok(/stroke-opacity=".38"/.test(pl), 'en planta, el cordón superior');
+  ok(/stroke-opacity=".38"/.test(se), 'en la sección, de frente, el cordón tumbado de canto');
+  ok(/<polyline/.test(pl), 'en planta, tumbada, se ven los cordones y las diagonales');
   ok(!/NaN/.test(pl + se + v3), 'sin cotas imposibles');
   const R0 = calcularFoso({ ...m, foso: { ...m.foso, perfilCodal: 'HEB 400' } });
   const caras = s => (s.match(/<polygon/g) || []).length;
@@ -256,11 +284,48 @@ const gM = 1.5;   // el de modeloPorDefecto
   const Rc = calcularFoso(mc);
   const plc = vistaPlanta(Rc), sec = seccionFoso(Rc, mc), v3c = vistaFoso3D(Rc, mc);
   ok(Rc.codales.every(c => c.perfil.forma === 'cuadrada'), 'el foso de 24×28 lleva cuadradas');
-  ok(/<polyline/.test(plc) && !/stroke-opacity=".38"/.test(plc), 'en planta, la cuadrada se ve con su celosía, no con un cordón tumbado');
+  ok(/<polyline/.test(plc), 'en planta, la cuadrada se ve con su celosía');
   ok(/<polyline/.test(sec) && !/NaN/.test(plc + sec + v3c), 'en la sección, sus diagonales; sin cotas imposibles');
   const Rl = calcularFoso({ ...mc, foso: { ...mc.foso, perfilCodal: 'HEB 400' } });
   ok(caras(v3c) > caras(vistaFoso3D(Rl, mc)), 'en perspectiva, los cuatro angulares y las diagonales');
   console.log('8 dibujos → plana con', caras(v3), 'caras · cuadrada con', caras(v3c), 'caras');
+}
+
+/* 9 · planos de taller: medidas que cuadran con el cálculo */
+{
+  const modelo = extra => { const m = modeloPorDefecto(); m.tipo = 'foso'; m.geom.H = 6; m.cargas.q = 30;
+    m.foso = { ...m.foso, B: 12, L: 16, zViga: 0.5, arriostramiento: 'codales', nB: 3, nL: 2, ...extra }; return m; };
+  const m = modelo({}), F = calcularFoso(m);
+  const piezas = piezasCelosia(F);
+  ok(piezas.length === 1 && piezas[0].marca === 'CL-1' && piezas[0].c.direccion === 'L', 'una marca por codal de celosía distinto');
+  const { c, x } = piezas[0], g = despieceCelosia(c, x, m);
+  const hV = F.vigaElegida.viga.h;
+  ok(g.Lfab <= c.longitud * 1000 - 2 * hV - 20 && g.Lfab > c.longitud * 1000 - 2 * hV - 30, 'longitud: luz menos vigas y calzos');
+  ok(cerca(g.Lc, g.Lfab - 2 * g.tp) && cerca(g.mitades * g.medio, g.Lc), 'los nudos reparten el cordón entre placas');
+  ok(g.medio <= c.perfil.a / 2 + 1e-9 && g.mitades >= 6, 'el paso no pasa del de cálculo');
+  ok(cerca(g.dEje, Math.hypot(g.medio, g.h0)) && g.dEje <= c.pandeo.d * 1000 + 1e-6, 'la diagonal no es más larga que la calculada');
+  ok(g.lc > 0 && cerca(g.lc, Math.floor(g.dEje - 2 * g.s)), 'corte de la diagonal: entre ejes menos los dos huecos');
+  /* el hueco entre las dos diagonales de un nudo, al menos 20 mm */
+  const w = g.bd / 2, hueco = 2 * (g.s * Math.cos(g.th) - w * Math.sin(g.th));
+  ok(hueco >= 20 - 1e-6, 'las dos diagonales de un nudo no se tocan');
+  ok(g.aw >= 3 && g.aw <= 0.7 * Math.min(g.td, g.tg) + 1e-9, 'garganta entre 3 mm y 0,7 del espesor menor');
+  ok(2 * g.solape * g.aw * g.fvw / 1000 >= g.NdUnion - 1e-6 && g.NdUnion >= c.pandeo.enN.Nd, 'la soldadura resiste lo que la diagonal');
+  ok(cerca(g.fvw, 430 / (Math.sqrt(3) * 0.85 * 1.5)), 'fvw de EN 1993-1-8 con S275 y el γM del proyecto');
+  ok(g.Lg < 2 * g.medio && g.Hg > 0, 'las cartelas de un cordón no se pisan');
+  ok(g.nDiag === g.mitades && g.nCart + g.nCartExt === g.mitades + 1, 'una diagonal por medio recuadro y una cartela por nudo');
+  ok(Math.abs(g.kg / (g.Lfab / 1000) - c.perfil.kg) / c.perfil.kg < 0.08, 'el peso del despiece cuadra con el de catálogo');
+  const hojas = hojasPlanosCelosia(F, m);
+  ok(hojas.length === 1 && /Plano de taller CL-1/.test(hojas[0]) && !/NaN|undefined|Infinity/.test(hojas[0]), 'la hoja sale completa');
+  const P = calcularFoso(modelo({ posCelosia: 'pie' })), hp = hojasPlanosCelosia(P, modelo({ posCelosia: 'pie' }));
+  ok(/de pie/.test(hp[0]) && /Alzado/.test(hp[0]) && !/NaN|undefined/.test(hp[0]), 'de pie: alzado y cartelas sobre el alma');
+  const mc = modelo({ B: 24, L: 28, nB: 1, nL: 1 }); mc.geom.H = 7;
+  const hc = hojasPlanosCelosia(calcularFoso(mc), mc);
+  ok(hc.length === 2 && hc.every(h => /cuadrada/.test(h) && /4 L [0-9]+×[0-9]+/.test(h) && !/NaN|undefined/.test(h)), 'cuadradas: una hoja por dirección');
+  const N2 = calcularFoso(modelo({ niveles: [{ z: 3.5, arriostramiento: 'codales', nB: 3, nL: 2 }] }));
+  ok(piezasCelosia(N2).every(p => /Nivel/.test(p.nivel)), 'con varios niveles, cada marca dice el suyo');
+  ok(!hojasPlanosCelosia(calcularFoso(modelo({ B: 6, L: 8, nB: 1, nL: 1 })), m).length, 'sin celosías, sin planos');
+  console.log('9 taller P700 →', g.Lfab, 'mm ·', g.mitades, '×', f1(g.medio), '· diagonal', g.lc, 'mm · cartela', g.Lg + '×' + g.Hg + '×' + g.tg,
+    '· a' + g.aw, '×', g.solape, '·', Math.round(g.kg), 'kg');
 }
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);

@@ -88,8 +88,8 @@ const PLANTILLA_CELOSIAS = `Catálogo propio de codales de celosía para GeoTrac
 
 Solo sirven como codales del foso. Copia este archivo, quítale el ".txt"
 del final y pon las celosías que tengas en el parque o que alquiles.
-Las planas van en vertical: dos cordones, arriba y abajo, y diagonales
-alternas en su plano. Las cuadradas ("forma": "cuadrada") son cuatro
+Las planas van tumbadas: dos cordones, uno a cada lado, con el alma
+vertical, y diagonales alternas en el plano horizontal. Las cuadradas ("forma": "cuadrada") son cuatro
 angulares en las esquinas con diagonales en las cuatro caras; el programa
 solo las usa cuando ninguna plana cumple. Se comprueban según
 EN 1993-1-1, 6.4.
@@ -101,7 +101,7 @@ EN 1993-1-1, 6.4.
   "celosias": [
     {
       "nom": "EJEMPLO P650",       nombre que verás en la lista
-      "h": 650,                   canto exterior de la celosía (mm)
+      "h": 650,                   ancho exterior de la celosía (mm)
       "a": 1000,                  distancia entre nudos de un mismo cordón (mm)
       "planos": 1,                planos de diagonales: 1 o 2
       "kg": 90,                   kg/m (si no lo pones, se calcula)
@@ -121,11 +121,13 @@ EN 1993-1-1, 6.4.
 }
 
 Del cordón: A, área (cm²); e, distancia de su eje a la cara exterior de
-la celosía (cm); iFuera, radio de giro para el pandeo fuera del plano de
-la celosía, con toda la longitud del codal, e iPlano, para el pandeo en
-su plano entre nudos (cm); sus curvas de pandeo de EN 1993-1-1 (a0, a,
-b, c o d; si no se dicen, c); kg, kg/m. De la diagonal: A (cm²), iv,
-radio de giro mínimo (cm), y kg. h, b y t (mm) solo sirven para dibujar.
+la celosía (cm); iFuera, radio de giro de su eje fuerte, para el pandeo
+en vertical con toda la longitud del codal, e iPlano, el de su eje débil,
+para el pandeo en horizontal entre nudos (cm); sus curvas de pandeo de
+EN 1993-1-1 (a0, a, b, c o d; si no se dicen, c); kg, kg/m; h, canto del
+perfil (mm), que da su módulo resistente para el peso propio. De la
+diagonal: A (cm²), iv, radio de giro mínimo (cm), y kg. b y t (mm) solo
+sirven para dibujar.
 En la cuadrada, cordón y diagonal son angulares: A (cm²); e, distancia del
 centro de gravedad al dorso (cm), que fija el canto entre ejes; iv, radio
 de giro mínimo (cm), y kg.

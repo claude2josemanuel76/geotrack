@@ -175,18 +175,20 @@ export function comprobaciones(cont, lista) {
   cont.appendChild(h);
   lista.forEach(x => {
     const d = document.createElement('div');
-    d.className = 'comprob ' + (x.off ? 'nc' : x.ok ? 'ok' : 'mal');
+    const rec = x.recom && !x.ok;
+    d.className = 'comprob ' + (x.off ? 'nc' : x.ok ? 'ok' : rec ? 'rec' : 'mal');
     const cab = document.createElement('div');
     cab.className = 'cab';
     const mk = document.createElement('span');
-    mk.className = 'marca'; mk.textContent = x.off ? '–' : x.ok ? '✔' : '✖';
+    mk.className = 'marca'; mk.textContent = x.off ? '–' : x.ok ? '✔' : rec ? '!' : '✖';
     const cc = document.createElement('span');
-    cc.className = 'c'; cc.textContent = x.c + (x.els ? ' (servicio)' : '') + (x.off ? ' (no se tiene en cuenta)' : '');
+    cc.className = 'c'; cc.textContent = x.c + (x.els ? ' (servicio)' : '') + (x.off ? ' (no se tiene en cuenta)' : '') + (rec ? ' (recomendación)' : '');
     cab.append(mk, cc);
     const vv = document.createElement('div');
     vv.className = 'v';
-    vv.textContent = x.v + (x.e && x.e !== '—' ? ' · exigido ' + x.e : '');
+    vv.textContent = x.v + (x.e && x.e !== '—' ? (rec ? ' · recomendado ' : ' · exigido ') + x.e : '');
     d.append(cab, vv);
+    if (rec && x.n) { const nn = document.createElement('div'); nn.className = 'v'; nn.textContent = x.n; d.append(nn); }
     cont.appendChild(d);
   });
 }
@@ -246,6 +248,10 @@ export function hacerCalculo() {
     S.R = null; S.F = null;
   }
   S.caducado = false;
+  /* hay pestañas que dependen del resultado (los planos de celosía del foso) */
+  const vistas = S.mod.vistas ? S.mod.vistas() : [];
+  if (vistas.length && !vistas.some(v => v.id === S.vista)) S.vista = vistas[0].id;
+  pintarPestanas();
   pintarVista();
   pintarResultados();
   pintarBotonCalcular();

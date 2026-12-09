@@ -10,6 +10,7 @@
 import { COLOR_GRAN, COLOR_COH } from '../dibujo.js';
 import { textoBarras } from '../../core/muro/seccion.js';
 import { geometriaZapata } from '../../core/zapata/calculo.js';
+import { nfDe } from '../../core/agua.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -93,7 +94,7 @@ export function seccionZapata(m, R, o = {}) {
   });
   s += linea(T.X(xa), T.Y(0), T.X(xb), T.Y(0), '#4f4636', 1.4);
   /* agua */
-  const nf = +m.agua.nf;
+  const nf = nfDe(m);
   if (nf < -yFondo) {
     s += linea(T.X(xa), T.Y(-nf), T.X(xb), T.Y(-nf), AGUA, 1.2, 'stroke-dasharray="7 4"');
     s += texto(T.X(xb) - 4, T.Y(-nf) - 4, `NF ${f2(nf)} m`, { tam: 9.5, anc: 'end', color: AGUA });

@@ -285,13 +285,16 @@ mg.estratos = [{ ...SUELOS.find(s => s.n === 'Arena media densa (SP/SW)'), e: 4 
                { ...SUELOS.find(s => s.n === 'Arcilla dura / marga (CH)'), e: 12 }];
 const Rg = calcular(mg);
 ok(!dicDe(Rg, 'Terreno apto').ok, 'un granular sobre el fondo debería invalidar los carriles');
-ok(!Rg.dic.okElemento, 'el bloque del elemento no puede dar por bueno un granular');
+ok(dicDe(Rg, 'Terreno apto').recom && Rg.dic.okElemento === Rg.dic.R.filter(x => x.g === 'elemento' && !x.recom && !x.els && !x.info && !x.off).every(x => x.ok),
+   'el granular es una recomendación: no entra en el veredicto del elemento');
+ok(Rg.dic.recomendaciones.some(t => /granulares no se recomienda/.test(t)), 'y se recomienda no usar carriles en granulares');
 console.log('24 granular sobre el fondo → no aplicable:', dicDe(Rg, 'Terreno apto').v);
 
 /* 25 · agua por encima del fondo invalida la solución */
 const ma = modeloCarril(); ma.agua.nfT = 1.5;      // H = 3 m
 const Ra = calcular(ma);
-ok(!dicDe(Ra, 'Ausencia de agua').ok, 'con agua en la altura libre no valen carriles');
+ok(!dicDe(Ra, 'Ausencia de agua').ok && dicDe(Ra, 'Ausencia de agua').recom, 'con agua en la altura libre, recomendación de no usar carriles');
+ok(Ra.dic.recomendaciones.some(t => /con agua no se recomienda/.test(t)), 'y el texto lo dice');
 console.log('25 agua a 1,5 m con H = 3 m → no aplicable');
 
 /* 26 · con tablestaca ninguna de las dos objeciones aparece */

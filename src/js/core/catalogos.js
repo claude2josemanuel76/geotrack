@@ -138,8 +138,8 @@ function normalizarCelosia(c, origen, avisos) {
   const diagonal = { nom: String(y.nom || ''), A: num(y.A), iv: num(y.iv),
     kg: num(y.kg) || 0.785 * num(y.A),
     b: num(y.b) || 100 * Math.sqrt(num(y.A) / 19), t: num(y.t) || 10 * Math.sqrt(num(y.A) / 19) };
-  /* h, canto de la celosía (vertical); b, lo que ocupa vista desde arriba */
-  return { nom, serie: c.serie || origen, forma: 'plana', h: num(c.h), b: cordon.h, a: num(c.a),
+  /* va tumbada: h, su ancho, es también lo que ocupa vista desde arriba */
+  return { nom, serie: c.serie || origen, forma: 'plana', h: num(c.h), b: num(c.h), a: num(c.a),
            planos: num(c.planos) === 2 ? 2 : 1,
            cordon, diagonal, kg: num(c.kg) || 0, familia: 'celosia', origen };
 }

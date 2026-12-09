@@ -192,6 +192,7 @@ button.quitar {
 .comprob.ok  .marca { color: var(--verde); }
 .comprob.mal .marca { color: var(--rojo); }
 .comprob.nc  .marca, .comprob.nc .c { color: var(--texto-tenue); }
+.comprob.rec .marca, .comprob.rec .c { color: var(--ambar); }
 .comprob .c { flex: 1; }
 .comprob .v { color: var(--texto-tenue); margin-left: 21px; }
 
@@ -468,6 +469,7 @@ table.tabla-informe.verif td:nth-child(5) { color: var(--texto-tenue); font-size
 table.tabla-informe td.ok { color: var(--verde); font-weight: 700; }
 table.tabla-informe td.mal { color: var(--rojo); font-weight: 700; }
 table.tabla-informe td.nc { color: var(--texto-tenue); font-weight: 700; }
+table.tabla-informe td.rec { color: var(--ambar); font-weight: 700; }
 
 .veredicto-informe {
   padding: 5px 9px; font-weight: 700; border-radius: 2px; margin: 4px 0 2px;
@@ -600,3 +602,8 @@ table.datos.importa td.leido.recomendado { background: #e3f1e6; }
 .nivel-foso { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .nivel-foso .subtitulo { flex: 1; }
 .nivel-foso .accion { padding: 3px 10px; }
+
+/* ---------- planos de taller de las celosías ---------- */
+.hoja ul.nota { margin: 4px 0 0; padding-left: 15px; }
+.hoja ul.nota li { margin: 1px 0; }
+figure.plano-taller { margin: 4px 0 6px; }

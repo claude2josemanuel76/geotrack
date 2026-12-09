@@ -12,6 +12,7 @@ import { plantaDe } from '../../core/losa/planta.js';
 import { tramaSuelo } from '../formas.js';
 import { textoBarras } from '../../core/muro/seccion.js';
 import { huellasDe, galiboDe, largoDe, cargaTotal } from '../../core/losa/vehiculos.js';
+import { nfDe } from '../../core/agua.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -340,7 +341,7 @@ export function seccionLosa(m, R, k, o = {}) {
     s += texto(X(c), Y(zTop + 1.4) - 4, `P${i + 1}`, { tam: 10, anc: 'middle', color: '#1d2733', peso: 700 });
   });
   /* el agua */
-  const nf = +(m.agua || {}).nf;
+  const nf = nfDe(m);
   if (isFinite(nf) && -nf > zFondo && -nf < zArriba) {
     s += `<line x1="${n1(X(s0))}" y1="${n1(Y(-nf))}" x2="${n1(X(s1))}" y2="${n1(Y(-nf))}" stroke="#2f7fd0" stroke-width="1.4" stroke-dasharray="7 4"/>`;
     s += texto(X(s0) + 5, Y(-nf) + 13, `NF ${f2(nf)} m`, { tam: 9.5, color: '#1f5f9f', peso: 600 });

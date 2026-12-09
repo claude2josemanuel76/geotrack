@@ -54,7 +54,7 @@
   <img src="../../src/img/logo.svg" alt="">
   <h1>Manual de usuario de GeoTrack</h1>
   <p class="sub">Muros pantalla y fosos · Muros en voladizo · Losas de cimentación · Zapatas</p>
-  <p>Versión del programa: <b>3.12.3</b> · Edición del manual: diciembre de 2026</p>
+  <p>Versión del programa: <b>3.12.8</b> · Edición del manual: diciembre de 2026</p>
   <p class="pie">© 2026 José Manuel Arnaiz Clemente · Excavaciones y Obras Alpesa S.L.<br>
   Todos los ejemplos de este manual son proyectos inventados para enseñar el programa.</p>
 </section>
@@ -142,7 +142,7 @@ Pulsa <b>Empezar un proyecto nuevo</b> en el que necesites.</p>
 <h3>3.1 Barra superior</h3>
 <table>
   <tr><th>Elemento</th><th>Qué hace</th></tr>
-  <tr><td>Logo y versión</td><td>Te dice qué versión estás usando (por ejemplo, v3.12.3).</td></tr>
+  <tr><td>Logo y versión</td><td>Te dice qué versión estás usando (por ejemplo, v3.12.8).</td></tr>
   <tr><td><span class="boton">Módulos</span></td><td>Vuelve a la pantalla de inicio para cambiar de módulo (también <kbd>Ctrl</kbd>+<kbd>M</kbd>).</td></tr>
   <tr><td>Módulo y obra</td><td>Nombre del módulo activo y nombre de la obra, tal como lo escribes en el paso <b>Obra</b>.</td></tr>
   <tr><td><span class="boton">Calcular · F9</span> / <span class="boton">Calculado</span></td><td>A la derecha. Si cambias algún dato, el botón dice <b>Calcular · F9</b>: los resultados que ves son de los datos anteriores. Púlsalo, o pulsa <kbd>F9</kbd>, para recalcular. Cuando los resultados están al día dice <b>Calculado</b>. En los cálculos que tardan unos segundos (losas con tráfico rodado o con el canto a buscar) dice <b>Calculando…</b> mientras trabaja.</td></tr>
@@ -354,7 +354,7 @@ Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilid
 <table>
   <tr><th>Dato</th><th>Significado</th><th>Ejemplo</th></tr>
   <tr><td>Altura libre H (m)</td><td>Desnivel entre la coronación del terreno retenido y el fondo de la excavación.</td><td>3</td></tr>
-  <tr><td>Longitud de pantalla (m)</td><td>Longitud del tramo en planta. Se usa para el peso total de acero y para las mediciones.</td><td>20</td></tr>
+  <tr><td>Longitud de pantalla (m)</td><td>Longitud del tramo en planta. Se usa para la medición: número de piezas y acero total del tramo. En el foso no se usa: se mide el perímetro.</td><td>20</td></tr>
   <tr><td>Terreno del trasdós</td><td>Horizontal, talud, talud y meseta, o berma, talud y meseta (capítulo 7.5).</td><td>Horizontal</td></tr>
 </table>
 
@@ -370,6 +370,7 @@ Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilid
   <tr><td>Agua bajo el fondo, intradós (m)</td><td>Profundidad del agua bajo el fondo de la excavación, en el lado excavado (con bombeo suele ser 0 o algo más).</td></tr>
 </table>
 <p>La diferencia entre los dos niveles produce flujo bajo la pantalla. Con ella se comprueba el <b>sifonamiento</b>.</p>
+<p><b>Sin nivel freático · no se considera el agua</b>. Marcada, el agua queda fuera del cálculo: sin presiones de agua en el trasdós ni en el intradós, sin sifonamiento («No procede») y sin nivel freático en los dibujos; la nota lo dice. Los niveles escritos se guardan por si la desmarcas, y si traes un estudio geotécnico con nivel freático se desmarca sola. La misma casilla está en los muros (paso Agua) y en las zapatas y las losas (paso Terreno), donde quita también la subpresión.</p>
 <p><b>Tener en cuenta el sifonamiento</b> (marcada por defecto). Desmarcada, el programa sigue calculando y escribiendo el FS frente al sifonamiento, pero solo como información: no cuenta en el veredicto ni alarga la hinca. La línea sale con «–» en el panel y «NO SE TIENE EN CUENTA» en la nota. Si no llegaría a lo exigido, un aviso lo dice. Desmárcala solo si el proyecto lo justifica: agotamiento por fuera del recinto, un estrato impermeable bajo la punta, o agua del intradós por debajo de la punta.</p>
 
 <h4>Paso 5 · Cargas</h4>
@@ -436,7 +437,14 @@ Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilid
 </div>
 
 <h3>8.3 Los resultados</h3>
-<p>El panel tiene dos bloques. <b>La tablestaca</b> (o el carril o el perfil): perfil, profundidad de hinca, longitud total, momento de cálculo y admisible, módulo resistente, peso por m² y acero total. <b>El sistema con el terreno</b>: estabilidad global, sifonamiento, movimiento en cabeza, equilibrio de la pantalla, equilibrio vertical y fondo de excavación. Con apoyos aparecen también los bloques del codal, del tirante y de la viga de atado.</p>
+<p>El panel tiene dos bloques. <b>La tablestaca</b> (o el carril o el perfil): perfil, profundidad de hinca, longitud total, momento de cálculo y admisible, módulo resistente, peso por m² y la medición. <b>El sistema con el terreno</b>: estabilidad global, sifonamiento, movimiento en cabeza, equilibrio de la pantalla, equilibrio vertical y fondo de excavación. Con apoyos aparecen también los bloques del codal, del tirante y de la viga de atado.</p>
+<h4>La medición: piezas y acero reales</h4>
+<p>El número de piezas y el acero son los del caso real, en piezas enteras, nunca por metro ni por cada 100 m. Todas las piezas tienen la misma longitud, H + D.</p>
+<ul>
+  <li><b>Pantalla corrida</b> (con la longitud de pantalla del paso Geometría): carriles o perfiles, ⌈longitud/s⌉ + 1, uno en cada extremo; tablestacas, ⌈longitud/ancho útil⌉.</li>
+  <li><b>Foso</b> (con su perímetro): un carril en cada esquina y, en cada lado, los intermedios a separación igual, lado/⌈lado/s⌉, que nunca pasa de la de cálculo. Con tablestaca, ⌈lado/ancho útil⌉ por lado y una pieza de esquina en cada vértice, pesada como una tablestaca más.</li>
+</ul>
+<p>El panel, la nota y la sección del perfil dan las piezas por lado, la longitud y el peso de cada pieza (kg/m del catálogo × longitud), los metros totales, la superficie de pantalla con tablestaca y el acero total. La planta del foso dibuja exactamente esas piezas.</p>
 <h4>Lo que el programa alarga solo</h4>
 <p>Al dimensionar, la hinca sale del equilibrio de la pantalla. Hay dos comprobaciones del conjunto que también dependen de ella:</p>
 <ul>
@@ -457,7 +465,7 @@ Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilid
 <!-- ============================ 9 ============================ -->
 <section class="capitulo" id="c9">
 <h2><span class="num">9</span>Módulo de hinca: fosos</h2>
-<p>Un foso es un recinto rectangular cerrado de tablestacas con una viga de coronación (anillo) que arriostra la cabeza. Por debajo puedes añadir más anillos, cada uno con sus codales (apartado 9.2). Los codales muy largos pueden ir en celosía (apartado 9.3). Se elige en el paso Obra, <b>Tipo de cálculo: Foso</b>. Los pasos son: Obra, Foso, Terreno, Agua, Cargas, Material y Criterios.</p>
+<p>Un foso es un recinto rectangular cerrado de tablestacas con una viga de coronación (anillo) que arriostra la cabeza. Por debajo puedes añadir más anillos, cada uno con sus codales (apartado 9.2). Los codales muy largos pueden ir en celosía (apartado 9.3). Cómo se calcula el anillo, las escuadras de las esquinas y el punto más desfavorable están en el apartado 9.4. Se elige en el paso Obra, <b>Tipo de cálculo: Foso</b>. Los pasos son: Obra, Foso, Terreno, Agua, Cargas, Material y Criterios.</p>
 
 <h3>9.1 Ejemplo: foso de bombeo</h3>
 <h4>Paso «Foso»: recinto</h4>
@@ -469,6 +477,7 @@ Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilid
   <tr><td>Hay viga de coronación arriostrando la cabeza</td><td>Activa el anillo. Datos: cota de la viga z, fy y perfil.</td></tr>
   <tr><td>Arriostramiento interior · Disposición</td><td><i>Solo el anillo</i> (los lados se empotran en las esquinas) o <i>Codales interiores cruzando el foso, con el alma vertical</i>.</td></tr>
   <tr><td>Codales que cruzan B / L, perfil del codal</td><td>Número de codales en cada dirección y su perfil.</td></tr>
+  <tr><td>Escuadras en las esquinas, a (m) de la esquina</td><td>Distancia desde la esquina a la que la escuadra a 45° se apoya en cada lado; 0 sin escuadras. Con su <b>Perfil de la escuadra</b>, automático o elegido (apartado 9.4).</td></tr>
 </table>
 <p>Los demás pasos (Terreno, Agua, Cargas, Material, Criterios) son iguales que en la pantalla (capítulo 8).</p>
 <div class="dos">
@@ -491,7 +500,7 @@ Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilid
 <table>
   <tr><th>Cómo lo calcula</th><th></th></tr>
   <tr><td>La pared</td><td>Se calcula con todos los niveles como apoyos. Cuantos más niveles, menos hinca y menos momento en la tablestaca.</td></tr>
-  <tr><td>Carga de cada nivel</td><td>La mayor entre la reacción del modelo de la pared y el reparto por zonas de influencia. Los niveles bajos suelen llevar mucha más carga que la coronación.</td></tr>
+  <tr><td>Carga de cada nivel</td><td>La mayor entre la reacción del modelo de la pared y el reparto por zonas de influencia; en el reparto, el último nivel lleva una rótula en el fondo de la excavación (apartado 9.4). Los niveles bajos suelen llevar mucha más carga que la coronación.</td></tr>
   <tr><td>Cada anillo</td><td>Se dimensiona como el de coronación: viga de reparto, esfuerzos en los lados y codales con su pandeo.</td></tr>
   <tr><td>Acero</td><td>El panel y la nota dan el acero de cada anillo y el total de anillos y de codales.</td></tr>
 </table>
@@ -508,7 +517,7 @@ Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilid
 <p>Un codal largo y cargado no lo resiste ningún perfil laminado: pandea por su eje débil. Para esos casos el programa tiene un catálogo de celosías que solo se usan como codales del foso, nunca como vigas ni en la pantalla corrida.</p>
 <table>
   <tr><th>Forma</th><th>Tipos</th><th>Cómo es</th></tr>
-  <tr><td><b>Plana</b>, la habitual</td><td>P500 a P1200, de 55 a 283 kg/m</td><td>Puesta en vertical: dos cordones IPE (de IPE 200 a IPE 600) arriba y abajo, con el alma horizontal, y diagonales de angular alternas en su plano, sin montantes.</td></tr>
+  <tr><td><b>Plana</b>, la habitual</td><td>P500 a P1200, de 55 a 283 kg/m</td><td>Dos cordones IPE (de IPE 200 a IPE 600) y diagonales de angular alternas en su plano, sin montantes. Va tumbada o de pie, como elijas (abajo).</td></tr>
   <tr><td><b>Cuadrada</b>, último recurso</td><td>C300 a C1400, de 39 a 358 kg/m</td><td>Cuatro angulares en las esquinas (de L 60×6 a L 200×20) y diagonales en las cuatro caras. Solo compensa en codales muy cargados de más de unos 22 m.</td></tr>
 </table>
 <h4>Cuándo la elige el programa</h4>
@@ -519,23 +528,55 @@ Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilid
   <tr><td>Automático · siempre en celosía</td><td>La celosía plana más ligera que cumple, aunque valga un laminado. Si ninguna plana llega, o el codal es corto para ellas, la cuadrada. Si es tan corto que ninguna celosía tiene tres recuadros, va en laminado y se avisa.</td></tr>
   <tr><td>Un perfil o una celosía de la lista</td><td>Se calcula con el elegido. En la lista, las celosías están en sus grupos «Celosías planas» y «Celosías cuadradas · último recurso».</td></tr>
 </table>
+<p>Al lado está <b>Celosía plana del codal</b>, que dice cómo se coloca la plana. Vale para todos los codales de ese nivel que vayan en celosía plana; a los laminados y a las cuadradas no les afecta.</p>
+<table>
+  <tr><th>Posición</th><th>Cómo va y qué la limita</th></tr>
+  <tr><td><b>Tumbada</b>, la de por defecto</td><td>Un cordón a cada lado, con el alma vertical, y las diagonales en horizontal. El ancho de la celosía frena el pandeo horizontal, que es el que no se puede arriostrar. En vertical, cada cordón pandea con todo el codal por su eje fuerte y lleva la mitad del peso propio.</td></tr>
+  <tr><td><b>De pie</b></td><td>Los cordones arriba y abajo, con el alma horizontal, y las diagonales en vertical. El canto lleva el peso propio junto con el pandeo vertical. En horizontal, cada cordón pandea con todo el codal por su eje fuerte, sin peso que lo flecte.</td></tr>
+</table>
+<p>Las dos se calculan; el panel y la nota dicen cuál se ha usado. De pie suele resistir algo más, porque el peso lo lleva toda la celosía y no cada cordón: en el ejemplo de la figura 9.5, la P700 de 18 m da 518 kN tumbada y 565 kN de pie. Si en obra el codal se puede apoyar en vertical en algún punto, tumbada queda del lado seguro.</p>
 <h4>Cómo se comprueba</h4>
-<p>Como barra compuesta en celosía según EN 1993-1-1, 6.4: imperfección L/500 más el peso propio, y momento de segundo orden con la carga crítica de la celosía y la rigidez a cortante de sus diagonales. De ahí salen el axil del cordón más comprimido y el de cada diagonal, que se comprueban a pandeo.</p>
+<p>Como barra compuesta en celosía según EN 1993-1-1, 6.4: imperfección L/500 (más el peso propio si va de pie, o en la cuadrada), y momento de segundo orden con la carga crítica de la celosía y la rigidez a cortante de sus diagonales. De ahí salen el axil del cordón más comprimido y el de cada diagonal, que se comprueban a pandeo.</p>
 <table>
   <tr><th>Pieza</th><th>Comprobación</th></tr>
   <tr><td>Plana · cordón en su plano</td><td>A pandeo entre nudos (longitud a), por su eje débil.</td></tr>
-  <tr><td>Plana · cordón fuera del plano</td><td>A pandeo con toda la longitud del codal, por su eje fuerte, con el axil entero del cordón y sin contar con que el otro cordón lo sujete. Casi siempre es lo que manda. Si el codal se arriostra en horizontal, la comprobación queda del lado seguro.</td></tr>
+  <tr><td>Plana · cordón fuera del plano</td><td>A pandeo con toda la longitud del codal, por su eje fuerte, con el axil entero del cordón y sin contar con que el otro cordón lo sujete. Tumbada, además con el momento de su mitad del peso propio, amplificado por su axil: Nch/Nb,Rd + Mv/(Wy·fyd) ≤ 1. Casi siempre es lo que manda.</td></tr>
   <tr><td>Cuadrada · angular</td><td>Es igual en las dos direcciones y no tiene pandeo fuera del plano. El angular más comprimido, N/4 + MEd/(2·h0), se comprueba entre nudos por su radio de giro mínimo.</td></tr>
   <tr><td>Diagonal</td><td>A pandeo con su longitud y su radio de giro mínimo, con el cortante VEd = 4·MEd/L.</td></tr>
   <tr><td>Axil útil</td><td>El axil del codal con el que la pieza que manda llega justo a su resistencia. El panel lo compara con el axil del codal.</td></tr>
 </table>
 <p>El método necesita tres recuadros como mínimo: la longitud del codal ha de ser al menos tres veces la distancia entre nudos. Si eliges a mano una celosía para un codal más corto, el programa avisa. No se comprueban las uniones de las diagonales ni las placas de testa; el peso de cada celosía lleva un 10 % más por ellas.</p>
-<figure><img src="img/foso-celosia-3d.png" alt=""><figcaption>Figura 9.5 · Foso de 12 × 16 m con 3 codales que cruzan B y 2 que cruzan L. Los de 12 m van en HEB 360. Ningún laminado resiste los de 16 m, que van en la celosía plana P700 (2 IPE 330). En el panel, el codal con su axil útil, el cordón en su plano, el cordón fuera del plano y la diagonal.</figcaption></figure>
+<figure><img src="img/foso-celosia-3d.png" alt=""><figcaption>Figura 9.5 · Foso de 12 × 18 m con 3 codales que cruzan B y 2 que cruzan L. Los de 12 m van en HEB 280. Ningún laminado resiste los de 18 m, que van en la celosía plana P700 (2 IPE 330) tumbada. En el panel, el codal con su axil útil, el cordón en horizontal entre nudos, el cordón en vertical con su peso y la diagonal.</figcaption></figure>
 <figure><img src="img/foso-celosia-nota.png" alt=""><figcaption>Figura 9.6 · La nota de cálculo detalla cada codal de celosía: por qué se ha elegido, la sección, la geometría, el peso, el momento de segundo orden y cada pieza con su pandeo.</figcaption></figure>
-<figure><img src="img/foso-celosia-cuadrada-seccion.png" alt=""><figcaption>Figura 9.7 · Foso de 24 × 28 m con un solo codal en cada dirección, de 24 y 28 m y unos 3200 y 2750 kN. Ni los laminados ni las planas llegan y el programa va, como último recurso, a la celosía cuadrada C1400 (4 L 200×20).</figcaption></figure>
+<figure><img src="img/foso-celosia-cuadrada-seccion.png" alt=""><figcaption>Figura 9.7 · Foso de 24 × 28 m con un solo codal en cada dirección, de 24 y 28 m y unos 1860 y 1475 kN. El de 24 m va en la plana P1200 (2 IPE 600); para el de 28 m no llega ninguna plana y el programa va, como último recurso, a la celosía cuadrada C1000 (4 L 150×15).</figcaption></figure>
 <figure><img src="img/foso-celosia-cuadrada-panel-3d.png" alt=""><figcaption>Figura 9.8 · El mismo foso: en el panel, el angular entre nudos y la diagonal de cada codal, y el aviso del último recurso; en la perspectiva, los cuatro angulares y las diagonales de las cuatro caras.</figcaption></figure>
 
-<h3>9.4 Vistas del foso</h3>
+<h4>Planos de taller</h4>
+<p>Cuando algún codal va en celosía aparece la vista <b>Planos de celosía</b>, con una hoja por cada celosía distinta (CL-1, CL-2…), lista para fabricar: planta partida por el centro con el reparto de nudos y la longitud de fabricación, sección por un recuadro, detalle del nudo con la cartela y las soldaduras, placa de testa, datos de fabricación y despiece con pesos. Las mismas hojas van al final de la nota de cálculo como anejo.</p>
+<figure><img src="img/foso-celosia-taller.png" alt=""><figcaption>Figura 9.9 · Plano de taller CL-1 de la celosía P700 del ejemplo de la figura 9.5.</figcaption></figure>
+
+<h3>9.4 El anillo: pórtico cerrado, escuadras y punto más desfavorable</h3>
+<p>La viga de cada nivel se calcula como un <b>pórtico cerrado</b>: un marco rectangular cargado hacia dentro con la carga q de la pared en sus cuatro lados, con los codales y las escuadras como bielas que unen dos puntos del marco. Cada lado ve así sus apoyos reales y la continuidad con los lados perpendiculares y sus codales; el momento en las esquinas y el axil de cada lado salen del equilibrio del conjunto, y el axil de cada codal y de cada escuadra es el que le da el marco.</p>
+<table>
+  <tr><th>Qué</th><th>Cómo</th></tr>
+  <tr><td>Carga q del anillo</td><td>La mayor de dos: la reacción del apoyo en el modelo de interacción suelo-pared y el reparto por áreas tributarias. En el reparto, el tramo entre el último nivel y el fondo de la excavación se toma como un vano entre ese nivel y una rótula en el fondo: el nivel recoge su parte y el resto lo lleva el terreno bajo el fondo, como en los métodos de presión aparente. El panel y la nota dan las dos cifras y cuál manda.</td></tr>
+  <tr><td>Comprobación de la viga</td><td>En todo el perímetro, punto a punto: σ = M/Wy + N/(χ·A). χ es el del pandeo en el plano del anillo con el tramo entre apoyos que contiene el punto.</td></tr>
+  <tr><td>Punto más desfavorable</td><td>El de mayor σ. El panel y la nota dicen dónde está (lado, distancia a la esquina y si cae en un codal, en una escuadra o en la esquina), y la planta y la perspectiva lo marcan con un círculo rojo, también en sus simétricos.</td></tr>
+  <tr><td>Codales</td><td>Se dimensionan con el mayor axil de su dirección. Sin escuadras se reparten por igual a lo largo del lado; con escuadras, en vanos iguales entre ellas, para que el vano junto a la escuadra no sea el más largo.</td></tr>
+</table>
+<h4>Escuadras en las esquinas</h4>
+<p>Sin escuadras, el momento máximo del anillo está casi siempre en las esquinas, pongas los codales que pongas. Una escuadra a 45° en cada esquina las rigidiza: se apoya en los dos lados a la distancia <b>a</b> que indiques en «Escuadras en las esquinas, a (m) de la esquina», y mide a·√2. El programa elige el perfil (o usa el que fijes en «Perfil de la escuadra»), lo comprueba a pandeo como un codal, y la dibuja en la planta y en la perspectiva.</p>
+<ul>
+  <li>Distancias habituales: entre un tercio y la mitad del vano entre codales. Con a demasiado pequeño la esquina sigue mandando; demasiado grande y el vano entre la escuadra y la esquina pasa a mandar.</li>
+  <li>Si no caben (más del 45 % del lado corto), se limitan y el programa avisa. Si con tantos codales quedan a menos de 1 m entre las escuadras, también avisa.</li>
+</ul>
+<figure><img src="img/foso-anillo-planta.png" alt=""><figcaption>Figura 9.10 · Foso de 10 × 26 m con 4 codales y escuadras a 3 m. Los codales van en vanos iguales entre las escuadras; el punto pésimo, en rojo, está en el lado largo a 7 m de la esquina, en un codal. En el panel, la carga con su origen, el punto más desfavorable y cada pieza con su axil.</figcaption></figure>
+<div class="dos">
+<figure><img src="img/foso-anillo-3d.png" alt=""><figcaption><b>Perspectiva 3D</b>: las escuadras y el punto pésimo con su M, N y σ.</figcaption></figure>
+<figure><img src="img/foso-anillo-nota.png" alt=""><figcaption><b>Nota de cálculo</b>: origen de la carga y esfuerzos del anillo.</figcaption></figure>
+</div>
+
+<h3>9.5 Vistas del foso</h3>
 <p>Tiene las mismas vistas que la pantalla y una más: <b>Planta del foso</b>, con el recinto, el anillo y los codales a escala.</p>
 <div class="dos">
 <figure><img src="img/foso-vista-planta-del-foso.png" alt=""><figcaption><b>Planta del foso</b></figcaption></figure>
@@ -545,7 +586,7 @@ Da la profundidad de hinca, el perfil, los esfuerzos, la deformada, la estabilid
 <figure><img src="img/foso-vista-estabilidad-global.png" alt=""><figcaption><b>Estabilidad global</b></figcaption></figure>
 <figure><img src="img/foso-vista-seccion-del-perfil.png" alt=""><figcaption><b>Sección del perfil</b></figcaption></figure>
 </div>
-<figure><img src="img/foso-panel-abajo.png" alt=""><figcaption>Figura 9.9 · Resultados del foso: tablestaca, comprobaciones del conjunto y anillo de coronación con sus esfuerzos.</figcaption></figure>
+<figure><img src="img/foso-panel-abajo.png" alt=""><figcaption>Figura 9.11 · Resultados del foso: tablestaca, comprobaciones del conjunto y anillo de coronación con sus esfuerzos.</figcaption></figure>
 </section>
 
 <!-- ============================ 10 ============================ -->
@@ -943,7 +984,7 @@ Los pasos son: Obra, Planta, Terreno, Subsuelo, Cargas, Tráfico, Material y Cri
 <h4>El último estrato tiene 8 m pero la pantalla mide más.</h4>
 <p>Es correcto: el último estrato se prolonga hasta donde haga falta.</p>
 <h4>¿Puedo usar carriles con agua?</h4>
-<p>No. Los carriles y perfiles discretos solo valen en cohesivos sin agua, porque cuentan con el efecto arco del terreno entre elementos. Con agua usa tablestacas.</p>
+<p>No se recomienda. Los carriles y perfiles discretos cuentan con el efecto arco del terreno entre elementos, que solo dan los cohesivos sin agua. Con suelos granulares sobre el fondo o con agua por encima de él, el programa no da «No cumple»: deja las dos líneas «Terreno apto para carriles sin entibación» y «Ausencia de agua» como <b>recomendación</b>, en ámbar, fuera del veredicto, con el consejo de ir a tablestaca, entibar entre carriles o rebajar el nivel freático. La decisión es de quien proyecta.</p>
 <h4>¿Coincide con GEO5?</h4>
 <p>En hinca, con la metodología <b>GEO5 · Diseño de muros pantalla</b>, las diferencias han sido menores del 2 % en los informes de GEO5 comparados. En losas, C1 y C2 se calculan con el mismo método que GEO5 (Kuklík).</p>
 <h4>La losa sale con un canto muy grande.</h4>

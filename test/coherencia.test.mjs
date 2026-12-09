@@ -36,7 +36,7 @@ function pantalla(H, t, agua, apoyos = [], cambia = m => m) {
   return cambia(m) || m;
 }
 const tir = z => ({ z, tipo: 'anclaje', k: 1e5 }), cod = z => ({ z, tipo: 'codal', k: 1e6 });
-const fallan = R => R.dic.R.filter(x => !x.els && !x.info && !x.off && !x.ok).map(x => x.c);
+const fallan = R => R.dic.R.filter(x => !x.els && !x.info && !x.off && !x.recom && !x.ok).map(x => x.c);
 /* la línea no puede decir «FS = 1,50 · ≥ 1,50» y No cumple, ni lo contrario; y si cumple,
    «246,3 kN frente a 246,2 kN» tampoco: lo escrito tiene que decir lo mismo que el veredicto */
 const nume = t => +t.replace(',', '.');
@@ -322,6 +322,22 @@ function contradice(lineas) {
   ok(calcular(viejo).alargada && Math.abs(calcular(migrar(clon(viejo))).D - Rcon.D) < 1e-6, 'sin el campo, se tiene en cuenta');
   ok(modeloHinca().agua.sif === true, 'por defecto, se tiene en cuenta');
   console.log('16 sifonamiento sin tener en cuenta → D', f2(R.D), 'frente a', f2(Rcon.D), '·', sif.v, '· todo', R.dic.todo);
+}
+
+
+/* 17 · «Sin nivel freático»: el agua queda fuera del cálculo */
+{
+  const { calcular: calc17 } = await import('../src/js/core/calculo.js');
+  const { modeloPorDefecto: mpd17 } = await import('../src/js/core/proyecto.js');
+  const m = mpd17(); m.agua.nfT = 1.0; m.agua.nfI = 0;
+  const conAgua = calc17(m);
+  const m2 = mpd17(); m2.agua.nfT = 1.0; m2.agua.nfI = 0; m2.agua.sinAgua = true;
+  const m3 = mpd17(); m3.agua.nfT = 999; m3.agua.nfI = 999; m3.agua.sif = false;
+  const sin = calc17(m2), lejos = calc17(m3);
+  const sif = sin.dic.R.find(x => x.c === 'Sifonamiento en el fondo');
+  ok(sin.inp.sinAgua && !sin.inp.conSif && /sin nivel freático/.test(sif.v), 'sin nivel freático: no procede el sifonamiento');
+  ok(Math.abs(sin.D - lejos.D) < 1e-9 && Math.abs(sin.D - conAgua.D) > 0.05, 'y calcula como si el agua estuviera muy por debajo de la punta');
+  console.log('17 sin nivel freático → D', sin.D.toFixed(2), 'frente a', conAgua.D.toFixed(2), 'con agua a 1 m');
 }
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);

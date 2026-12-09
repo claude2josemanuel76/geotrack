@@ -64,9 +64,13 @@ export function modeloPorDefecto() {
     atado: { usar:true, perfil:null, fy:275 },
     /* Foso de perímetro cerrado. B y L son las luces libres en planta.
        niveles: los niveles de arriostramiento por debajo de la coronación,
-       cada uno { z, arriostramiento, nB, nL, perfil, perfilCodal }. */
+       cada uno { z, arriostramiento, nB, nL, perfil, perfilCodal, posCelosia, escuadra, perfilEscuadra }.
+       escuadra: distancia (m) de la esquina a la que se pone una escuadra a 45°
+       en cada esquina del anillo; 0, sin escuadras. perfilEscuadra, como el del codal.
+       posCelosia: '' (tumbada) o 'pie', la de la celosía plana si el codal la lleva. */
     foso: { B:6.0, L:8.0, zViga:0.30, viga:true, perfil:null, fy:275,
-            arriostramiento:'ninguno', nB:0, nL:0, perfilCodal:null, niveles:[] },
+            arriostramiento:'ninguno', nB:0, nL:0, perfilCodal:null, posCelosia:'',
+            escuadra:0, perfilEscuadra:null, niveles:[] },
     /* marco: cte · asd (factor de seguridad) · lsd (estados límite)
               · ec7 (EN 1997, con enfoque da) · man (criterios del redactor) */
     normativa: { marco:'cte', da:'2', situa:'pt', sensibles:true,

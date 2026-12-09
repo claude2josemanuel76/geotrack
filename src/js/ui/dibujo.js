@@ -124,8 +124,10 @@ export function dibujarSeccion(svg, m, R) {
     el('path', { d: `M${xs} ${y - 8} l10 0 l-5 8 z`, fill: '#2a7fb8' }, g);
     el('line', { x1: xs - 4, y1: y - 8, x2: xs + 14, y2: y - 8, stroke: '#2a7fb8', 'stroke-width': 1.3 }, g);
   };
-  nivelAgua(+m.agua.nfT, izq, xMuro, 'izq');
-  if (+m.agua.nfI >= 0) nivelAgua(H + +m.agua.nfI, xMuro, W - der, 'der');
+  if (!m.agua.sinAgua) {
+    nivelAgua(+m.agua.nfT, izq, xMuro, 'izq');
+    if (+m.agua.nfI >= 0) nivelAgua(H + +m.agua.nfI, xMuro, W - der, 'der');
+  }
 
   /* ---------- sobrecarga ---------- */
   const q = +m.cargas.q || 0;

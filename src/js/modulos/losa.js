@@ -211,16 +211,24 @@ function pasoTerreno(c) {
       + 'arcillas, Cc, e0 y OCR (y Cs, que si falta se toma Cc/6) dan el asiento de consolidación a largo plazo. '
       + 'Un ensayo de carga con placa se introduce en el paso Subsuelo.',
   });
-  const r = rejilla(c);
-  campo(r, 'Nivel freático bajo la superficie (m)', S.m.agua, 'nf', { tipo: 'number', paso: '0.1' });
-  ayuda(c, 'Si el agua queda por encima de la cara inferior de la losa, empuja hacia arriba (subpresión): se descuenta '
-    + 'de la presión sobre el terreno, carga la losa y se comprueba el equilibrio, 0,9·G ≥ U (CTE 7.4.3).').style.marginTop = '8px';
+  const dA = document.createElement('div');
+  dA.style.marginBottom = '8px';
+  casilla(dA, 'Sin nivel freático · no se considera el agua', S.m.agua, 'sinAgua');
+  dA.querySelector('input').addEventListener('change', () => pintarPaso());
+  c.appendChild(dA);
+  if (S.m.agua.sinAgua) ayuda(c, 'El agua queda fuera del cálculo: sin presiones de agua ni subpresión, y sin nivel '
+    + 'freático en los dibujos. Los niveles escritos se guardan por si se vuelve a marcar.');
+  if (!S.m.agua.sinAgua) {
+    campo(rejilla(c), 'Nivel freático bajo la superficie (m)', S.m.agua, 'nf', { tipo: 'number', paso: '0.1' });
+    ayuda(c, 'Si el agua queda por encima de la cara inferior de la losa, empuja hacia arriba (subpresión): se descuenta '
+      + 'de la presión sobre el terreno, carga la losa y se comprueba el equilibrio, 0,9·G ≥ U (CTE 7.4.3).').style.marginTop = '8px';
+  }
   bloqueFichas(c, {
     titulo: 'Terreno de una ficha',
     texto: 'Trae el perfil y el agua de una ficha de cimentación del módulo de zapatas, o su tensión admisible '
       + '(que vale para una cimentación de tamaño parecido: en una losa grande suele mandar el asiento).',
     acciones: [
-      { t: 'Traer el terreno', f: f => traerTerreno(S.m, f, nf => { S.m.agua.nf = nf; }) },
+      { t: 'Traer el terreno', f: f => traerTerreno(S.m, f, nf => { S.m.agua.nf = nf; if (nf < 50) S.m.agua.sinAgua = false; }) },
       { t: 'Usar su σadm', f: f => { if (f.sadm > 0) S.m.normativa.sadm = f.sadm; } },
     ],
   });
@@ -887,7 +895,7 @@ export default {
   /* el nivel freático del estudio, medido desde la superficie */
   aplicarFreatico(f) {
     if (f.ninguno) S.m.agua.nf = Math.max(50, S.m.agua.nf || 0);
-    else if (isFinite(f.v)) S.m.agua.nf = Math.round(f.v * 100) / 100;
+    else if (isFinite(f.v)) { S.m.agua.nf = Math.round(f.v * 100) / 100; S.m.agua.sinAgua = false; }
   },
   textoCatalogos: () => `${SUELOS.length} suelos · ${HORMIGONES.length} hormigones · ${VEHICULOS.length} vehículos`,
 };

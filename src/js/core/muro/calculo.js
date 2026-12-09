@@ -13,6 +13,7 @@ import { armarMuro, medirMuro } from './armado.js';
 import { estabilidadGlobalMuro } from './global.js';
 import { dimensionarMuro } from './dimensionado.js';
 import { abajo, arriba, pareja, minimo } from '../formato.js';
+import { nfDe } from '../agua.js';
 
 /* Coeficientes de las acciones en el armado con el marco CTE: la tabla 2.1
    da γE = 1,6 para la capacidad estructural (1,8 con control de ejecución
@@ -39,7 +40,7 @@ export function exigenciasMuro(n = {}) {
 export function contextoMuro(m, G) {
   const H = hormigon(m.material.hormigon), A = acero(m.material.acero), amb = ambiente(m.material.ambiente);
   return {
-    G, estratos: m.estratos, agua: { nfT: +m.agua.nfT, nfI: +m.agua.nfI },
+    G, estratos: m.estratos, agua: { nfT: nfDe(m, 'nfT'), nfI: nfDe(m, 'nfI') },
     cargas: m.cargas, hip: m.hip,
     mat: { H, A, amb, rec: +m.material.rec || amb.rec, recZ: +m.material.recZ || 50,
            diametros: m.material.diametros, peso: +m.material.peso || 25 },

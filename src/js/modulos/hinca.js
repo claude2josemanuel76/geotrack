@@ -10,13 +10,15 @@
 import { PERFILES, CARRILES, HINCADOS, SUELOS, ACEROS, VIGAS, CELOSIAS } from '../core/catalogos.js';
 import { modeloPorDefecto, migrar, validar, ESQUEMA } from '../core/proyecto.js';
 import { calcular, exigencias, motivoAlargada, explicaAlargada } from '../core/calculo.js';
-import { calcularFoso, CODAL_CELOSIA } from '../core/foso.js';
+import { calcularFoso, CODAL_CELOSIA, describirPunto } from '../core/foso.js';
+import { filasMedicion } from '../core/medicion.js';
 import { dibujarSeccion } from '../ui/dibujo.js';
 import { vista3D } from '../ui/vista3d.js';
 import { vistaPerfil } from '../ui/vistaperfil.js';
 import { vistaEsfuerzos } from '../ui/esfuerzos.js';
 import { circuloPantalla } from '../ui/circulo.js';
-import { generarInforme } from '../ui/informe.js';
+import { generarInforme, hoja } from '../ui/informe.js';
+import { hojasPlanosCelosia } from '../ui/celosiaplano.js';
 import { vistaPlanta, vistaFoso3D, seccionFoso } from '../ui/fosovista.js';
 import { S, $, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, envolver, ayuda,
          seccion, cuerpo, comprobaciones, dato, marcarSucio, alCambiar, pintarPaso,
@@ -106,6 +108,16 @@ function pasoTerreno(c) {
 function pasoAgua(c) {
   titulo(c, 'Niveles freáticos',
     'Profundidad del agua medida desde la coronación en el trasdós y desde el fondo en el intradós.');
+  const d0 = document.createElement('div');
+  d0.style.marginBottom = '10px';
+  casilla(d0, 'Sin nivel freático · no se considera el agua', S.m.agua, 'sinAgua');
+  d0.querySelector('input').addEventListener('change', () => pintarPaso());
+  c.appendChild(d0);
+  if (S.m.agua.sinAgua) {
+    ayuda(c, 'El agua queda fuera del cálculo: sin presiones de agua en el trasdós ni en el intradós, sin '
+      + 'sifonamiento y sin nivel freático en los dibujos. Los niveles escritos se guardan por si se vuelve a marcar.');
+    return;
+  }
   const r = rejilla(c);
   campo(r, 'Nivel freático en trasdós (m)', S.m.agua, 'nfT', { tipo: 'number', paso: '0.1' });
   campo(r, 'Agua bajo el fondo, intradós (m)', S.m.agua, 'nfI', { tipo: 'number', paso: '0.1' });
@@ -584,7 +596,9 @@ function pasoFoso(c) {
       campo(r3, 'Codales que cruzan B', F, 'nB', { tipo: 'number', paso: '1' });
       campo(r3, 'Codales que cruzan L', F, 'nL', { tipo: 'number', paso: '1' });
       campo(r3, 'Perfil del codal', F, 'perfilCodal', { ancho: true, opciones: opcionesCodal() });
+      campoPosCelosia(r3, F);
     }
+    camposEscuadra(r3, F);
   } else {
     const p = document.createElement('p');
     p.className = 'ayuda';
@@ -658,7 +672,8 @@ function nivelesInferiores(c, F) {
     const arriba = Math.max(...zs);
     const z = Math.round(Math.min(arriba + Math.max((H - arriba) / 2, 0.5), H - 0.5) * 10) / 10;
     F.niveles.push({ z, arriostramiento: F.arriostramiento || 'ninguno',
-                     nB: +F.nB || 0, nL: +F.nL || 0, perfil: null, perfilCodal: null });
+                     nB: +F.nB || 0, nL: +F.nL || 0, perfil: null, perfilCodal: null,
+                     posCelosia: F.posCelosia || '', escuadra: +F.escuadra || 0, perfilEscuadra: null });
     F.niveles.sort((a, b) => (+a.z || 0) - (+b.z || 0));
     marcarSucio(); pintarPaso(); alCambiar();
   };
@@ -690,8 +705,29 @@ function nivelesInferiores(c, F) {
       campo(r, 'Codales que cruzan B', x, 'nB', { tipo: 'number', paso: '1' });
       campo(r, 'Codales que cruzan L', x, 'nL', { tipo: 'number', paso: '1' });
       campo(r, 'Perfil del codal', x, 'perfilCodal', { ancho: true, opciones: opcionesCodal() });
+      campoPosCelosia(r, x);
     }
+    camposEscuadra(r, x);
   });
+}
+
+/* Escuadras en las cuatro esquinas del anillo: una biela a 45° que une los dos
+   lados a la distancia dada de la esquina. Acortan el vano de los dos lados y
+   quitan casi todo el momento de esquina. */
+function camposEscuadra(r, x) {
+  campo(r, 'Escuadras en las esquinas, a (m) de la esquina · 0 sin escuadras', x, 'escuadra',
+    { tipo: 'number', paso: '0.25', ancho: true })
+    .addEventListener('change', () => { pintarPaso(); });
+  if (+x.escuadra > 0) campo(r, 'Perfil de la escuadra', x, 'perfilEscuadra', { ancho: true, opciones: opcionesCodal() });
+}
+
+/* Cómo va la celosía plana, si el codal la lleva: tumbada (por defecto) o de pie. */
+function campoPosCelosia(r, x) {
+  if (!CELOSIAS.length) return;
+  campo(r, 'Celosía plana del codal', x, 'posCelosia', { ancho: true, opciones: [
+    ['', 'Tumbada · los cordones a los lados, el ancho frena el pandeo horizontal'],
+    ['pie', 'De pie · los cordones arriba y abajo, el canto lleva el peso propio'],
+  ]});
 }
 
 function pasoNormativa(c) {
@@ -868,7 +904,7 @@ function pintarResultados(p) {
   const esCarril = R.elemento === 'carril';
   const car = R.mejorCarril;
   const nEl = R.familia === 'perfil' ? 'perfil' : 'carril';
-  const H = +S.m.geom.H, Lm = +S.m.geom.Lm;
+  const H = +S.m.geom.H;
 
   const igualada = R.porEnfoque1 && R.verif && R.verif.Dv > R.porEnfoque1.Dpropia + 0.005;
   const dada = R.alargada ? ' (por ' + motivoAlargada({ por: [R.alargada.gobierna] }, true) + ')'
@@ -908,11 +944,9 @@ function pintarResultados(p) {
     const [tMc, tMa] = pareja(car.M, car.c.W * R.sadmC / 1000, car.M <= car.c.W * R.sadmC / 1000 * 1.001, 1);
     dato(b1, 'Momento por ' + nEl, tMc + ' kN·m');
     dato(b1, 'Admisible del ' + nEl, tMa + ' kN·m');
-    dato(b1, 'Número de ' + nEl + 'es', car.nCarr + ' en ' + f1(Lm) + ' m');
-    dato(b1, 'Acero total', (car.kgTot / 1000).toFixed(2).replace('.', ',') + ' t');
+    filasMedicion(R.medicion).forEach(([k, v]) => dato(b1, k, v));
   } else if (R.gob.tab.perfil) {
     const t = R.gob.tab.perfil;
-    const kg = t.peso * (H + R.gob.tab.D) * Lm / 1000;
     dato(b1, 'Tablestaca', t.nom);
     dato(b1, 'Profundidad de hinca D', f2(R.gob.tab.D) + ' m' + dada, true);
     if (R.verif) dato(b1, nNec, f2(R.verif.Dnec) + ' m');
@@ -925,7 +959,7 @@ function pintarResultados(p) {
       + (R.gob.tab.cap.catalogo ? (R.gob.tab.cap.reescalado ? ' (catálogo, llevado a γM)' : ' (catálogo)') : ' (W·fy/γM)'));
     dato(b1, 'Módulo resistente W', t.W + ' cm³/m');
     dato(b1, 'Peso', f1(t.peso) + ' kg/m²');
-    dato(b1, 'Acero total', kg.toFixed(2).replace('.', ',') + ' t');
+    filasMedicion(R.medicion).filter(([k]) => k !== 'Longitud de cada tablestaca').forEach(([k, v]) => dato(b1, k, v));
   }
   comprobaciones(b1, dic.R.filter(x => x.g === 'elemento'));
 
@@ -1066,7 +1100,7 @@ function bloqueFoso(p, F) {
   const niveles = F.niveles && F.niveles.length ? F.niveles : [F];
   const varios = niveles.length > 1;
   const nivelOk = x => !!(x.vigaElegida && x.vigaElegida.cumple)
-    && x.codales.every(c => c.pandeo && c.pandeo.cumple);
+    && [...x.codales, ...(x.escuadras || [])].every(c => c.pandeo && c.pandeo.cumple);
   seccion(p, varios ? 'Los anillos de arriostramiento'
     : (niveles[0].coronacion === false ? 'El anillo de arriostramiento' : 'El anillo de coronación'),
     niveles.every(nivelOk));
@@ -1082,28 +1116,40 @@ function bloqueFoso(p, F) {
       b.appendChild(h);
     }
     dato(b, 'Carga de la pared sobre la viga', f1(x.q) + ' kN/m', true);
+    if (x.carga) dato(b, 'De dónde sale', 'interacción suelo-pared ' + f1(x.carga.Rw) + ' kN/m · tributario'
+      + (x.carga.rotula ? ' con rótula en el fondo ' : ' ') + f1(x.carga.Rt) + ' kN/m · manda '
+      + (x.carga.manda === 'interaccion' ? 'la interacción' : 'el tributario'));
     if (vg) {
       dato(b, varios || x.coronacion === false ? 'Viga de reparto' : 'Viga de coronación', vg.viga.nom, true);
+      if (vg.punto) dato(b, 'Punto más desfavorable', describirPunto(vg.punto, x.escuadra), true);
       dato(b, 'Momento de cálculo', f1(vg.peor.M) + ' kN·m');
-      dato(b, 'Axil de cálculo', f1(vg.peor.N) + ' kN');
+      dato(b, 'Axil de cálculo', f1(vg.peor.N) + ' kN · pandeo con ' + f2(vg.peor.luz) + ' m, χ ' + f2(vg.chi));
       dato(b, 'σ = M/Wy + N/(χ·A)', pareja(vg.s, vg.sadm, vg.cumple, 1).join(' de ') + ' MPa');
       dato(b, 'Aprovechamiento', Math.round(100 * vg.aprov) + ' %');
       dato(b, 'Acero del anillo', f2(x.acero) + ' t');
     }
-    x.lados.forEach(l => dato(b, l.nombre + (l.conCodales ? ' · luz ' + f2(l.luz) + ' m' : ''),
+    x.lados.forEach(l => dato(b, l.nombre + ' · tramo mayor ' + f2(l.luz) + ' m',
       'M ' + f1(l.M) + ' kN·m · N ' + f1(l.N) + ' kN'));
-    x.codales.forEach(c => {
-      dato(b, c.n + (c.n > 1 ? ' codales de ' : ' codal de ') + f2(c.longitud) + ' m'
+    [...x.codales, ...(x.escuadras || [])].forEach(c => {
+      dato(b, c.pieza === 'escuadra'
+          ? '4 escuadras de ' + f2(c.longitud) + ' m, a ' + f2(c.d) + ' m de la esquina' + (c.perfil ? ' · ' + c.perfil.nom : '')
+          : c.n + (c.n > 1 ? ' codales de ' : ' codal de ') + f2(c.longitud) + ' m'
           + (c.perfil ? ' · ' + c.perfil.nom : ''),
         'N ' + (c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1).join(' de ') + ' kN' : f1(c.N) + ' kN'));
       /* la celosía: lo que la agota es el cordón entre nudos o la diagonal */
       const p = c.pandeo, e = p && p.celosia ? p.enN : null;
       if (e && !e.inestable) {
-        const plana = p.forma !== 'cuadrada';
-        dato(b, (plana ? 'Cordón ' : 'Angular ') + c.perfil.cordon.nom + (plana ? ' · en su plano' : '') + ', entre nudos ' + f2(p.a) + ' m',
+        const plana = p.forma !== 'cuadrada', pie = !!p.dePie;
+        dato(b, (plana ? 'Cordón ' : 'Angular ') + c.perfil.cordon.nom
+          + (!plana ? '' : pie ? ' · de pie, en su plano' : ' · tumbada, en horizontal') + ', entre nudos ' + f2(p.a) + ' m',
           'Nch ' + pareja(e.Nch, p.NbPl, e.uPl <= 1.001, 1).join(' de ') + ' kN');
-        if (plana) dato(b, 'Cordón ' + c.perfil.cordon.nom + ' · fuera del plano, ' + f2(c.longitud) + ' m',
+        /* de pie: fuera del plano, el cordón con todo el codal; tumbada,
+           en vertical, además con su mitad del peso */
+        if (plana && pie) dato(b, 'Cordón ' + c.perfil.cordon.nom + ' · fuera del plano, ' + f2(c.longitud) + ' m',
           'Nch ' + pareja(e.Nch, p.NbFu, e.uFu <= 1.001, 1).join(' de ') + ' kN');
+        if (plana && !pie) dato(b, 'Cordón ' + c.perfil.cordon.nom + ' · en vertical, ' + f2(c.longitud) + ' m, con su peso',
+          'Nch ' + f1(e.Nch) + ' kN + M ' + f1(e.Mv) + ' kN·m · '
+          + pareja(e.uFu * 100, 100, e.uFu <= 1.001, 0)[0] + ' %');
         dato(b, 'Diagonal ' + c.perfil.diagonal.nom + ' · ' + f2(p.d) + ' m',
           'Nd ' + pareja(e.Nd, p.NbD, e.uD <= 1.001, 1).join(' de ') + ' kN');
       }
@@ -1123,6 +1169,10 @@ function bloqueFoso(p, F) {
 /* ============================================================
    Pasos e interfaz
    ============================================================ */
+/* La pestaña de los planos de taller solo sale si algún codal va en celosía. */
+const hayCelosias = () => !!(S.F && S.F.ok && (S.F.niveles || [{ codales: S.F.codales || [] }])
+  .some(x => (x.codales || []).some(c => c.pandeo && c.pandeo.celosia)));
+
 const vistasDe = () => (esFoso()
   ? [
       { id: 'planta',    t: 'Planta del foso' },
@@ -1131,6 +1181,7 @@ const vistasDe = () => (esFoso()
       { id: 'esfuerzos', t: 'Esfuerzos y deformada' },
       { id: 'global',    t: 'Estabilidad global' },
       { id: 'perfil',    t: 'Sección del perfil' },
+      ...(hayCelosias() ? [{ id: 'taller', t: 'Planos de celosía' }] : []),
       { id: 'informe',   t: 'Nota de cálculo' },
     ]
   : [
@@ -1158,6 +1209,11 @@ function pintarVista(c) {
       || '<div class="esfuerzos"><p class="ayuda perfil-aviso">Calcula para ver el círculo pésimo de la estabilidad global.</p></div>';
   } else if (S.vista === 'perfil') {
     c.innerHTML = vistaPerfil(S.R);
+  } else if (S.vista === 'taller') {
+    const hojas = esFoso() ? hojasPlanosCelosia(S.F, S.m) : [];
+    c.innerHTML = hojas.length
+      ? '<div class="informe">' + hojas.map(h => hoja(S.m, h)).join('') + '</div>'
+      : '<div class="informe"><p class="ayuda perfil-aviso">Ningún codal del foso va en celosía.</p></div>';
   } else if (S.vista === 'informe') {
     c.innerHTML = generarInforme(S.R, S.m, S.version, S.F);
   } else if (esFoso()) {
@@ -1294,6 +1350,7 @@ export default {
     else if (isFinite(f.v)) {
       S.m.agua.nfT = Math.round(f.v * 100) / 100;
       S.m.agua.nfI = Math.max(0, Math.round((f.v - (+S.m.geom.H || 0)) * 100) / 100);
+      S.m.agua.sinAgua = false;   /* el estudio da agua: no se deja fuera sin que se vea */
     }
   },
   textoCatalogos: () => `${PERFILES.length} tablestacas · ${CARRILES.length} carriles · `

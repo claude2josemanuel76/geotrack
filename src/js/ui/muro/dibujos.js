@@ -12,6 +12,7 @@ import { textoBarras, momentoUltimo } from '../../core/muro/seccion.js';
 import { areaPorMetro } from '../../core/muro/materiales.js';
 import { empujePlano } from '../../core/muro/empujes.js';
 import { abajo } from '../../core/formato.js';
+import { nfDe } from '../../core/agua.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -94,7 +95,7 @@ function terreno(m, G, T, x0, x1, yMinT, y1, col) {
   const xc = xIntrados(G, G.yF);
   s += poli([[T.X(x0), T.Y(G.yF)], [T.X(xc), T.Y(G.yF)], [T.X(G.xF1), T.Y(G.Htot)], [T.X(x0), T.Y(G.Htot)], [T.X(x0), T.Y(G.yF)]], '#ffffff');
   /* agua */
-  const ywT = G.Htot - m.agua.nfT, ywF = G.yF - m.agua.nfI;
+  const ywT = G.Htot - nfDe(m, 'nfT'), ywF = G.yF - nfDe(m, 'nfI');
   const marcaAgua = (xa, xb, y) => {
     if (!(y > yMinT && y < y1)) return '';
     const yy = T.Y(y);

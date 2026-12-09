@@ -44,8 +44,10 @@ const R4 = foso({ B: 6, L: 8 });
 ok(R4.ok, 'el foso 6×8 debería resolverse');
 const ladoL = R4.lados.find(x => Math.abs(x.largo - 8) < 1e-9);
 const ladoB = R4.lados.find(x => Math.abs(x.largo - 6) < 1e-9);
-ok(Math.abs(ladoL.N - R4.q * 6 / 2) < 1e-6, 'el axil del lado largo es q·B/2');
-ok(Math.abs(ladoB.N - R4.q * 8 / 2) < 1e-6, 'el axil del lado corto es q·L/2');
+/* sin codales, el pórtico cerrado da lo de siempre: el cortante del lado perpendicular */
+ok(Math.abs(ladoL.N - R4.q * 6 / 2) < 1e-3 * R4.q * 3, 'el axil del lado largo es q·B/2');
+ok(Math.abs(ladoB.N - R4.q * 8 / 2) < 1e-3 * R4.q * 4, 'el axil del lado corto es q·L/2');
+ok(Math.abs(ladoL.Mesq - momentoEsquina(R4.q, 6, 8)) < 2e-3 * ladoL.Mesq, 'y el momento de esquina, q·(a³+b³)/[12·(a+b)]');
 console.log('4 foso 6×8 → q', f2(R4.q), 'kN/m · axil', f2(ladoL.N), 'y', f2(ladoB.N), 'kN');
 
 /* 5 · arriostrar baja el flector */
@@ -59,7 +61,10 @@ console.log('5 flector → sin codales', f2(Mmax(R4)), '· con 1', f2(Mmax(R5)),
 /* 6 · el esfuerzo del codal es la carga de su banda tributaria */
 const cod = R5.codales.find(c => c.direccion === 'B');
 ok(cod && Math.abs(cod.trib - 8 / 2) < 1e-9, 'la banda tributaria es la luz entre codales');
-ok(cod && Math.abs(cod.N - R5.q * 8 / 2) < 1e-6, 'el axil del codal es q por su banda');
+/* el codal recoge lo que le da el marco: más que su banda (la continuidad con la esquina
+   carga el apoyo central), y nunca más que en una viga continua de dos vanos */
+ok(cod && cod.N >= R5.q * 4 * 0.999 && cod.N <= R5.q * 4 * 1.25 * 1.001, 'el axil del codal está entre q·banda y 1,25·q·banda');
+ok(cod && Math.abs(cod.N - Math.max(...R5.anillo.bielas.filter(b => b.direccion === 'B').map(b => b.N))) < 1e-9, 'y es el de la biela del marco');
 console.log('6 codal que cruza B → banda', f2(cod.trib), 'm · N', f2(cod.N), 'kN');
 
 /* 7 · el codal lleva sección propia, no la de la viga */
@@ -196,6 +201,64 @@ ok(validar(bajo([], { verif: { activa: true, L: 2.5, s: null } })).some(e => e.i
    'en el foso también se valida la longitud de la verificación');
 console.log('14 estabilidad global → D', f2(g2.alargada && g2.alargada.Deq), '(FS', f2(g2.alargada && g2.alargada.FSeq),
   ') alargada a', f2(g2.D), 'm (FS', f2(g2.glob.crit.FS) + ') · verificando L 4,60 → FS', f2(gv.glob.crit.FS));
+
+/* 15 · el anillo como pórtico cerrado, con sus codales y escuadras */
+{
+  const { resolverAnillo } = await import('../src/js/core/anillo.js');
+  const { vistaPlanta, vistaFoso3D } = await import('../src/js/ui/fosovista.js');
+  const mxM = r => r.nudos.reduce((a, p) => (p.M > a.M ? p : a));
+  const c6 = resolverAnillo({ B: 6, L: 6, q: 100 });
+  ok(Math.abs(c6.nudos[0].M - 300) < 0.5 && Math.abs(c6.nudos[0].N - 300) < 0.5, 'cuadrado de 6 m: q·a²/12 en la esquina y q·a/2 de axil');
+  /* recinto largo con codales en una sola dirección: los lados cortos ven el vano
+     extremo del lado largo, no el lado entero */
+  const B = 12.31, L = 34.73, q = 146.83;
+  const r2 = resolverAnillo({ B, L, q, nB: 2 });
+  const esq = r2.nudos.find(p => p.esquina);
+  ok(esq.M < 0.2 * momentoEsquina(q, B, L) && Math.abs(esq.M - momentoEsquina(q, B, L / 3)) < 0.05 * esq.M,
+     'con codales en el lado largo, la esquina ve el vano extremo (≈ q·(a³+b³)/[12(a+b)] con b = L/3)');
+  ok(esq.N < q * L / 2 * 0.6, 'y el lado corto no recibe q·L/2 de axil: los codales se quedan su parte');
+  const sumaCodales = r2.bielas.reduce((t, b) => t + b.N, 0);
+  const cortes = r2.nudos.filter(p => p.esquina && (p.lado === 1 || p.lado === 3));
+  ok(Math.abs(sumaCodales + 2 * esq.N - q * L) < 0.01 * q * L, 'equilibrio del lado largo: codales y esquinas recogen q·L');
+  void cortes;
+  const r6 = resolverAnillo({ B, L, q, nB: 6, esc: 3.5 });
+  const p6 = mxM(r6);
+  ok(r6.nudos.find(p => p.esquina).M < 0.1 * esq.M, 'las escuadras quitan casi todo el momento de esquina');
+  ok(p6.M < 0.3 * mxM(r2).M && r6.bielas.filter(b => b.tipo === 'escuadra').length === 4, 'con 6 codales y escuadras el máximo baja a menos de un tercio');
+  ok(r6.bielas.filter(b => b.tipo === 'escuadra').every(b => Math.abs(b.longitud - 3.5 * Math.SQRT2) < 1e-6 && b.N > 0),
+     'cuatro escuadras a 45°, comprimidas');
+  /* en el foso: punto pésimo, escuadras dimensionadas, dibujos */
+  const R = foso({ B: 8, L: 20, zViga: 0.3, arriostramiento: 'codales', nB: 2, nL: 0 });
+  const RE = foso({ B: 8, L: 20, zViga: 0.3, arriostramiento: 'codales', nB: 2, nL: 0, escuadra: 2 });
+  ok(R.vigaElegida.punto && R.vigaElegida.punto.esquina, 'sin escuadras, el punto pésimo está en la esquina');
+  ok(RE.escuadras.length === 1 && RE.escuadras[0].perfil && RE.escuadras[0].pandeo && RE.escuadras[0].n === 4,
+     'las escuadras llevan perfil y comprobación a pandeo');
+  ok(RE.vigaElegida.s < R.vigaElegida.s || RE.vigaElegida.viga.kg < R.vigaElegida.viga.kg, 'y alivian la viga');
+  ok(!RE.vigaElegida.punto.esquina, 'con escuadras el punto pésimo sale de la esquina');
+  ok(RE.aceroCodales > R.aceroCodales, 'el acero de codales cuenta las escuadras');
+  const Rg = foso({ B: 8, L: 20, arriostramiento: 'codales', nB: 2, escuadra: 6 });
+  ok(Rg.avisos.some(a => /no caben/.test(a)), 'escuadras demasiado lejos de la esquina: aviso y se limitan');
+  const Rc = foso({ B: 8, L: 20, arriostramiento: 'codales', nB: 15, escuadra: 3 });
+  ok(Rc.avisos.some(a => /demasiado juntos/.test(a)), 'demasiados codales entre las escuadras: aviso');
+  /* 16 · hipótesis de carga y reparto de codales */
+  const r5 = resolverAnillo({ B, L, q, nB: 5, esc: 4 });
+  const cb = r5.bielas.filter(b => b.tipo === 'codal').map(b => b.pos).sort((a, b) => a - b);
+  const vanos = [cb[0] - 4, ...cb.slice(1).map((p, i) => p - cb[i]), L - 4 - cb[cb.length - 1]];
+  ok(vanos.every(v => Math.abs(v - (L - 8) / 6) < 1e-6), 'con escuadras, los codales en vanos iguales entre ellas');
+  ok(mxM(r5).M < mxM(resolverAnillo({ B, L, q, nB: 6, esc: 3.5 })).M, 'y 5 codales así trabajan mejor que 6 repartidos en todo el lado');
+  const Rr = foso({ B: 8, L: 20, zViga: 2, arriostramiento: 'codales', nB: 2 });
+  ok(Rr.carga && Rr.carga.rotula && Rr.carga.Rw > 0 && Rr.carga.Rt > 0, 'la carga dice las dos reacciones y la rótula en el fondo');
+  ok(Math.abs(Rr.q - Math.max(Rr.carga.Rw, Rr.carga.Rt)) < 1e-6, 'y se toma la mayor');
+  const Ra = foso({ B: 8, L: 20, zViga: 1, arriostramiento: 'codales', nB: 2 });
+  ok(Ra.carga.Rt !== Rr.carga.Rt, 'con la rótula, el tributario depende de la cota del nivel');
+  const m = modeloPorDefecto(); m.tipo = 'foso'; m.foso = { ...m.foso, B: 8, L: 20, zViga: 0.3, arriostramiento: 'codales', nB: 2, escuadra: 2 };
+  const pl = vistaPlanta(RE), v3 = vistaFoso3D(RE, m);
+  ok(/#d0201a/.test(pl) && /Punto pésimo/.test(pl) && /#d0201a/.test(v3) && /Punto pésimo/.test(v3) && !/NaN/.test(pl + v3),
+     'el punto pésimo se marca en planta y en la perspectiva');
+  console.log('15 anillo 12,31×34,73 con 2 codales → esquina', f2(esq.M), 'kN·m (la fórmula sin codales daba',
+    f2(momentoEsquina(q, B, L)) + ') · 6 codales + escuadras a 3,5 m →', f2(p6.M), 'kN·m · escuadra',
+    f2(r6.bielas.find(b => b.tipo === 'escuadra').N), 'kN');
+}
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 process.exit(fallos ? 1 : 0);

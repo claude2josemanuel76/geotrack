@@ -13,6 +13,7 @@
 import { camaraOrbita, caja, entreCotas, prismaSeccion, escenaSVG } from '../escena3d.js';
 import { tramaSuelo, CAPAS } from '../formas.js';
 import { geometriaZapata } from '../../core/zapata/calculo.js';
+import { nfDe } from '../../core/agua.js';
 
 const HORMIGON = '#b4bac3', PILAR = '#9aa3ad', AGUA = '#4f8fd0';
 const f2 = x => x.toFixed(2).replace('.', ',');
@@ -67,7 +68,7 @@ export function zapata3D(m, R, cam = camaraZapataInicial(), terreno = 'transpare
           { color: CAPAS[i % CAPAS.length], orden, op, tapa: `url(#${TR[i].id})`, trazo: opaco ? 'rgba(90,102,114,.2)' : 'rgba(90,102,114,.08)', trozo: 0.9 }));
       });
     });
-    const zw = -(+m.agua.nf);
+    const zw = -(nfDe(m));
     if (!opaco && zw < 0 && zw > -D - Hs) {
       const q = [[-X, -Y, zw], [X, -Y, zw], [X, Y, zw], [-X, Y, zw]];
       caras.push({ pts: q, nor: [0, 0, 1], fill: AGUA, op: 0.30, orden: 5, trazo: 'rgba(40,90,150,.6)' });

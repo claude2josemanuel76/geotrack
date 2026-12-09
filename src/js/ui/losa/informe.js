@@ -18,6 +18,7 @@ import { corte } from '../../core/losa/cortes.js';
 import { plantaLosa, mapaLosa, planoArmadoLosa, corteLosa, dibujoVehiculo, traficoLosa } from './dibujos.js';
 import { huellasDe, cargaTotal, galiboDe } from '../../core/losa/vehiculos.js';
 import { abajo } from '../../core/formato.js';
+import { nfDe } from '../../core/agua.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -121,7 +122,8 @@ function datosTerreno(R, m) {
             e.nu ? f2(+e.nu) : '—', e.N ? f0(+e.N) : '—', e.dr === 'coh' ? f0(+e.cu) : '—',
             ...(conCc ? [+e.Cc > 0 ? f2(+e.Cc) : '—', +e.e0 > 0 ? f2(+e.e0) : '—', +e.Cc > 0 ? f2(+e.OCR >= 1 ? +e.OCR : 1) : '—'] : [])];
   }), 'numerica ajustada');
-  s += `<p class="nota">Profundidades desde la superficie del terreno; nivel freático a ${f2(+m.agua.nf)} m`
+  s += `<p class="nota">Profundidades desde la superficie del terreno; `
+     + (m.agua && m.agua.sinAgua ? 'no se considera nivel freático, por decisión del redactor' : `nivel freático a ${f2(nfDe(m))} m`)
      + (R.U > 0 ? `, por encima de la cara inferior de la losa: subpresión de hasta ${f1(R.flotacion.u)} kPa, ${f0(R.U)} kN en total.` : '.')
      + '</p>';
   const sb = R.sub;

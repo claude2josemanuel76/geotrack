@@ -13,6 +13,7 @@
 import { plantaTablestaca, seccionElemento, engrosar, envolvente,
          tono } from './formas.js';
 import { ACEROS } from '../core/catalogos.js';
+import { filasMedicion } from '../core/medicion.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -67,6 +68,7 @@ function panelTablestaca(R, t) {
       + (R.gob.tab.cap.catalogo ? ' · de catálogo' : ' · calculado como W·fy/γM')],
     ['Momento de cálculo', f1(R.gob.tab.E.Mmax) + ' kN·m/m'],
     ['Aprovechamiento', f0(100 * R.gob.tab.E.Mmax / Math.max(R.gob.tab.cap.M, 1e-9)) + ' %'],
+    ...filasMedicion(R.medicion),
     ['Catálogo de origen', t.origen || '—'],
   ];
   return armar('Sección de la tablestaca', t.nom, dibujo, filas);
@@ -121,8 +123,7 @@ function panelCarril(R) {
     ['Separación adoptada', f2(mj.s) + ' m'],
     ['Ancho eficaz del pasivo', (R.EX && R.EX.geo5 ? '(1,5·b + 0,5 m)/s ≤ 1' : 'mín(3·b, s)') + ' → factor ' + f2(mj.f)],
     ['Longitud por ' + nEl, f2(mj.L) + ' m'],
-    ['Número de ' + nEl + 'es', f0(mj.nCarr) + ' en ' + f1(R.inp.Lm) + ' m de pantalla'],
-    ['Acero total', f2(mj.kgTot / 1000) + ' t'],
+    ...filasMedicion(R.medicion).filter(([k]) => !/^Longitud de cada/.test(k)),
     ['Catálogo de origen', c.origen || '—'],
   ];
   return armar('Sección del ' + nEl, c.nom, dibujo, filas);

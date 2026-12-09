@@ -241,6 +241,14 @@ function pasoAgua(c) {
   titulo(c, 'Niveles freáticos',
     'Profundidad del agua bajo la coronación en el trasdós, y bajo el terreno de delante en la puntera. '
     + 'Un valor mayor que la altura del muro es que no hay agua.');
+  const dA = document.createElement('div');
+  dA.style.marginBottom = '8px';
+  casilla(dA, 'Sin nivel freático · no se considera el agua', S.m.agua, 'sinAgua');
+  dA.querySelector('input').addEventListener('change', () => pintarPaso());
+  c.appendChild(dA);
+  if (S.m.agua.sinAgua) ayuda(c, 'El agua queda fuera del cálculo: sin presiones de agua ni subpresión, y sin nivel '
+    + 'freático en los dibujos. Los niveles escritos se guardan por si se vuelve a marcar.');
+  if (S.m.agua.sinAgua) return;
   const r = rejilla(c);
   campo(r, 'Agua en el trasdós, bajo la coronación (m)', S.m.agua, 'nfT', { tipo: 'number', paso: '0.1' });
   campo(r, 'Agua delante, bajo el terreno (m)', S.m.agua, 'nfI', { tipo: 'number', paso: '0.1' });
@@ -650,6 +658,7 @@ export default {
       const g = S.m.geom;
       S.m.agua.nfT = Math.round(f.v * 100) / 100;
       S.m.agua.nfI = Math.max(0, Math.round((f.v - ((+g.H || 0) - (+g.hf || 0))) * 100) / 100);
+      S.m.agua.sinAgua = false;   /* el estudio da agua: no se deja fuera sin que se vea */
     }
   },
   textoCatalogos: () => `${SUELOS.length} suelos · ${HORMIGONES.length} hormigones · `

@@ -98,12 +98,18 @@ function pasoTerreno(c) {
     ayuda: 'De arriba abajo, desde la superficie del terreno. φ′, c′ y cu dan el hundimiento y el deslizamiento; E y ν, el '
       + 'asiento (si faltan se estiman del golpeo o de cu); en las arcillas, Cc, e0 y OCR dan la consolidación.',
   });
-  const r = rejilla(c);
-  campo(r, 'Nivel freático bajo la superficie (m)', S.m.agua, 'nf', { tipo: 'number', paso: '0.1' });
+  const dA = document.createElement('div');
+  dA.style.marginBottom = '8px';
+  casilla(dA, 'Sin nivel freático · no se considera el agua', S.m.agua, 'sinAgua');
+  dA.querySelector('input').addEventListener('change', () => pintarPaso());
+  c.appendChild(dA);
+  if (S.m.agua.sinAgua) ayuda(c, 'El agua queda fuera del cálculo: sin presiones de agua ni subpresión, y sin nivel '
+    + 'freático en los dibujos. Los niveles escritos se guardan por si se vuelve a marcar.');
+  if (!S.m.agua.sinAgua) campo(rejilla(c), 'Nivel freático bajo la superficie (m)', S.m.agua, 'nf', { tipo: 'number', paso: '0.1' });
   bloqueFichas(c, {
     titulo: 'Terreno de una ficha',
     texto: 'Trae el perfil y el agua de una ficha guardada en este equipo o importada de un archivo.',
-    acciones: [{ t: 'Traer el terreno', f: f => traerTerreno(S.m, f, nf => { S.m.agua.nf = nf; }) }],
+    acciones: [{ t: 'Traer el terreno', f: f => traerTerreno(S.m, f, nf => { S.m.agua.nf = nf; if (nf < 50) S.m.agua.sinAgua = false; }) }],
   });
 }
 
@@ -396,7 +402,7 @@ export default {
   trasCalcular: () => { if (S.paso === 'geometria') pintarPaso(); },
   aplicarFreatico(f) {
     if (f.ninguno) S.m.agua.nf = Math.max(50, S.m.agua.nf || 0);
-    else if (isFinite(f.v)) S.m.agua.nf = Math.round(f.v * 100) / 100;
+    else if (isFinite(f.v)) { S.m.agua.nf = Math.round(f.v * 100) / 100; S.m.agua.sinAgua = false; }
   },
   textoCatalogos: () => `${SUELOS.length} suelos · ${HORMIGONES.length} hormigones`,
 };
