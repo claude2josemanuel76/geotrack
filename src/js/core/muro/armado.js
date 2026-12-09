@@ -34,7 +34,9 @@ export function esfuerzosAlzado(ctx, fase, paso = 0.02) {
   const { G, cargas } = ctx;
   const E = empujePlano(ctx, 0, G.hz, fase, paso);
   const nod = E.nodos;                                 // de la coronación (s = 0) hacia abajo
-  const out = { s: [], MG: [], MQ: [], VG: [], VQ: [] };
+  /* MC y VC: la parte de MQ y VQ que sale de las cargas de coronación (Hc, Mc), que
+     pueden tener cualquier signo; se separa para la envolvente de las dos caras (GT-03) */
+  const out = { s: [], MG: [], MQ: [], VG: [], VQ: [], MC: [], VC: [] };
   let VG = 0, VQ = 0, MG = 0, MQ = 0;
   const Hc = +cargas.Hc || 0, Mc = +cargas.Mc || 0;
   for (let i = 0; i < nod.length; i++) {
@@ -50,6 +52,7 @@ export function esfuerzosAlzado(ctx, fase, paso = 0.02) {
     out.s.push(s);
     out.MG.push(MG); out.MQ.push(MQ + Hc * s + Mc);
     out.VG.push(VG); out.VQ.push(VQ + Hc);
+    out.MC.push(Hc * s + Mc); out.VC.push(Hc);
   }
   return out;
 }
@@ -139,11 +142,22 @@ export function armarMuro(ctx, fases, EX) {
   const comp = [];
 
   /* --- esfuerzos del alzado: envolvente de las fases --- */
+  /* GT-03 · Envolvente de las dos caras. Las cargas de coronación (MC, VC) son variables
+     y pueden faltar: cuentan solo donde desfavorecen.
+     · Trasdós (momento positivo): γG·MG + γQ·(MQ − MC + máx(MC, 0)).
+     · Cara vista (momento negativo): 1,0·MG + γQ·mín(MC, 0); el empuje es permanente
+       y favorable, y la sobrecarga del trasdós, favorable, puede faltar. */
   const porFase = fases.map(f => esfuerzosAlzado(ctx, f));
   const s = porFase[0].s;
-  const Md = s.map((_, i) => Math.max(...porFase.map(p => EX.gG * p.MG[i] + EX.gQ * p.MQ[i])));
-  const Vd = s.map((_, i) => Math.max(...porFase.map(p => EX.gG * p.VG[i] + EX.gQ * p.VQ[i])));
-  const Mqp = s.map((_, i) => Math.max(...porFase.map(p => p.MG[i] + hip.psi2 * p.MQ[i])));
+  const sinFav = (p, i) => p.MQ[i] - p.MC[i] + Math.max(p.MC[i], 0);
+  const sinFavV = (p, i) => p.VQ[i] - p.VC[i] + Math.max(p.VC[i], 0);
+  const Md = s.map((_, i) => Math.max(...porFase.map(p => EX.gG * p.MG[i] + EX.gQ * sinFav(p, i))));
+  const Vd = s.map((_, i) => Math.max(...porFase.map(p => EX.gG * p.VG[i] + EX.gQ * sinFavV(p, i))));
+  const Mqp = s.map((_, i) => Math.max(...porFase.map(p => p.MG[i] + hip.psi2 * sinFav(p, i))));
+  const MdNeg = s.map((_, i) => Math.min(0, ...porFase.map(p => p.MG[i] + EX.gQ * Math.min(p.MC[i], 0))));
+  const VdNeg = s.map((_, i) => Math.min(0, ...porFase.map(p => p.VG[i] + EX.gQ * Math.min(p.VC[i], 0))));
+  const MqpNeg = s.map((_, i) => Math.min(0, ...porFase.map(p => p.MG[i] + hip.psi2 * Math.min(p.MC[i], 0))));
+  const hayNeg = MdNeg.some(x => x < -1e-6);
   const iB = s.length - 1;
 
   /* --- horizontal del alzado: cuantía mínima total, mitad en cada cara --- */
@@ -177,7 +191,24 @@ export function armarMuro(ctx, fases, EX) {
       candidatos.push({ v: { phi, s: sep, As }, nb });
     }
   }
-  const alz = { s, Md, Vd, Mqp, horiz: horiz0, AsH, rhoH };
+  const alz = { s, Md, Vd, Mqp, MdNeg, VdNeg, MqpNeg, horiz: horiz0, AsH, rhoH };
+
+  /* cara vista con momento negativo: armadura necesaria y fisura en todas las secciones */
+  const frenteNec = phi => {
+    if (!hayNeg) return { As: 0, i: -1 };
+    let peor = { As: 0, i: -1 };
+    for (let i = 0; i <= iB; i++) {
+      if (!(MdNeg[i] < -1e-6)) continue;
+      const t = espesorAlzado(G, s[i]), d = dDe(t, phi);
+      const fl = armaduraFlexion(-MdNeg[i], d, Hc, Ac);
+      const As = fl.ok ? Math.max(fl.As, minimaMecanica(d, Hc, Ac)) : Infinity;
+      if (As > peor.As) peor = { As, i };
+    }
+    return peor;
+  };
+  const frenteFisura = (phi, sep) => !hayNeg || s.every((_, i) => !(MqpNeg[i] < -1e-6)
+    || aberturaFisura(-MqpNeg[i], espesorAlzado(G, s[i]) * 1000, dDe(espesorAlzado(G, s[i]), phi), cBar, phi, sep, Hc).wk <= wmax);
+  const frenteVale = b => !!b && (!hayNeg || (b.As >= frenteNec(b.phi).As - 1e-6 && frenteFisura(b.phi, b.s)));
   if (!candidatos.length) {
     const nb = necesaria(iB, diam[diam.length - 1]);
     alz.ok = false;
@@ -264,6 +295,15 @@ export function armarMuro(ctx, fases, EX) {
     const AsTrasdos = igual.As + (a.refuerzo ? areaPorMetro(vert.phi, a.refuerzo.s) * a.refuerzo.h / G.H : 0);
     const modoF = hip.caraVista || 'auto';
     a.frente = modoF === 'igual' || (modoF === 'auto' && igual.As - menor.As <= 0.15 * AsTrasdos + 1e-6) ? igual : menor;
+    /* GT-03: con momento negativo, la cara vista tiene que resistirlo */
+    if (hayNeg && !frenteVale(a.frente)) {
+      const otra = [igual, menor].find(frenteVale)
+        || elegirBarras(AsF, { diametros: diam, separaciones: familia(1, 0.5, 2), sMax: 30,
+             fisura: (p, sp) => frenteVale({ phi: p, s: sp, As: areaPorMetro(p, sp) }) })
+        || elegirBarras(AsF, { diametros: diam, sMax: 30,
+             fisura: (p, sp) => frenteVale({ phi: p, s: sp, As: areaPorMetro(p, sp) }) });
+      if (otra) a.frente = otra; else a.frenteNoBasta = true;
+    }
     a.horiz = conSep(AsH, familia(1, 2), diam.filter(p => p <= 16)) || horiz0;
     /* coronación: las verticales se doblan en patilla hacia la otra cara y dos redondos
        longitudinales cierran la cabeza en las esquinas de las patillas */
@@ -294,7 +334,8 @@ export function armarMuro(ctx, fases, EX) {
     const lbNec = anclajeConPatilla(vert.phi, Hc, Ac, true, usoAnclaje);
     const lbDisp = inf && sup ? hzmm - recZ - inf.phi - sup.phi / 2 : 0;
     const VRp = inf ? cortanteSinArmadura(inf.d, inf.As, Hc) : 0, VRt = sup ? cortanteSinArmadura(sup.d, sup.As, Hc) : 0;
-    const cumple = !!(inf && sup) && Vd[iB] <= VRd && lbDisp >= lbNec
+    const VRdF = hayNeg ? cortanteSinArmadura(dDe(espesorAlzado(G, s[iB]), a.frente.phi), a.frente.As, Hc) : Infinity;
+    const cumple = !!(inf && sup) && Vd[iB] <= VRd && lbDisp >= lbNec && !a.frenteNoBasta && -VdNeg[iB] <= VRdF
       && (!(G.Lp > 0) || VpD <= VRp) && (!(G.Lt > 0) || VtD <= VRt);
     const kg = inf && sup ? medirMuro(G, { alzado: a, zapata: z }, mat).acero : Infinity;
     const peso = kg * (S < 15 ? 1.04 : 1);
@@ -324,6 +365,37 @@ export function armarMuro(ctx, fases, EX) {
     v: `wk = ${pareja(fis.wk, wmax)[0]} mm (σs = ${Math.round(fis.sigmaS)} MPa)`, e: `≤ ${pareja(fis.wk, wmax)[1]} mm` });
   alz.fisura = fis;
   alz.VRd = el.VRd;
+
+  /* --- GT-03 · cara vista con momento negativo --- */
+  if (hayNeg) {
+    const fr = alz.frente;
+    let peor = null;
+    for (let i = 0; i <= iB; i++) {
+      if (!(MdNeg[i] < -1e-6)) continue;
+      const t = espesorAlzado(G, s[i]), d = dDe(t, fr.phi);
+      const Mu = momentoUltimo(fr.As, d, Hc, Ac);
+      const r = Mu / -MdNeg[i];
+      if (!peor || r < peor.r) peor = { r, i, Mu, d };
+    }
+    const okF = !alz.frenteNoBasta && peor.r >= 1 - 1e-6;
+    comp.push({ g: 'alzado', c: 'Flexión de la cara vista (momento negativo)', ok: okF,
+      v: `Md = ${f1(-MdNeg[peor.i])} kN·m/m a ${f2(s[peor.i])} m de la coronación · Mu = ${f1(peor.Mu)} kN·m/m con ${fr.phi}/${fr.s}`,
+      e: 'Mu ≥ Md' });
+    let wkF = 0;
+    for (let i = 0; i <= iB; i++) if (MqpNeg[i] < -1e-6) {
+      const t = espesorAlzado(G, s[i]);
+      wkF = Math.max(wkF, aberturaFisura(-MqpNeg[i], t * 1000, dDe(t, fr.phi), cBar, fr.phi, fr.s, Hc).wk);
+    }
+    if (MqpNeg.some(x => x < -1e-6)) comp.push({ g: 'alzado', c: 'Fisuración de la cara vista', ok: wkF <= wmax, els: true,
+      v: `wk = ${pareja(wkF, wmax)[0]} mm`, e: `≤ ${pareja(wkF, wmax)[1]} mm` });
+    if (VdNeg[iB] < -1e-6) {
+      const VRdF = cortanteSinArmadura(dDe(espesorAlzado(G, s[iB]), fr.phi), fr.As, Hc);
+      comp.push({ g: 'alzado', c: 'Cortante en la base con momento negativo', ok: -VdNeg[iB] <= VRdF,
+        v: `Vd = ${pareja(-VdNeg[iB], VRdF, undefined, 1).join(' kN/m frente a VRd,c = ')} kN/m`, e: 'sin armadura transversal' });
+    }
+    if (alz.frenteNoBasta) avisos.push('La cara vista no admite armado que resista el momento negativo de las cargas de '
+      + 'coronación con este espesor: hay que engrosar el alzado o reducir esas cargas.');
+  }
 
   /* --- zapata --- */
   const zap = { puntera: { Md: MpD, Vd: VpD, Mqp: MpS }, talon: { Md: MtD, Vd: VtD, Mqp: MtS }, inferior: inf, superior: sup,
