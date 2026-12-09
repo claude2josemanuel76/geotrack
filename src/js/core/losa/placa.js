@@ -403,7 +403,8 @@ export function calcularPlaca(malla, o) {
   const apoyaB = new Uint8Array(bordes.length).fill(1);
 
   let u = null, iter = 0, cambio = true, A = null;
-  while (cambio && iter < 40) {
+  const maxIter = o.maxIter || 60;
+  while (cambio && iter < maxIter) {
     iter++;
     A = factorDe(sis, apoyaGP, apoyaB);
     u = A.resolver(F);
@@ -455,7 +456,9 @@ export function calcularPlaca(malla, o) {
 
   /* factor y sistema, para resolver otras cargas con la misma zona apoyada (el
      tráfico); quien guarde el resultado los suelta, que pesan lo que la banda */
-  return { u, iter, convergido: !cambio, apoyaGP, apoyaB, c1e, c2e,
+  /* GT-07: el error de equilibrio entre la carga y lo que la toma (terreno y pilotes) */
+  const errorEquilibrio = Math.abs(reaccion + reaccionBorde + reaccionApoyos - carga) / Math.max(Math.abs(carga), 1e-9);
+  return { u, iter, convergido: !cambio, errorEquilibrio, apoyaGP, apoyaB, c1e, c2e,
            despegue: Atot > 0 ? Asep / Atot : 0, nu, D: o.D, F,
            reaccion: reaccion + reaccionBorde + reaccionApoyos, reaccionBorde, reaccionApoyos, reaccionesApoyo,
            reaccionTerreno: reaccion + reaccionBorde, carga,

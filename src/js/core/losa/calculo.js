@@ -211,11 +211,22 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       pts.push({ x: p.x - p.bx / 2 + (i + 0.5) * p.bx / n, y: p.y - p.by / 2 + (j + 0.5) * p.by / n });
     }
-    const Sxx = pts.reduce((t, q) => t + (q.x - p.x) ** 2, 0), Syy = pts.reduce((t, q) => t + (q.y - p.y) ** 2, 0);
-    for (const q of pts) {
-      const v = F.P / (n * n) + (Sxx > 0 ? F.Mx * (q.x - p.x) / Sxx : 0) + (Syy > 0 ? F.My * (q.y - p.y) / Syy : 0);
-      if (dentroDeLosa(g, q.x, q.y)) puntos.push({ x: q.x, y: q.y, P: v }); else fuera += v;
-    }
+    /* GT-07: si el pilar asoma por el borde, su carga entera (axil y momentos respecto de su
+       centro) se reparte linealmente sobre la parte de la huella que queda dentro; solo se
+       pierde, y bloquea, si su centro cae fuera de la losa */
+    const dentro = pts.filter(q => dentroDeLosa(g, q.x, q.y));
+    if (!dentro.length || !dentroDeLosa(g, p.x, p.y)) { fuera += Math.abs(F.P); continue; }
+    const k = dentro.length;
+    const xm = dentro.reduce((t, q) => t + q.x, 0) / k, ym = dentro.reduce((t, q) => t + q.y, 0) / k;
+    let Sxx = 0, Syy = 0, Sxy = 0;
+    for (const q of dentro) { Sxx += (q.x - xm) ** 2; Syy += (q.y - ym) ** 2; Sxy += (q.x - xm) * (q.y - ym); }
+    const rx = F.Mx - F.P * (xm - p.x), ry = F.My - F.P * (ym - p.y);
+    const det = Sxx * Syy - Sxy * Sxy;
+    let bx = 0, by = 0;
+    if (det > 1e-12) { bx = (rx * Syy - ry * Sxy) / det; by = (ry * Sxx - rx * Sxy) / det; }
+    else if (Sxx > 1e-12) bx = rx / Sxx;
+    else if (Syy > 1e-12) by = ry / Syy;
+    for (const q of dentro) puntos.push({ x: q.x, y: q.y, P: F.P / k + bx * (q.x - xm) + by * (q.y - ym) });
   }
   for (const l of c.lineas || []) {
     const v = +l[grupo] || 0;
@@ -360,7 +371,7 @@ function calcularConCanto(m, op = {}) {
   /* las tres combinaciones, con la misma rigidez: si la zona apoyada coincide,
      se factoriza una vez para las tres */
   const opPlaca = { D: (e, ie) => Del[ie], nu: mat.nu, C1: sub.C1, C2: sub.C2, apoyos, vigas,
-                    sinTraccion: S.sinTraccion !== false, borde: S.borde !== false && sub.C2 > 0 };
+                    sinTraccion: S.sinTraccion !== false, borde: S.borde !== false && sub.C2 > 0, maxIter: S.maxIter };
   const sistema = sistemaPlaca(malla, opPlaca);
   const combinar = (fG, fQ) => {
     const qe = cG.qe.map((v, i) => fG * v + fQ * cQ.qe[i]);
@@ -696,6 +707,18 @@ function calcularConCanto(m, op = {}) {
 
   /* --- comprobaciones --- */
   const comp = [];
+  /* GT-07: el contacto con el terreno tiene que haber convergido y equilibrar la carga (1 %)
+     en las tres combinaciones; si no, ningún resultado de la losa es fiable */
+  {
+    const cs = Object.entries(C).map(([k, c]) => ({ k, conv: c.sol.convergido, err: c.sol.errorEquilibrio ?? 0, it: c.sol.iter }));
+    const malos = cs.filter(x => !x.conv || x.err > 0.01);
+    const peor = Math.max(...cs.map(x => x.err));
+    comp.push({ g: 'terreno', c: 'Contacto con el terreno (convergencia y equilibrio)', ok: !malos.length,
+      v: malos.length
+        ? 'No resuelto en ' + malos.map(x => `${x.k} (${x.conv ? 'equilibrio ' + f1(100 * x.err) + ' %' : 'sin converger en ' + x.it + ' iteraciones'})`).join(', ')
+        : `Convergido · error de equilibrio ${(100 * peor).toFixed(3).replace('.', ',')} %`,
+      e: 'convergido y error ≤ 1 %' });
+  }
   const deDonde = { estudio: 'del estudio', asiento: 'del ensayo de placa, por asiento', hundimiento: 'por hundimiento' }[origenSadm];
   const conT = T ? ', con el tráfico' : '';
   const [pmT, saT] = pareja(pmed, sadm, pmed <= sadm + 1e-9, 1), [pxT, sxT] = pareja(pmax, 1.25 * sadm, pmax <= 1.25 * sadm + 1e-9, 1);
