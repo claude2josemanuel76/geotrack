@@ -271,6 +271,8 @@ function gauss(K, F) {
   return x;
 }
 
+/* GT-08: iteraciones máximas del modelo de Winkler (se puede bajar en las pruebas para forzar el agotamiento) */
+export const OPC_WINKLER = { maxIt: 80 };
 export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
   const L = inp.H + D, N1 = 30, N2 = 54, N = N1 + N2, nn = N + 1, nd = 2 * nn;
   const zn = new Float64Array(nn), le = new Float64Array(N);
@@ -325,8 +327,8 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
   cargarApoyos();
 
   const y = new Float64Array(nn);
-  let conv = false, its = 0;
-  for (let it = 0; it < 80; it++) {
+  let conv = false, its = 0, residuo = Infinity;
+  for (let it = 0; it < OPC_WINKLER.maxIt; it++) {
     its = it + 1;
     const K = Array.from({ length: nd }, () => new Float64Array(nd)), F = new Float64Array(nd);
     for (let el = 0; el < N; el++) {
@@ -350,6 +352,7 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
     const u = gauss(K, F);
     let dmax = 0;
     for (let i = 0; i < nn; i++) { const yn = 0.4 * y[i] + 0.6 * u[2*i]; dmax = Math.max(dmax, Math.abs(yn - y[i])); y[i] = yn; }
+    residuo = dmax;
     if (dmax < 1e-7) {
       let cambio = false;
       apoyos.forEach(a => {
@@ -396,7 +399,7 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
     vHead: v[0], vMax, zMax: zvMax,
     Mmax: Math.abs(Mmax), zMmax,
     reacciones: apoyos.map(a => ({ z: a.zReal, tipo: a.tipo, R: a.R, activo: a.activo })),
-    plast: nMu ? nPl / nMu : 0, conv, its, Vfin: V,
+    plast: nMu ? nPl / nMu : 0, conv, its, residuo, Vfin: V,
     /* el modelo elastoplástico pierde representatividad cuando casi todo el
        empotramiento ha plastificado o el movimiento es desproporcionado */
     fiable: (nMu ? nPl / nMu : 0) <= 0.60 && Math.abs(vMax) / 1000 <= 0.02 * inp.H && conv,
@@ -649,6 +652,7 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
       const E = inp.apoyos.length === 0
         ? esfuerzosVoladizo(P, inp, d0, f)
         : winkler(inp, estratos, P, Math.max(k * d0, Math.max(0.2 * inp.H, 1)), 2.1 * c.Ix / Math.max(s, 0.3), inp.FS, f);
+      if (E.conv === false) return null;              // GT-08: sin converger no es solución
       return { D: k * d0, E };
     }, fDe);
     if (!out) return { c, viable: false };
@@ -756,6 +760,7 @@ export function verificarDiscreto(c, A, inp, estratos, s, Dv) {
     const Ef = aValorDeCalculo(inp.apoyos.length === 0 && d0
       ? esfuerzosVoladizo(a.P, inp, d0, f)
       : winkler(inp, estratos, a.P, Dv, 2.1 * c.Ix / s, inp.FS, f), inp.gAccion);
+    if (Ef.conv === false) equilibrio = false;        // GT-08: sin converger no hay equilibrio
     if (!E || Ef.Mmax > Mm) { E = Ef; Mm = Ef.Mmax; fGob = a; }
   }
   const L = inp.H + Dv;
@@ -1251,6 +1256,29 @@ export function dictamen(R) {
       v: (desp.vHead < 0 ? '-' : '') + arriba(Math.abs(desp.vHead), 1) + ' mm (' + tRel + ' % de H)',
       e: '≤ ' + tDes + ' % de H', ok: rel <= EX.des, els: true,
       n: 'Aptitud al servicio. El DB SE-C (2.4.3.1) no fija un límite general: debe establecerse en proyecto' });
+  }
+
+  /* GT-08: los modelos de Winkler de los que salen los esfuerzos y los movimientos tienen que
+     haber convergido; y el de servicio, ser representativo (el que plastifica casi todo el
+     empotramiento o se mueve más del 2 % de H no da movimientos de servicio fiables). En el
+     de cálculo, con el pasivo minorado, que plastifique es el estado límite buscado. */
+  {
+    const ws = [['esfuerzos', tab && tab.E], ['esfuerzos del ' + nEl, carril && carril.E],
+                ['servicio', R.desp], ['servicio del ' + nEl, R.despC]]
+      .filter(([, w]) => w && typeof w.conv === 'boolean');
+    if (ws.length) {
+      const sin = ws.filter(([, w]) => !w.conv);
+      L.push({ g: 'sistema', c: 'Modelo de Winkler (convergencia)', ok: !sin.length,
+        v: sin.length ? 'Sin converger: ' + sin.map(([k, w]) => k + ' (' + w.its + ' iteraciones)').join(', ')
+                      : 'Convergido (' + Math.max(...ws.map(([, w]) => w.its)) + ' iteraciones como máximo)',
+        e: 'convergido',
+        n: 'Si la iteración del terreno elastoplástico no converge, los esfuerzos y los movimientos no son resultado' });
+    }
+    if (desp && typeof desp.conv === 'boolean' && desp.conv) L.push({ g: 'sistema', c: 'Representatividad del modelo en servicio',
+      ok: desp.fiable !== false, els: true,
+      v: 'plastifica el ' + Math.round(100 * desp.plast) + ' % del empotramiento · ' + f1(Math.abs(desp.vMax)) + ' mm',
+      e: '≤ 60 % plastificado y ≤ 2 % de H',
+      n: 'Por encima, el modelo de Winkler deja de dar movimientos de servicio fiables' });
   }
 
   const ult = L.filter(x => !x.els && !x.info && !x.off && !x.recom);
