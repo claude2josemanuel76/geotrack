@@ -16,3 +16,5 @@
 - Fuera de alcance, queda anotado:
   - el empuje de las tierras de delante sobre la parte enterrada del alzado, en la envolvente negativa;
   - la etiqueta del campo «Agua delante, bajo el terreno» no explica que un valor negativo es agua por encima.
+
+- Reaplicada sobre R2 con GT-26 (d3357cb): las 4 pruebas de auditoría en verde (8/8, 8/8, 9/9, 7/7) y las 15 baterías idénticas a R2 (rebase/).
