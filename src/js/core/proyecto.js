@@ -75,7 +75,7 @@ export function modeloPorDefecto() {
             escuadra:0, perfilEscuadra:null, niveles:[] },
     /* marco: cte · asd (factor de seguridad) · lsd (estados límite)
               · ec7 (EN 1997, con enfoque da) · man (criterios del redactor) */
-    normativa: { marco:'cte', da:'2', situa:'pt', sensibles:true,
+    normativa: { marco:'cte', da:'2', daGlobal:'3', situa:'pt', sensibles:true,
                  glo:1.8, sif:2.0, fon:2.5, pas:1.67, des:0.5,
                  gPhi:1.25, gC:1.25, gCu:1.40, gG:1.35, gQ:1.50, gR:1.40,
                  /* GEO5 · Diseño de muros pantalla: FS del voladizo, coeficiente de

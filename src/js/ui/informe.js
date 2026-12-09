@@ -119,6 +119,7 @@ function entradaDatos(R, m) {
         + ' y pie alargado hasta equilibrar los cortantes con la contrapresión']] : []),
     ['Módulo de reacción del suelo', 'por estrato, elastoplástico (Winkler)' + (EX.geo5 ? ', solo para los movimientos' : '')],
     ['Metodología de verificación', EX.ref],
+    ...(EX.asignacion ? EX.asignacion.map(([k, v]) => ['Enfoque · ' + k, v]) : []),   // GT-10
     ['Tipo de cálculo', R.alargada ? 'dimensionado: la longitud la gobierna ' + motivoAlargada({ por: [R.alargada.gobierna] }) + ', que pide más hinca que el equilibrio de la pantalla'
       : R.porEnfoque1 ? 'dimensionado: las dos combinaciones del enfoque 1 se comprueban con la misma pantalla, la que pide la más exigente'
       : R.verif ? 'verificación de una solución dada (longitud' + (R.elemento === 'carril' ? ' y separación' : '')

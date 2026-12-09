@@ -792,6 +792,11 @@ function pasoNormativa(c) {
       ['2',   'Enfoque 2 · A1 + M1 + R2'],
       ['3',   'Enfoque 3 · A2 + M2 + R3'],
     ]}).addEventListener('input', () => pintarPaso());
+    campo(r, 'Enfoque de la estabilidad global', n, 'daGlobal', { ancho: true, opciones: [
+      ['3', 'Enfoque 3 · A2 + M2 + R3 (Anejo Nacional español)'],
+      ['1', 'Enfoque 1, combinación 2 · A2 + M2 + R1'],
+      ['2', 'Enfoque 2 · A1 + M1 + R2 con γR;e = 1,1'],
+    ]});
     ayuda(c, 'Se usan los dos de forma conjunta. Eurocódigo 7 (UNE-EN 1997-1): empujes, profundidad de empotramiento y '
       + 'esfuerzos de cálculo con los coeficientes del enfoque. Eurocódigo 3 (UNE-EN 1993-5): con esos esfuerzos se '
       + 'comprueba el perfil, Mc,Rd = W·fy/γM0 con γM0 = 1,00.').style.marginTop = '8px';

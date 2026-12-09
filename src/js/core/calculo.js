@@ -891,6 +891,17 @@ const M1 = { gPhi: 1.00, gC: 1.00, gCu: 1.00 };
 const M2 = { gPhi: 1.25, gC: 1.25, gCu: 1.40 };
 const R1 = { gR: 1.00 }, R2 = { gR: 1.40 }, R3 = { gR: 1.00 };
 
+/* GT-10 · Edición y Anejo Nacional, y el enfoque de cada comprobación. La estabilidad global
+   no se hace con el enfoque de la pantalla: el Anejo Nacional español fija para ella el
+   enfoque 3 (A2 + M2 + R3); con los enfoques 1 y 2 de EN 1997-1 sería A2 + M2 + R1 o
+   A1 + M1 + R2 con γR;e = 1,1 (tabla A.14). Sifonamiento y levantamiento, como HYD/UPL
+   (2.4.7.4 y 2.4.7.5, tablas A.15 a A.17). */
+export const EC7_EDICION = 'UNE-EN 1997-1:2016 (EN 1997-1:2004 + A1:2013) con su Anejo Nacional';
+export const EC7_GLOBAL = {
+  '1': { ...A2, ...M2, gRe: 1.0, nombre: 'enfoque 1, combinación 2 (A2 + M2 + R1)' },
+  '2': { ...A1, ...M1, gRe: 1.1, nombre: 'enfoque 2 (A1 + M1 + R2, γR;e = 1,1)' },
+  '3': { ...A2, ...M2, gRe: 1.0, nombre: 'enfoque 3 (A2 + M2 + R3), el del Anejo Nacional' },
+};
 export const ENFOQUES_EC7 = {
   '1':   { nombre: 'Enfoque 1 · ambas combinaciones', combinaciones: ['1-1', '1-2'] },
   '1-1': { ...A1, ...M1, ...R1, nombre: 'Enfoque 1, combinación 1 (A1 + M1 + R1)' },
@@ -949,15 +960,27 @@ export function exigencias(nor) {
   if (marco === 'ec7') {
     const da = ENFOQUES_EC7[nor.da] ? nor.da : '2';
     const E = ENFOQUES_EC7[da];
+    const daG = EC7_GLOBAL[nor.daGlobal] ? nor.daGlobal : '3';
+    const G = EC7_GLOBAL[daG];
     return {
-      marco: 'ec7', da, teoria: 'lsd', manual: false, situa: nor.situa, sensibles: sen,
+      marco: 'ec7', da, daGlobal: daG, teoria: 'lsd', manual: false, situa: nor.situa, sensibles: sen,
       gPhi: E.gPhi, gC: E.gC, gCu: E.gCu, gG: E.gG, gQ: E.gQ, gR: E.gR,
       pas: E.gG * E.gR,
       /* Con valores de cálculo la comprobación es acción ≤ resistencia. El
          sifonamiento se mantiene como HYD, con γG,dst/γG,stb = 1,35/0,90. */
-      glo: 1.0, sif: 1.5, fon: 1.0, des,
+      glo: G.gRe, sif: 1.5, fon: 1.0, des,
+      /* GT-10: la global con su propio juego de coeficientes */
+      global: { gPhi: G.gPhi, gC: G.gC, gCu: G.gCu, gG: G.gG, gQ: G.gQ, nombre: G.nombre },
+      edicion: EC7_EDICION,
+      asignacion: [
+        ['Empujes, empotramiento y esfuerzos (STR/GEO)', E.nombre],
+        ['Perfil de acero (STR)', 'UNE-EN 1993-5 con los esfuerzos del enfoque, γM0 = 1,00'],
+        ['Estabilidad global (GEO)', G.nombre[0].toUpperCase() + G.nombre.slice(1)],
+        ['Sifonamiento (HYD)', 'γG,dst = 1,35 · γG,stb = 0,90 (cociente 1,5)'],
+        ['Fondo de excavación (UPL)', 'valores de cálculo, acción ≤ resistencia'],
+      ],
       gM0: 1.00,
-      ref: 'UNE-EN 1997-1 · ' + E.nombre + ' · acero según UNE-EN 1993-5',
+      ref: EC7_EDICION + ' · ' + E.nombre + ' · estabilidad global con el ' + G.nombre + ' · acero según UNE-EN 1993-5',
     };
   }
 
@@ -1349,7 +1372,18 @@ function hincaHasta(R, llega) {
 /* Bishop descarta los círculos con FS por encima de 25: si con más hinca ya no queda
    ninguno, es que todos están muy por encima de lo exigido, no que no llegue */
 /* GT-05: sin círculo no hay verificación, así que no llega (antes se daba por buena) */
-const globalLlega = R => D => { const g = estabilidadGlobal(R.inp, R.estratos, R.gob.P, D); return !!g && g.fiable !== false && g.crit.FS >= R.EX.glo; };   /* GT-06: y fiable */
+/* GT-10: la estabilidad global con el terreno, la sobrecarga y el FS de su propio enfoque (EC7) */
+export function globalDe(R, D, o) {
+  const G = R.EX.global;
+  if (!G) return estabilidadGlobal(R.inp, R.estratos, R.gob.P, D, o);
+  if (!R._global || R._global.fase !== R.gob.fase) {
+    const est = estratosDeCalculo(R.estratosCar, G);
+    const inpG = { ...R.inp, q: (+R.modelo.cargas.q || 0) * G.gQ, gT: est.length ? +est[0].g || 0 : 0 };
+    R._global = { fase: R.gob.fase, inp: inpG, estratos: est, P: perfilEmpujes(inpG, est, R.gob.fase) };
+  }
+  return estabilidadGlobal(R._global.inp, R._global.estratos, R._global.P, D, o);
+}
+const globalLlega = R => D => { const g = globalDe(R, D); return !!g && g.fiable !== false && g.crit.FS >= R.EX.glo; };   /* GT-06: y fiable */
 const sifonLlega = R => D => { const s = chequeos({ ...R, D }).FSsif; return s === null || s >= R.EX.sif; };
 
 /** La menor hinca, redondeada a 5 cm por arriba, con la que la estabilidad global llega a lo exigido. */
@@ -1710,7 +1744,7 @@ function calcularUna(m, opciones = {}) {
      que ata, y eso lo acaban de decidir los dos cálculos anteriores. */
   R.atado = calcularAtado(R, m.atado || {});
 
-  R.glob = estabilidadGlobal(inp, estratos, gob.P, R.D);
+  R.glob = globalDe(R, R.D);                       // GT-10
   R.dic = dictamen(R);
   const sif = R.dic.C.FSsif;
   if (!inp.conSif && sif !== null && sif < EX.sif - 1e-9) {
