@@ -95,8 +95,8 @@ function bishop(ctx, P, fase, xc, yc, R, ns, dyCol) {
     if (Math.abs(nf - FS) < 1e-4) { FS = nf; break; }
     FS = 0.5 * FS + 0.5 * nf;
     /* GT-05: ni el muy estable ni el colapso se descartan */
-    if (FS > 30) return { FS, xc, yc, R, x1, x2, acotado: 'alto' };
-    if (FS < 0.05) return { FS: Math.max(nf, 0), xc, yc, R, x1, x2, acotado: 'colapso' };
+    if (FS > 30) return { FS, xc, yc, R, x1, x2, acotado: 'alto', cota: 30 };
+    if (FS < 0.05) return { FS: Math.max(nf, 0), xc, yc, R, x1, x2, acotado: 'colapso', cota: 0.05 };
   }
   return { FS, xc, yc, R, x1, x2 };
 }

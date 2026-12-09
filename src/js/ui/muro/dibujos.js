@@ -11,7 +11,7 @@ import { xIntrados, espesorAlzado } from '../../core/muro/modelo.js';
 import { textoBarras, momentoUltimo } from '../../core/muro/seccion.js';
 import { areaPorMetro } from '../../core/muro/materiales.js';
 import { empujePlano } from '../../core/muro/empujes.js';
-import { abajo } from '../../core/formato.js';
+import { abajo, textoFS } from '../../core/formato.js';
 import { nfDe } from '../../core/agua.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -365,7 +365,7 @@ export function circuloMuroSVG(m, R, o = {}) {
   }
   s += `<polyline points="${pts.join(' ')}" fill="none" stroke="#e0662a" stroke-width="2.6"/>`;
   const exigido = R.EX && R.EX.glo;
-  s += texto(T.X(x0) - 10, 34, `Bishop · FS = ${abajo(c.FS)}` + (exigido ? ` (exigido ${f2(exigido)})` : ''),
+  s += texto(T.X(x0) - 10, 34, `Bishop · ${textoFS(c)}` + (exigido ? ` (exigido ${f2(exigido)})` : ''),
              { tam: 12, peso: 700, color: c.FS >= (exigido || 0) ? '#1f6f4a' : '#b0362b', anc: 'end' });
   s += '</svg>';
   return s;

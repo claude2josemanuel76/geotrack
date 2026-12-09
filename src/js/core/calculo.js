@@ -479,8 +479,8 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns) {
     FS = 0.5 * FS + 0.5 * nf;
     /* GT-05: fuera de [0,05, 25] el círculo no se descarta. Por encima, su FS es una cota
        inferior (muy estable); por debajo, es un colapso y tiene que poder ser el pésimo. */
-    if (FS > 25) return { FS, xc, yc, R, x1, x2, acotado: 'alto' };
-    if (FS < 0.05) return { FS: Math.max(nf, 0), xc, yc, R, x1, x2, acotado: 'colapso' };
+    if (FS > 25) return { FS, xc, yc, R, x1, x2, acotado: 'alto', cota: 25 };
+    if (FS < 0.05) return { FS: Math.max(nf, 0), xc, yc, R, x1, x2, acotado: 'colapso', cota: 0.05 };
   }
   return { FS, xc, yc, R, x1, x2 };
 }
@@ -1134,7 +1134,12 @@ export function dictamen(R) {
     e: EX.teoria === 'lsd' ? 'existe equilibrio con los valores de cálculo' : '≥ ' + f2(EX.pas),
     ok: inp.FS >= EX.pas - 0.005, n: EX.ref });
   const fsLinea = (FS, ex) => { const [a, b] = minimo(FS, ex); return { v: 'FS = ' + a, e: '≥ ' + b, ok: FS >= ex }; };
-  if (glob) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
+  /* GT-26: fuera de [0,05, 25] la iteración no converge a un FS: se escribe la cota */
+  if (glob && glob.crit.acotado === 'colapso') L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
+    v: 'FS < 0,05 (el círculo pésimo desliza)', e: '≥ ' + f2(EX.glo), ok: false, n: EX.ref });
+  else if (glob && glob.crit.acotado === 'alto') L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
+    v: 'FS > 25 (todos los círculos, muy estables)', e: '≥ ' + f2(EX.glo), ok: EX.glo <= 25, n: EX.ref });
+  else if (glob) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
     ...fsLinea(glob.crit.FS, EX.glo), n: EX.ref });
   /* GT-05: sin ningún círculo válido la global no está resuelta, y eso no es cumplir */
   else L.push({ g: 'sistema', c: 'Estabilidad global del conjunto', v: 'No resuelta: ningún círculo válido',

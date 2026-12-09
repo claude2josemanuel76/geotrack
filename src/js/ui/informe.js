@@ -21,7 +21,7 @@ import { circuloPantalla } from './circulo.js';
 import { vistaPlanta, seccionFoso } from './fosovista.js';
 import { dibujarSeccion } from './dibujo.js';
 import { k0Suelo, gammaSumergido } from '../core/suelos.js';
-import { abajo, arriba, pareja } from '../core/formato.js';
+import { abajo, arriba, pareja, textoFS } from '../core/formato.js';
 import { CODAL_CELOSIA, describirPunto } from '../core/foso.js';
 import { filasMedicion } from '../core/medicion.js';
 import { hojasPlanosCelosia } from './celosiaplano.js';
@@ -568,7 +568,7 @@ function estabilidadGlobal(R, m, n) {
     ['Método', 'Bishop simplificado, con círculos que pasan por debajo de la punta de la pantalla'],
     ['Círculo pésimo', `centro x = ${f2(c.xc)} m, y = ${f2(c.yc)} m · radio ${f2(c.R)} m`],
     ['Círculos probados', f0(R.glob.n)],
-    ['Seguridad', `FS = ${abajo(c.FS)} · exigido ${f2(R.EX.glo)} · ${c.FS >= R.EX.glo ? 'cumple' : 'NO CUMPLE'}`],
+    ['Seguridad', `${textoFS(c)} · exigido ${f2(R.EX.glo)} · ${c.acotado !== 'colapso' && c.FS >= R.EX.glo ? 'cumple' : 'NO CUMPLE'}`],
   ]);
   s += `<p class="nota">Centro medido desde la pantalla hacia la excavación (x) y desde la coronación hacia `
      + `arriba (y). ${R.tirantes ? 'Los tirantes no se cuentan en el equilibrio del círculo, del lado de la '

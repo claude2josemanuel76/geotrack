@@ -166,7 +166,12 @@ export function calcularMuro(m, opciones = {}) {
       v: `FS = ${hF} · qh ${f1(V.hund.qh)} frente a ${f1(V.hund.sigmaRef)} kPa en B* = ${f2(V.hund.Bs)} m`,
       e: '≥ ' + hE });
   }
-  if (glob) { const [gF, gE] = minimo(glob.FS, EX.glo);
+  /* GT-26: fuera de [0,05, 30] la iteración no converge a un FS: se escribe la cota */
+  if (glob && glob.acotado === 'colapso') comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false,
+    v: 'FS < 0,05 (el círculo pésimo desliza)', e: '≥ ' + f2(EX.glo) });
+  else if (glob && glob.acotado === 'alto') comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: EX.glo <= 30,
+    v: 'FS > 30 (todos los círculos, muy estables)', e: '≥ ' + f2(EX.glo) });
+  else if (glob) { const [gF, gE] = minimo(glob.FS, EX.glo);
     comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: glob.FS >= EX.glo, v: `FS = ${gF}`, e: '≥ ' + gE }); }
   /* GT-05: sin círculo válido la global queda sin resolver, y eso no es cumplir */
   else comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,

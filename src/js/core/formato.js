@@ -50,3 +50,13 @@ export function minimo(a, b, ok = a >= b, d = 2) {
   const [tb, ta] = pareja(b, a, ok, d);
   return [ta, tb];
 }
+
+/**
+ * FS de un círculo de Bishop para escribirlo (GT-26): fuera del intervalo de la
+ * iteración no hay FS convergido y se escribe la cota, no una cifra.
+ */
+export function textoFS(c) {
+  if (c && c.acotado === 'colapso') return 'FS < 0,05';
+  if (c && c.acotado === 'alto') return 'FS > ' + (c.cota || 25);
+  return 'FS = ' + abajo(c.FS);
+}
