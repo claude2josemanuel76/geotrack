@@ -56,6 +56,31 @@ function columna(ctx, y1, y2, yw) {
  * Todas las fuerzas sobre el conjunto muro + tierras del talón, en una fase.
  * @returns {{lista: object[], E: object, xU: number, U: number}}
  */
+/* ---------- GT-11 · combinaciones de las acciones variables ----------
+   Una acción variable solo entra cuando perjudica. Se agrupan las que van juntas:
+   · vert: las verticales sobre el talón (sobrecarga, franja y la componente vertical de
+     su empuje), que pesan pero estabilizan;
+   · empuje: el empuje horizontal de las sobrecargas;
+   · coron: las cargas en coronación (Hc, Mc), que además pueden ser reversibles
+     (cargas.reversible: actúan también con el signo contrario).
+   Cada grupo está (1), falta (0) o, si es reversible, actúa al revés (−1); cada
+   comprobación toma la combinación peor. */
+export function grupoQ(x) {
+  if (x.clase !== 'Q') return null;
+  if (x.tipo === 'carga') return 'coron';
+  if (x.tipo === 'empuje' && x.H !== undefined) return 'empuje';
+  return 'vert';
+}
+export const pesoQ = (x, c) => { const g = grupoQ(x); return g ? c[g] : 1; };
+export function combinacionesQ(L, cargas = {}) {
+  const hay = g => L.some(x => grupoQ(x) === g);
+  const op = { vert: hay('vert') ? [1, 0] : [1], empuje: hay('empuje') ? [1, 0] : [1],
+               coron: hay('coron') ? (cargas.reversible ? [1, 0, -1] : [1, 0]) : [1] };
+  const out = [];
+  for (const vert of op.vert) for (const empuje of op.empuje) for (const coron of op.coron) out.push({ vert, empuje, coron });
+  return out;
+}
+
 export function fuerzasMuro(ctx, fase, paso = 0.02) {
   const { G, cargas, hip, mat } = ctx;
   const gc = mat.peso || 25;
@@ -197,36 +222,59 @@ export function tensionesBase(V, e, B) {
 export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
   const { G, estratos, hip, agua } = ctx;
   const F = fuerzasMuro(ctx, fase, paso);
-  const L = F.lista;
-  const sum = (f, filtro) => L.filter(filtro).reduce((s, x) => s + f(x), 0);
+  const L0 = F.lista;
   const esV = x => x.V !== undefined, esH = x => x.H !== undefined;
+  /* GT-11: cada combinación de las acciones variables, con su peso (1, 0 o −1) */
+  const combs = combinacionesQ(L0, ctx.cargas);
+  const conPeso = c => L0.map(x => {
+    const w = pesoQ(x, c);
+    return w === 1 ? x : { ...x, ...(esV(x) ? { V: w * x.V } : {}), ...(esH(x) ? { H: w * x.H } : {}), ...(x.M !== undefined ? { M: w * x.M } : {}) };
+  }).filter(x => !(x.clase === 'Q' && pesoQ(x, c) === 0));
+  const listas = combs.map(c => ({ c, L: conPeso(c) }));
+  const L = L0;
+  const sumL = (Lx, f, filtro) => Lx.filter(filtro).reduce((s, x) => s + f(x), 0);
+  const sum = (f, filtro) => sumL(L, f, filtro);
 
-  /* --- vuelco: alrededor de la punta --- */
-  const Mstb = sum(x => x.V * x.x, x => esV(x) && x.V > 0 && x.clase === 'G');
-  const Mdst = sum(x => x.H * x.y, x => esH(x) && x.H > 0)
-    + sum(x => x.M, x => x.M !== undefined)
-    + sum(x => -x.V * x.x, x => esV(x) && x.V < 0);                 // subpresión
-  const FSv = Mdst > 0 ? Mstb / Mdst : Infinity;
+  /* --- vuelco: alrededor de la punta, en la combinación peor ---
+     estabilizan los pesos, las horizontales hacia atrás (no la resistencia del
+     frente, que solo entra en el deslizamiento) y los momentos negativos */
+  const vuelcoDe = Lx => {
+    const Mstb = sumL(Lx, x => x.V * x.x, x => esV(x) && x.V > 0)
+      + sumL(Lx, x => -x.H * x.y, x => esH(x) && x.H < 0 && x.tipo !== 'frente')
+      + sumL(Lx, x => -x.M, x => x.M !== undefined && x.M < 0);
+    const Mdst = sumL(Lx, x => x.H * x.y, x => esH(x) && x.H > 0)
+      + sumL(Lx, x => x.M, x => x.M !== undefined && x.M > 0)
+      + sumL(Lx, x => -x.V * x.x, x => esV(x) && x.V < 0);         // subpresión
+    return { Mstb, Mdst, FS: Mdst > 0 ? Mstb / Mdst : Infinity };
+  };
+  const vue = listas.map(({ c, L: Lx }) => ({ c, ...vuelcoDe(Lx) })).reduce((a, b) => (b.FS < a.FS ? b : a));
+  const { Mstb, Mdst } = vue, FSv = vue.FS;
 
   /* --- resultante sobre la base ---
      Las cargas variables verticales (la sobrecarga sobre el talón) pesan, pero
      también llevan la resultante hacia el talón: se comprueba con ellas y sin
      ellas, y en cada comprobación manda la disposición peor. */
-  const Hd = sum(x => x.H, x => esH(x) && x.H > 0);
   const eLim = G.B / (EX.excentricidad || 6);
-  const resultante = conQ => {
-    const cuenta = x => esV(x) && (conQ || !(x.clase === 'Q' && x.V > 0));
-    const Vb = sum(x => x.V, cuenta);
-    const Mo = sum(x => x.V * x.x, cuenta) - sum(x => x.H * x.y, x => esH(x) && x.H > 0)
-      - sum(x => x.M, x => x.M !== undefined);
+  /* GT-11: la resultante en cada combinación; las horizontales hacia atrás de las cargas
+     (no la resistencia del frente) también cuentan, con su signo */
+  const resultanteDe = (Lx, c) => {
+    const Vb = sumL(Lx, x => x.V, esV);
+    const Mo = sumL(Lx, x => x.V * x.x, esV) - sumL(Lx, x => x.H * x.y, x => esH(x) && (x.H > 0 || x.tipo !== 'frente'))
+      - sumL(Lx, x => x.M, x => x.M !== undefined);
     const xR = Vb > 0 ? Mo / Vb : 0;
     const e = G.B / 2 - xR;
+    const H = sumL(Lx, x => x.H, x => esH(x) && x.tipo !== 'frente');
     return { V: Vb, Mo, xR, e, eLim, ...tensionesBase(Vb, e, G.B), sigmaMed: Vb / G.B,
-             okExc: Math.abs(e) <= eLim + 1e-9, conQ };
+             okExc: Math.abs(e) <= eLim + 1e-9, conQ: c.vert === 1, comb: c, H: Math.max(H, 0) };
   };
-  const bases = [resultante(true)];
-  if (L.some(x => esV(x) && x.clase === 'Q' && x.V > 0)) bases.push(resultante(false));
+  /* sin repetir combinaciones que dan lo mismo */
+  const vistas = new Set();
+  const bases = listas.map(({ c, L: Lx }) => resultanteDe(Lx, c)).filter(b => {
+    const k = [b.V, b.Mo, b.H].map(v => v.toFixed(6)).join('|');
+    if (vistas.has(k)) return false; vistas.add(k); return true;
+  });
   const base = bases.reduce((a, b) => (Math.abs(b.e) > Math.abs(a.e) + 1e-9 ? b : a));
+  const Hd = Math.max(...bases.map(b => b.H));
 
   /* --- deslizamiento por la base: sin las variables que estabilizan, y la
      adherencia solo en el ancho que aprieta (con e > B/6 parte de la base
@@ -234,17 +282,24 @@ export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
   const zb = G.Htot;                                                  // profundidad de la base
   const Lb = estratoEn(estratos, zb);
   const und = fase === 'CP' && Lb.dr === 'coh' && Lb.cu > 0;
-  const Nn = sum(x => x.V, x => esV(x) && x.clase === 'G');           // con la subpresión restada
-  const Rfr = -sum(x => x.H, x => esH(x) && x.H < 0);
-  const sinQv = bases[bases.length - 1];
-  const Bc = Math.min(G.B, Number.isFinite(sinQv.contacto) ? sinQv.contacto : G.B);
-  const Rbase = und
-    ? hip.adhCu * Lb.cu * Bc
-    : Math.max(Nn, 0) * Math.tan(rad(hip.deltaBase * Lb.phi)) + Math.min(hip.adhBase * Lb.c, 50) * Bc;            // c* ≤ 0,05 MPa (CTE 6.19)
-  const FSd = Hd > 0 ? (Rbase + Rfr) / Hd : Infinity;
+  /* GT-11: resiste solo el frente (no una carga variable hacia atrás, que puede faltar);
+     en cada combinación, su empuje, su normal y su ancho comprimido, y manda la peor */
+  const Rfr = -sum(x => x.H, x => esH(x) && x.H < 0 && x.tipo === 'frente');
+  const deslizDe = (Lx, c) => {
+    const Nn = sumL(Lx, x => x.V, esV);                               // con la subpresión restada
+    const Hx = sumL(Lx, x => x.H, x => esH(x) && x.tipo !== 'frente');
+    const b = resultanteDe(Lx, c);
+    const Bc = Math.min(G.B, Number.isFinite(b.contacto) ? b.contacto : G.B);
+    const Rbase = und
+      ? hip.adhCu * Lb.cu * Bc
+      : Math.max(Nn, 0) * Math.tan(rad(hip.deltaBase * Lb.phi)) + Math.min(hip.adhBase * Lb.c, 50) * Bc;          // c* ≤ 0,05 MPa (CTE 6.19)
+    return { Nn, H: Hx, Bc, Rbase, FS: Hx > 0 ? (Rbase + Rfr) / Hx : Infinity, c };
+  };
+  const des = listas.map(({ c, L: Lx }) => deslizDe(Lx, c)).reduce((a, b) => (b.FS < a.FS ? b : a));
+  const { Nn, Bc, Rbase } = des, FSd = des.FS, HdD = des.H;
   const desliz = G.diente
-    ? { ...deslizamientoDiente(ctx, fase, F, Bc, EX, paso), sinDiente: { FS: FSd, R: Rbase + Rfr, H: Hd } }
-    : { FS: FSd, R: Rbase + Rfr, Rbase, Rfrente: Rfr, H: Hd, N: Nn, und, suelo: Lb.n, Bc,
+    ? { ...deslizamientoDiente(ctx, fase, F, Bc, EX, paso), sinDiente: { FS: FSd, R: Rbase + Rfr, H: HdD } }
+    : { FS: FSd, R: Rbase + Rfr, Rbase, Rfrente: Rfr, H: HdD, N: Nn, und, suelo: Lb.n, Bc,
         ok: FSd >= EX.desliz };
 
   /* --- hundimiento (CTE DB SE-C, anejo F) --- */
@@ -272,7 +327,7 @@ export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
     const e = und ? G.B / 2 - (V > 0 ? (b.Mo + F.U * F.xU) / V : 0) : b.e;
     const q0 = und ? q0T : q0E;
     const gamma = gammaBajo(Math.max(G.B - 2 * Math.abs(e), 0.01));
-    const h = cargaHundimiento({ B: G.B, e, V, H: Hd, D: G.yF, suelo: Lb, q0, gamma,
+    const h = cargaHundimiento({ B: G.B, e, V, H: b.H, D: G.yF, suelo: Lb, q0, gamma,
                                  und, empotramiento: hip.empotramiento });
     const sigmaRef = h.Bs > 0 ? V / h.Bs : Infinity;
     return { ...h, q0, gamma, sigmaRef, und, suelo: Lb.n, V, e, conQ: b.conQ,
@@ -281,8 +336,8 @@ export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
   const hund = hunds.reduce((a, b) => (b.FS < a.FS ? b : a));
 
   return {
-    fase, fuerzas: L, E: F.E, U: F.U,
-    vuelco: { FS: FSv, Mstb, Mdst, ok: FSv >= EX.vuelco },
+    fase, fuerzas: L, E: F.E, U: F.U, combinaciones: combs.length,
+    vuelco: { FS: FSv, Mstb, Mdst, ok: FSv >= EX.vuelco, comb: vue.c },
     desliz,
     base, bases, hund,
     Hb: Hd,

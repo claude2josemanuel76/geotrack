@@ -77,7 +77,8 @@ console.log('6 muro a mano → vuelco', S6.vuelco.FS.toFixed(2), '· deslizamien
        con él: V 223,3 · Mo 240,32 + 38,95 = 279,27 → e = 1,5 − 1,251 = 0,249 m */
 m.cargas.q = 10;
 const S6q = estabilidadMuro(contextoMuro(m, G), 'LP', EX, 0.01);
-ok(S6q.bases.length === 2 && S6q.base.conQ === false,
+/* GT-11 (R14): además se prueba sin el empuje de la sobrecarga: cuatro disposiciones */
+ok(S6q.bases.length === 4 && S6q.base.conQ === false && S6q.base.comb.empuje === 1,
    'con sobrecarga se prueban las dos disposiciones y manda la que no cuenta su peso');
 ok(cerca(S6q.base.e, 1.5 - 240.315 / 204.3, 0.01) && cerca(S6q.bases[0].e, 1.5 - 279.265 / 223.3, 0.01),
    'excentricidad sin el peso 0,324 m y con él 0,249 m → ' + S6q.base.e.toFixed(3) + ' · ' + S6q.bases[0].e.toFixed(3));

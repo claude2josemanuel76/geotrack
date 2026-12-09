@@ -274,6 +274,8 @@ function pasoCargas(c) {
   campo(r3, 'Carga vertical permanente N (kN/m)', k, 'N', { tipo: 'number', paso: '1' });
   campo(r3, 'Fuerza horizontal variable H (kN/m)', k, 'Hc', { tipo: 'number', paso: '1' });
   campo(r3, 'Momento variable M (kN·m/m)', k, 'Mc', { tipo: 'number', paso: '1' });
+  /* GT-11: una carga de coronación que puede actuar en los dos sentidos (viento, tiro…) */
+  casilla(c, 'Las cargas variables de coronación son reversibles (actúan también al revés)', k, 'reversible');
   ayuda(c, 'H y M representan barandillas, vallas o impactos, y empujan hacia el lado visto.');
 
   const d = document.createElement('div');

@@ -58,7 +58,7 @@ export function modeloPorDefecto() {
     /* q: sobrecarga uniforme en el trasdós; franja: sobrecarga en banda a una
        distancia a del muro y de ancho b; N, Hc, Mc: en coronación (N
        permanente, Hc y Mc variables: barandillas, vallas, impactos). */
-    cargas: { q: 10, franja: { q: 0, a: 1.0, b: 2.0 }, N: 0, Hc: 0, Mc: 0 },
+    cargas: { q: 10, franja: { q: 0, a: 1.0, b: 2.0 }, N: 0, Hc: 0, Mc: 0, reversible: false },
     material: { hormigon: 'HA-30', acero: 'B500S', ambiente: 'XC2', rec: 35, recZ: 50,
                 diametros: [10, 12, 16, 20, 25], peso: 25 },
     /* frente: resistencia de las tierras de delante, 'ninguna', 'reposo',

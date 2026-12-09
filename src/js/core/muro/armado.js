@@ -15,7 +15,7 @@
 import { empujePlano, GW } from './empujes.js';
 import { espesorAlzado } from './modelo.js';
 import { estratoEn, alturaTerreno } from '../calculo.js';
-import { fuerzasMuro, tensionesBase } from './estabilidad.js';
+import { fuerzasMuro, tensionesBase, combinacionesQ, pesoQ } from './estabilidad.js';
 import { armaduraFlexion, momentoUltimo, minimaMecanica, cortanteSinArmadura, aberturaFisura,
          elegirBarras } from './seccion.js';
 import { areaPorMetro, anclajeConPatilla, solape, cuantiasMinimas, masaBarra, SEPARACIONES } from './materiales.js';
@@ -67,12 +67,15 @@ export function esfuerzosAlzado(ctx, fase, paso = 0.02) {
 /* Reparto de tensiones bajo la zapata con las fuerzas de una fase multiplicadas
    por sus coeficientes (gG en las permanentes, gQ en las variables). Sin conQv
    no cuentan las variables verticales, que pesan pero estabilizan. */
+/* GT-11: conQv puede ser la combinación de las variables {vert, empuje, coron} */
+const combDe = c => (typeof c === 'object' && c ? c : { vert: c === false ? 0 : 1, empuje: 1, coron: 1 });
 function repartoFactorizado(F, B, gG, gQ, conQv = true) {
-  const f = x => (x.clase === 'Q' ? (!conQv && x.V !== undefined && x.V > 0 ? 0 : gQ) : gG);
+  const comb = combDe(conQv);
+  const f = x => (x.clase === 'Q' ? gQ * pesoQ(x, comb) : gG);
   let V = 0, Mo = 0;
   for (const x of F.lista) {
     if (x.V !== undefined) { V += f(x) * x.V; Mo += f(x) * x.V * x.x; }
-    if (x.H !== undefined && x.H > 0) Mo -= f(x) * x.H * x.y;
+    if (x.H !== undefined && x.tipo !== 'frente') Mo -= f(x) * x.H * x.y;
     if (x.M !== undefined) Mo -= f(x) * x.M;
   }
   const e = B / 2 - (V > 0 ? Mo / V : 0);
@@ -97,7 +100,7 @@ export function esfuerzosZapata(ctx, fase, gG, gQ, dT, dP, paso = 0.02, conQv = 
   const { G, cargas, mat } = ctx;
   const F = fuerzasMuro(ctx, fase, paso);
   const R = repartoFactorizado(F, G.B, gG, gQ, conQv);
-  const gQv = conQv ? gQ : 0;
+  const gQv = gQ * combDe(conQv).vert;
   const gc = mat.peso || 25;
   const dx = 0.01;
   /* --- puntera: sección en la cara vista del alzado; el peso propio alivia (con 1,0) --- */
@@ -253,7 +256,8 @@ export function armarMuro(ctx, fases, EX) {
   let phiZ = 16;
   const dZ = phi => hzmm - recZ - phi / 2;
   /* envolvente de las fases, con y sin las sobrecargas sobre el talón */
-  const casos = fases.flatMap(f => [[f, true], [f, false]]);
+  /* GT-11: todas las combinaciones de las variables (con y sin cada grupo, y al revés si es reversible) */
+  const casos = fases.flatMap(f => combinacionesQ(fuerzasMuro(ctx, f, 0.02).lista, ctx.cargas).map(c => [f, c]));
   const Ez = casos.map(([f, c]) => esfuerzosZapata(ctx, f, EX.gG, EX.gQ, dZ(phiZ) / 1000, dZ(phiZ) / 1000, 0.02, c));
   const Es = casos.map(([f, c]) => esfuerzosZapata(ctx, f, 1, hip.psi2, dZ(phiZ) / 1000, dZ(phiZ) / 1000, 0.02, c));
   const mx = (L, f) => Math.max(...L.map(f));
