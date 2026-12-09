@@ -5,6 +5,7 @@
    No depende del DOM: se puede ejecutar en Node para pruebas.
    ============================================================ */
 import { k0Suelo } from './suelos.js';
+import { resolverDenso } from './algebra.js';
 import { presionesGEO5, analizarFaseGEO5, analizarGEO5, perfilDiscreto, coefZanjaGEO5 } from './geo5.js';
 import { PERFILES, GRADO_POR_FY, perfilPorNombre,
          discretosDe, discretoPorNombre } from './catalogos.js';
@@ -249,26 +250,11 @@ export function esfuerzosVoladizo(P, inp, D0, f) {
    muelles de gran rigidez a las cotas indicadas.
    fsPasivo = FS aplicado al pasivo (1 para servicio, FS para ELU).
    ============================================================ */
+/* GT-12: el sistema se resuelve con el solucionador común, que detecta la singularidad */
 function gauss(K, F) {
-  const n = F.length;
-  for (let i = 0; i < n; i++) {
-    let p = i;
-    for (let r = i + 1; r < n; r++) if (Math.abs(K[r][i]) > Math.abs(K[p][i])) p = r;
-    if (p !== i) { const t = K[p]; K[p] = K[i]; K[i] = t; const v = F[p]; F[p] = F[i]; F[i] = v; }
-    const d = K[i][i]; if (Math.abs(d) < 1e-12) continue;
-    for (let r = i + 1; r < n; r++) {
-      const fa = K[r][i] / d; if (!fa) continue;
-      for (let c = i; c < n; c++) K[r][c] -= fa * K[i][c];
-      F[r] -= fa * F[i];
-    }
-  }
-  const x = new Float64Array(n);
-  for (let i = n - 1; i >= 0; i--) {
-    let sm = F[i];
-    for (let c = i + 1; c < n; c++) sm -= K[i][c] * x[c];
-    x[i] = Math.abs(K[i][i]) > 1e-12 ? sm / K[i][i] : 0;
-  }
-  return x;
+  const r = resolverDenso(K, F);
+  gauss.ultimo = r;
+  return r.x;
 }
 
 /* GT-08: iteraciones máximas del modelo de Winkler (se puede bajar en las pruebas para forzar el agotamiento) */
@@ -327,7 +313,7 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
   cargarApoyos();
 
   const y = new Float64Array(nn);
-  let conv = false, its = 0, residuo = Infinity;
+  let conv = false, its = 0, residuo = Infinity, singular = false;
   for (let it = 0; it < OPC_WINKLER.maxIt; it++) {
     its = it + 1;
     const K = Array.from({ length: nd }, () => new Float64Array(nd)), F = new Float64Array(nd);
@@ -350,6 +336,7 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
       F[2*i] += pe * trib[i] + kt * y[i] * tribK[i];
     }
     const u = gauss(K, F);
+    if (!gauss.ultimo.ok) { singular = true; residuo = gauss.ultimo.residuo; break; }   // GT-12: sin solución fiable
     let dmax = 0;
     for (let i = 0; i < nn; i++) { const yn = 0.4 * y[i] + 0.6 * u[2*i]; dmax = Math.max(dmax, Math.abs(yn - y[i])); y[i] = yn; }
     residuo = dmax;
@@ -399,7 +386,7 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
     vHead: v[0], vMax, zMax: zvMax,
     Mmax: Math.abs(Mmax), zMmax,
     reacciones: apoyos.map(a => ({ z: a.zReal, tipo: a.tipo, R: a.R, activo: a.activo })),
-    plast: nMu ? nPl / nMu : 0, conv, its, residuo, Vfin: V,
+    plast: nMu ? nPl / nMu : 0, conv, its, residuo, singular, Vfin: V,
     /* el modelo elastoplástico pierde representatividad cuando casi todo el
        empotramiento ha plastificado o el movimiento es desproporcionado */
     fiable: (nMu ? nPl / nMu : 0) <= 0.60 && Math.abs(vMax) / 1000 <= 0.02 * inp.H && conv,

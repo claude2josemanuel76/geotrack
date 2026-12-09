@@ -710,12 +710,12 @@ function calcularConCanto(m, op = {}) {
   /* GT-07: el contacto con el terreno tiene que haber convergido y equilibrar la carga (1 %)
      en las tres combinaciones; si no, ningún resultado de la losa es fiable */
   {
-    const cs = Object.entries(C).map(([k, c]) => ({ k, conv: c.sol.convergido, err: c.sol.errorEquilibrio ?? 0, it: c.sol.iter }));
+    const cs = Object.entries(C).map(([k, c]) => ({ k, conv: c.sol.convergido, sing: c.sol.singular, err: c.sol.errorEquilibrio ?? 0, it: c.sol.iter }));
     const malos = cs.filter(x => !x.conv || x.err > 0.01);
     const peor = Math.max(...cs.map(x => x.err));
     comp.push({ g: 'terreno', c: 'Contacto con el terreno (convergencia y equilibrio)', ok: !malos.length,
       v: malos.length
-        ? 'No resuelto en ' + malos.map(x => `${x.k} (${x.conv ? 'equilibrio ' + f1(100 * x.err) + ' %' : 'sin converger en ' + x.it + ' iteraciones'})`).join(', ')
+        ? 'No resuelto en ' + malos.map(x => `${x.k} (${x.sing ? 'sistema singular: la losa no tiene sustentación suficiente' : x.conv ? 'equilibrio ' + f1(100 * x.err) + ' %' : 'sin converger en ' + x.it + ' iteraciones'})`).join(', ')
         : `Convergido · error de equilibrio ${(100 * peor).toFixed(3).replace('.', ',')} %`,
       e: 'convergido y error ≤ 1 %' });
   }

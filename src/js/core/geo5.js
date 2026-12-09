@@ -36,6 +36,7 @@
    coeficiente k = (1,5·b + 0,5)/s ≤ 1 que GEO5 calcula para las
    secciones I (b, ancho del patín).
    ============================================================ */
+import { resolverDenso } from './algebra.js';
 import { DZ, KaCo, hincabilidad, capacidad, aValorDeCalculo, separacionDiscreto } from './calculo.js';
 import { PERFILES, discretosDe } from './catalogos.js';
 
@@ -175,31 +176,12 @@ export function reaccionesViga(p, zFin, apoyos) {
   const iAp = ap.map(a => nodos.findIndex(z => Math.abs(z - Math.min(a, zF)) < 1e-9));
   const Ko = K.map(f => Float64Array.from(f)), Fo = Float64Array.from(F);
   iAp.forEach(i => { const r = 2 * i; K[r].fill(0); for (let j = 0; j < nd; j++) K[j][r] = 0; K[r][r] = 1; F[r] = 0; });
-  const d = resolver(K, F);
+  const sol = resolverDenso(K, F);
+  if (!sol.ok) return null;                      // GT-12: sistema singular, sin reacciones
+  const d = sol.x;
   return iAp.map(i => { const r = 2 * i; let s = -Fo[r]; for (let j = 0; j < nd; j++) s += Ko[r][j] * d[j]; return -s; });
 }
 
-function resolver(K, F) {
-  const n = F.length;
-  for (let i = 0; i < n; i++) {
-    let p = i;
-    for (let r = i + 1; r < n; r++) if (Math.abs(K[r][i]) > Math.abs(K[p][i])) p = r;
-    if (p !== i) { [K[p], K[i]] = [K[i], K[p]]; [F[p], F[i]] = [F[i], F[p]]; }
-    const d = K[i][i]; if (Math.abs(d) < 1e-14) continue;
-    for (let r = i + 1; r < n; r++) {
-      const fa = K[r][i] / d; if (!fa) continue;
-      for (let c = i; c < n; c++) K[r][c] -= fa * K[i][c];
-      F[r] -= fa * F[i];
-    }
-  }
-  const x = new Float64Array(n);
-  for (let i = n - 1; i >= 0; i--) {
-    let s = F[i];
-    for (let c = i + 1; c < n; c++) s -= K[i][c] * x[c];
-    x[i] = Math.abs(K[i][i]) > 1e-14 ? s / K[i][i] : 0;
-  }
-  return x;
-}
 
 /* leyes de momentos por estática, con las reacciones de los apoyos: por tramos entre
    apoyos, con la carga de cada paso integrada (trapecio) en el cortante y en el momento */
@@ -341,6 +323,7 @@ export function empotradaGEO5(P, inp) {
   const anc = inp.apoyos.map(a => a.z).filter(z => z < zu - 1e-6);
   if (!anc.length) return null;
   const r = reaccionesViga(p, zu, [...anc, zu]);
+  if (!r) return null;
   const R = r[r.length - 1];                                 // reacción en u, carga de la viga inferior
   /* viga inferior: R·x + ∫ p(z)·(zu + x − z) dz = 0 respecto del pie */
   const f = x => { let s = R * x; const n = Math.max(Math.round(x / DZ), 1), dz = x / n; for (let k = 0; k < n; k++) { const z = zu + (k + 0.5) * dz; s += p(z) * (zu + x - z) * dz; } return s; };
@@ -374,14 +357,15 @@ export function apoyadaGEO5(P, inp) {
   const p = netaDe(P);
   const anc = inp.apoyos.map(a => a.z).filter(z => z < zu - 1e-6);
   if (!anc.length) return null;
-  const Rpie = zt => { const r = reaccionesViga(p, zt, [...anc, zt]); return r[r.length - 1]; };
+  const Rpie = zt => { const r = reaccionesViga(p, zt, [...anc, zt]); return r ? r[r.length - 1] : NaN; };
   const paso = 0.1, zMax = (P.n - 2) * DZ;
   let lo = zu, hi = zu + paso;
   while (hi < zMax && Rpie(hi) > 0) { lo = hi; hi += paso; }
-  if (Rpie(hi) > 0) return null;
+  if (!(Rpie(hi) <= 0)) return null;             // también si la viga no tiene solución (GT-12)
   if (lo > zu) for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; Rpie(m) > 0 ? lo = m : hi = m; }
   const zt = hi;
   const r = reaccionesViga(p, zt, [...anc, zt]);
+  if (!r) return null;
   const E = leyes(p, zt, [...anc, zt], r);
   E.reacciones = anc.map((z, k) => ({ z, R: r[k], tipo: (inp.apoyos.find(a => Math.abs(a.z - z) < 1e-6) || {}).tipo }));
   return { u: zu - inp.H, x: zt - zu, dx: 0, D: zt - inp.H, zt, R: r[r.length - 1], E };

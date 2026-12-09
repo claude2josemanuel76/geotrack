@@ -138,8 +138,11 @@ class Banda {
      memoria seguida, que es lo que JavaScript hace deprisa. */
   factorizar() {
     const { n, bw, a } = this, w = bw + 1;
+    /* GT-12: un pivote que no es positivo o que cae por debajo de 1e-9 veces el término
+       diagonal de partida deja la matriz marcada como singular (placa sin sustentación) */
+    this.singular = false; this.pivoteMin = Infinity;
     for (let i = 0; i < n; i++) {
-      const fi = i * w;
+      const fi = i * w, d0 = Math.abs(a[fi]);
       for (let k = Math.max(0, i - bw); k < i; k++) {
         const fk = k * w, off = i - k;
         const lik = a[fk + off];
@@ -148,6 +151,9 @@ class Banda {
         for (let d = 0; d <= lim; d++) a[fi + d] -= t * a[base + d];
       }
       let dii = a[fi];
+      const rel = d0 > 0 ? dii / d0 : 0;
+      if (rel < this.pivoteMin) this.pivoteMin = rel;
+      if (!(rel > 1e-9)) this.singular = true;
       if (!(Math.abs(dii) > 1e-14)) dii = 1e-14;
       a[fi] = dii;
       const inv = 1 / dii, dMax = Math.min(bw, n - 1 - i);
@@ -456,9 +462,11 @@ export function calcularPlaca(malla, o) {
 
   /* factor y sistema, para resolver otras cargas con la misma zona apoyada (el
      tráfico); quien guarde el resultado los suelta, que pesan lo que la banda */
+  /* GT-12: si la matriz salió singular (losa sin sustentación suficiente), no hay solución */
+  const singular = !!(A && A.singular);
   /* GT-07: el error de equilibrio entre la carga y lo que la toma (terreno y pilotes) */
   const errorEquilibrio = Math.abs(reaccion + reaccionBorde + reaccionApoyos - carga) / Math.max(Math.abs(carga), 1e-9);
-  return { u, iter, convergido: !cambio, errorEquilibrio, apoyaGP, apoyaB, c1e, c2e,
+  return { u, iter, convergido: !cambio && !singular, singular, pivoteMin: A ? A.pivoteMin : null, errorEquilibrio, apoyaGP, apoyaB, c1e, c2e,
            despegue: Atot > 0 ? Asep / Atot : 0, nu, D: o.D, F,
            reaccion: reaccion + reaccionBorde + reaccionApoyos, reaccionBorde, reaccionApoyos, reaccionesApoyo,
            reaccionTerreno: reaccion + reaccionBorde, carga,
