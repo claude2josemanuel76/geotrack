@@ -17,6 +17,7 @@
    superficie del terreno, y la cara inferior de la losa queda a D
    bajo ella.
    ============================================================ */
+import { coeficientesLosa } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
 import { validarPlanta, plantaDesdeAnterior } from './planta.js';
 import { validarVehiculo } from './vehiculos.js';
@@ -220,5 +221,6 @@ export function validar(m) {
   }
   /* con el ensayo de placa la admisible sale de él */
   if (S.modelo !== 'placa' && !(+m.normativa.sadm > 0)) err.push('Falta la tensión admisible del terreno.');
+  else err.push(...coeficientesLosa(m.normativa, S.modelo !== 'placa').errores);   // GT-02
   return err;
 }

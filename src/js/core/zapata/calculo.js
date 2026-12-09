@@ -32,6 +32,7 @@
 
    Unidades: m, kN, kPa, mm en las barras.
    ============================================================ */
+import { coeficientesZapata } from '../coeficientes.js';
 import { hormigon, acero, ambiente, areaPorMetro, anclajeConPatilla, cuantiasMinimas, masaBarra,
          SEPARACIONES } from '../muro/materiales.js';
 import { armaduraFlexion, minimaMecanica, cortanteSinArmadura } from '../muro/seccion.js';
@@ -646,7 +647,7 @@ export function dimensionarZapata(m, EX) {
 /* ---------------- cálculo completo ---------------- */
 export function calcularZapata(m) {
   const EX = exigenciasZapata(m.normativa);
-  const avisos = [];
+  const avisos = [...coeficientesZapata(m.normativa).avisos];   // GT-02: por debajo del CTE, se avisa
   let dimsAuto = null;
   let g = m.geom;
   if (g.modo === 'auto') {

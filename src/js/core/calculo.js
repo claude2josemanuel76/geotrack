@@ -6,6 +6,7 @@
    ============================================================ */
 import { k0Suelo } from './suelos.js';
 import { resolverDenso } from './algebra.js';
+import { coeficientesPantalla } from './coeficientes.js';
 import { presionesGEO5, analizarFaseGEO5, analizarGEO5, perfilDiscreto, coefZanjaGEO5 } from './geo5.js';
 import { PERFILES, GRADO_POR_FY, perfilPorNombre,
          discretosDe, discretoPorNombre } from './catalogos.js';
@@ -1456,7 +1457,7 @@ function calcularUna(m, opciones = {}) {
   if (val.length) gob = val.reduce((x, y) => (y.tab.E.Mmax + y.tab.D > x.tab.E.Mmax + x.tab.D ? y : x));
 
   const R = { modelo: m, inp, estratos, estratosCar: m.estratos, A, gob,
-              sadmT, sadmC, hayCoh, EX, avisos: [] };
+              sadmT, sadmC, hayCoh, EX, avisos: [...coeficientesPantalla(m.normativa).avisos] };   // GT-02
   const T = inp.terreno;
   if (T.forma !== 'horizontal' && T.beta > 0) {
     const flojos = estratos.filter(s => s.phi > 0 && s.phi <= T.beta);

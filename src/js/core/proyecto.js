@@ -6,6 +6,7 @@
    que los archivos guardados con versiones antiguas se siguen
    abriendo en las nuevas.
    ============================================================ */
+import { coeficientesPantalla } from './coeficientes.js';
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
 
@@ -262,5 +263,6 @@ export function validar(m) {
     for (let i = 1; i < zs.length; i++) if (zs[i] - zs[i - 1] < 0.2)
       err.push('Hay dos apoyos a menos de 20 cm de separación.');
   }
+  err.push(...coeficientesPantalla(m.normativa).errores);         // GT-02
   return err;
 }

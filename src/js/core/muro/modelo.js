@@ -11,6 +11,7 @@
    como en la hinca, desde la coronación del terreno retenido (que
    es la del muro).
    ============================================================ */
+import { coeficientesMuro } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
 import { terrenoDe } from '../calculo.js';
 
@@ -143,6 +144,7 @@ export function validar(m) {
     err.push('Falta la tensión admisible del terreno de cimentación.');
   const ex = +m.normativa.excentricidad;
   if (![3, 4, 6].includes(ex)) err.push('La excentricidad límite debe ser B/6, B/4 o B/3.');
+  err.push(...coeficientesMuro(m).errores);                       // GT-02
   return err;
 }
 

@@ -6,6 +6,7 @@
    zapata, mediciones y la lista de comprobaciones. Con el modo
    automático, antes se buscan las dimensiones (dimensionado.js).
    ============================================================ */
+import { coeficientesMuro } from '../coeficientes.js';
 import { hormigon, acero, ambiente } from './materiales.js';
 import { geometria } from './modelo.js';
 import { estabilidadMuro } from './estabilidad.js';
@@ -118,7 +119,7 @@ function alternativasDeslizamiento(m, G) {
 
 export function calcularMuro(m, opciones = {}) {
   const EX = exigenciasMuro(m.normativa);
-  const avisos = [];
+  const avisos = [...coeficientesMuro(m).avisos];               // GT-02: por debajo del CTE, se avisa
   let dims = null, G;
   if (m.geom.modo === 'auto') {
     dims = dimensionarMuro(m, EX);

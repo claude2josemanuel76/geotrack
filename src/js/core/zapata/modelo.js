@@ -14,6 +14,7 @@
    sentido de los ejes. En la zapata corrida solo cuentan N, Mx y
    Hx, por metro de muro.
    ============================================================ */
+import { coeficientesZapata } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
 
 export const ESQUEMA = 1;
@@ -115,5 +116,6 @@ export function validar(m) {
     if (!((+c.NG || 0) + (+c.NQ || 0) > 0)) err.push(`Caso ${i + 1}: la carga vertical debe ser mayor que cero.`);
   });
   if (m.cimiento.modo === 'admisible' && !(+m.cimiento.sadm > 0)) err.push('Falta la tensión admisible del terreno.');
+  err.push(...coeficientesZapata(m.normativa).errores);           // GT-02
   return err;
 }
