@@ -166,8 +166,12 @@ export function calcularMuro(m, opciones = {}) {
       v: `FS = ${hF} · qh ${f1(V.hund.qh)} frente a ${f1(V.hund.sigmaRef)} kPa en B* = ${f2(V.hund.Bs)} m`,
       e: '≥ ' + hE });
   }
+  /* GT-06: un pésimo con círculos sin converger por debajo no se da por bueno */
+  if (glob && glob.fiable === false) comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
+    v: `No fiable: ${glob.noConv} círculos sin converger, alguno con FS estimado ${f2(glob.minNoConv)} por debajo del pésimo`,
+    e: '≥ ' + f2(EX.glo) });
   /* GT-26: fuera de [0,05, 30] la iteración no converge a un FS: se escribe la cota */
-  if (glob && glob.acotado === 'colapso') comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false,
+  else if (glob && glob.acotado === 'colapso') comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false,
     v: 'FS < 0,05 (el círculo pésimo desliza)', e: '≥ ' + f2(EX.glo) });
   else if (glob && glob.acotado === 'alto') comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: EX.glo <= 30,
     v: 'FS > 30 (todos los círculos, muy estables)', e: '≥ ' + f2(EX.glo) });
@@ -175,7 +179,7 @@ export function calcularMuro(m, opciones = {}) {
     comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: glob.FS >= EX.glo, v: `FS = ${gF}`, e: '≥ ' + gE }); }
   /* GT-05: sin círculo válido la global queda sin resolver, y eso no es cumplir */
   else comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
-    v: 'No resuelta: ningún círculo válido bajo el muro', e: '≥ ' + f2(EX.glo) });
+    v: 'No resuelta: ningún círculo válido y convergido bajo el muro', e: '≥ ' + f2(EX.glo) });
   arm.comp.forEach(x => comp.push(x));
 
   if (dims && dims.globalSinResolver) {

@@ -37,7 +37,8 @@ function preparar(ctx) {
   return { ywT, ywF, sueloTop, top, yw, sobre };
 }
 
-function bishop(ctx, P, fase, xc, yc, R, ns, dyCol) {
+function bishop(ctx, P, fase, xc, yc, R, ns, dyCol, o = {}) {
+  const maxIt = o.maxIt || 200, tol = o.tol || 1e-4;
   const { G, estratos, mat } = ctx;
   const gc = mat.peso || 25;
   /* el círculo tiene que pasar por debajo del muro */
@@ -84,30 +85,33 @@ function bishop(ctx, P, fase, xc, yc, R, ns, dyCol) {
   if (sl.length < ns / 3) return null;
   const mot = sl.reduce((s, q) => s + q.W * q.sa, 0);
   if (mot <= 0.1) return null;
-  let FS = 1.5;
-  for (let it = 0; it < 50; it++) {
+  let FS = 1.5, residuo = Infinity, it = 0, convergido = false;
+  for (; it < maxIt; it++) {
     let res = 0;
     for (const q of sl) {
       const ma = Math.max(q.ca + q.sa * q.tp / FS, 0.2);
       res += (q.c * q.b + Math.max(q.W - q.u * q.b, 0) * q.tp) / ma;
     }
     const nf = res / mot;
-    if (Math.abs(nf - FS) < 1e-4) { FS = nf; break; }
+    residuo = Math.abs(nf - FS);
+    if (residuo < tol) { FS = nf; convergido = true; it++; break; }
     FS = 0.5 * FS + 0.5 * nf;
-    /* GT-05: ni el muy estable ni el colapso se descartan */
-    if (FS > 30) return { FS, xc, yc, R, x1, x2, acotado: 'alto', cota: 30 };
-    if (FS < 0.05) return { FS: Math.max(nf, 0), xc, yc, R, x1, x2, acotado: 'colapso', cota: 0.05 };
+    /* GT-05/GT-26: ni el muy estable ni el colapso se descartan; son cotas */
+    if (FS > 30) return { FS, xc, yc, R, x1, x2, acotado: 'alto', cota: 30, convergido: true, iteraciones: it + 1, residuo };
+    if (FS < 0.05) return { FS: Math.max(nf, 0), xc, yc, R, x1, x2, acotado: 'colapso', cota: 0.05, convergido: true, iteraciones: it + 1, residuo };
   }
-  return { FS, xc, yc, R, x1, x2 };
+  /* GT-06: sin converger se devuelve marcado y la búsqueda no lo toma */
+  return { FS, xc, yc, R, x1, x2, convergido, iteraciones: it, residuo };
 }
 
-function buscar(ctx, fase) {
+function buscar(ctx, fase, o = {}) {
   const { G } = ctx;
   const P = preparar(ctx);
   const Ht = Math.max(G.Htot, 1);
-  let best = null;
+  let best = null, noConv = 0, minNoConv = Infinity;
   const prueba = (xc, yc, R, ns, dy) => {
-    const r = bishop(ctx, P, fase, xc, yc, R, ns, dy);
+    const r = bishop(ctx, P, fase, xc, yc, R, ns, dy, o);
+    if (r && !r.convergido) { noConv++; minNoConv = Math.min(minNoConv, r.FS); return; }   // GT-06
     if (r && (!best || r.FS < best.FS)) best = r;
   };
   const yMin = G.diente ? -G.diente.h : 0;
@@ -131,15 +135,18 @@ function buscar(ctx, fase) {
       prueba(xc, yc, R, 40, 0.05);
     }
   }
+  /* GT-06: si algún círculo sin converger iba por debajo del pésimo, el pésimo no es fiable */
+  if (best) { best.noConv = noConv; best.minNoConv = isFinite(minNoConv) ? minNoConv : null; best.fiable = !(minNoConv < best.FS); }
   return best;
 }
 
 /** El círculo pésimo entre las fases que se calculen. */
-export function estabilidadGlobalMuro(ctx, fases) {
+export function estabilidadGlobalMuro(ctx, fases, o = {}) {
   let best = null;
   for (const f of fases) {
-    const r = buscar(ctx, f);
-    if (r && (!best || r.FS < best.FS)) best = { ...r, fase: f };
+    const r = buscar(ctx, f, o);
+    if (r && (!best || r.FS < best.FS)) best = { ...r, fase: f, fiable: r.fiable !== false && (!best || best.fiable !== false) };
+    else if (best && r && r.fiable === false) best.fiable = false;   // basta una fase no fiable
   }
   return best;
 }

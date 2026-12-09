@@ -1,0 +1,3 @@
+Electron real (ejecutable de C:\HINCA\node_modules, código de esta copia), 0 errores de consola.
+mn (muro de ejemplo con Mc = −60): Flexión de la cara vista (momento negativo) Md = 96,0 kN·m/m a 0,00 m de la coronación · Mu = 103,2 kN·m/m con 16/20 · Fisuración de la cara vista wk = 0,09 mm ≤ 0,30 · Estabilidad global FS = 2,32
+pt (pantalla de ejemplo): Estabilidad global del conjunto FS = 3,56 · exigido ≥ 1,80 · nota: «FS = 3,56 · exigido 1,80 · cumple»

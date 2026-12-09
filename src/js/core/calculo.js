@@ -437,7 +437,14 @@ export function repartoTributario(P, inp, rotula = false) {
    4 · Estabilidad global · Bishop simplificado
    Superficies circulares que pasan por debajo de la punta.
    ============================================================ */
-export function bishopFS(inp, estratos, P, xc, yc, R, ns) {
+/**
+ * FS de Bishop simplificado de un círculo (GT-06: con su convergencia).
+ * @param {{maxIt?:number, tol?:number, rebanadas?:boolean}} o  iteraciones máximas (200),
+ *   tolerancia |F(FS) − FS| (1e-4) y si se devuelven las rebanadas (para comprobarlo aparte)
+ * @returns {object|null}  {FS, …, convergido, iteraciones, residuo}; null si el círculo no es válido
+ */
+export function bishopFS(inp, estratos, P, xc, yc, R, ns, o = {}) {
+  const maxIt = o.maxIt || 200, tol = o.tol || 1e-4;
   const H = inp.H;
   const a = R*R - yc*yc;                if (a <= 0) return null;
   const b2 = R*R - (yc+H)*(yc+H);       if (b2 <= 0) return null;
@@ -467,37 +474,43 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns) {
   if (sl.length < 6) return null;
   let mot = 0; sl.forEach(q => mot += q.W * q.sa);
   if (mot <= 0.1) return null;
-  let FS = 1.5;
-  for (let it = 0; it < 40; it++) {
+  let FS = 1.5, residuo = Infinity, it = 0, convergido = false;
+  const extra = () => (o.rebanadas ? { rebanadas: sl } : {});
+  for (; it < maxIt; it++) {
     let res = 0;
     for (const q of sl) {
       const ma = Math.max(q.ca + q.sa * q.tp / FS, 0.20);
       res += (q.c * q.b + (q.W - q.u * q.b) * q.tp) / ma;
     }
     const nf = res / mot;
-    if (Math.abs(nf - FS) < 1e-4) { FS = nf; break; }
+    residuo = Math.abs(nf - FS);
+    if (residuo < tol) { FS = nf; convergido = true; it++; break; }
     FS = 0.5 * FS + 0.5 * nf;
-    /* GT-05: fuera de [0,05, 25] el círculo no se descarta. Por encima, su FS es una cota
-       inferior (muy estable); por debajo, es un colapso y tiene que poder ser el pésimo. */
-    if (FS > 25) return { FS, xc, yc, R, x1, x2, acotado: 'alto', cota: 25 };
-    if (FS < 0.05) return { FS: Math.max(nf, 0), xc, yc, R, x1, x2, acotado: 'colapso', cota: 0.05 };
+    /* GT-05/GT-26: fuera de [0,05, 25] el círculo no se descarta. Por encima, su FS es una
+       cota inferior (muy estable); por debajo, es un colapso y tiene que poder ser el pésimo.
+       Son resultados acotados, no convergidos a una cifra, y así se marcan. */
+    if (FS > 25) return { FS, xc, yc, R, x1, x2, acotado: 'alto', cota: 25, convergido: true, iteraciones: it + 1, residuo, ...extra() };
+    if (FS < 0.05) return { FS: Math.max(nf, 0), xc, yc, R, x1, x2, acotado: 'colapso', cota: 0.05, convergido: true, iteraciones: it + 1, residuo, ...extra() };
   }
-  return { FS, xc, yc, R, x1, x2 };
+  /* GT-06: agotadas las iteraciones sin converger, el círculo se devuelve marcado; la
+     búsqueda no lo toma como pésimo */
+  return { FS, xc, yc, R, x1, x2, convergido, iteraciones: it, residuo, ...extra() };
 }
 /* Direcciones de la búsqueda por patrones: centro (x, y) y holgura del radio. */
 const DIRS_CIRCULO = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
-export function estabilidadGlobal(inp, estratos, P, D) {
+export function estabilidadGlobal(inp, estratos, P, D, o = {}) {
   const H = Math.max(inp.H, 1), toe = inp.H + D;
-  let best = null; const todos = [];
+  let best = null; const todos = []; let noConv = 0, minNoConv = Infinity;
   for (let ix = -9; ix <= 9; ix++) {
     const xc = ix * H / 4;
     for (let iy = 1; iy <= 13; iy++) {
       const yc = iy * H / 5;
       const Rmin = Math.sqrt(xc*xc + (yc+toe)*(yc+toe));
       for (let ir = 0; ir < 7; ir++) {
-        const r = bishopFS(inp, estratos, P, xc, yc, Rmin * (1 + 0.05*ir) + 0.05, 40);
+        const r = bishopFS(inp, estratos, P, xc, yc, Rmin * (1 + 0.05*ir) + 0.05, 40, o);
         if (!r) continue;
+        if (!r.convergido) { noConv++; minNoConv = Math.min(minNoConv, r.FS); continue; }   // GT-06: no puede ser el pésimo
         todos.push(r);
         if (!best || r.FS < best.FS) best = r;
       }
@@ -510,7 +523,7 @@ export function estabilidadGlobal(inp, estratos, P, D) {
      patrones (el paso se divide por dos seis veces), sin salir de la zona explorada:
      centros por encima de H/5 y círculos que pasan por debajo de la punta. */
   const ev = (xc, yc, f) => (yc < H / 5 - 1e-9 || f < 0 ? null
-    : bishopFS(inp, estratos, P, xc, yc, Math.sqrt(xc * xc + (yc + toe) * (yc + toe)) * (1 + f) + 0.05, 40));
+    : bishopFS(inp, estratos, P, xc, yc, Math.sqrt(xc * xc + (yc + toe) * (yc + toe)) * (1 + f) + 0.05, 40, o));
   const afinados = todos.slice(0, 3).map(c0 => {
     const Rm = Math.sqrt(c0.xc * c0.xc + (c0.yc + toe) * (c0.yc + toe));
     let p = { xc: c0.xc, yc: c0.yc, f: Math.max(0, (c0.R - 0.05) / Rm - 1) }, mejor = c0;
@@ -521,7 +534,8 @@ export function estabilidadGlobal(inp, estratos, P, D) {
         for (const [dx, dy, df] of DIRS_CIRCULO) {
           const q = { xc: p.xc + dx * sx, yc: p.yc + dy * sy, f: p.f + df * sf };
           const r = ev(q.xc, q.yc, q.f);
-          if (r && r.FS < mejor.FS - 1e-6) { p = q; mejor = r; mejora = true; }
+          if (r && !r.convergido) { noConv++; minNoConv = Math.min(minNoConv, r.FS); }
+          if (r && r.convergido && r.FS < mejor.FS - 1e-6) { p = q; mejor = r; mejora = true; }
         }
       }
       sx /= 2; sy /= 2; sf /= 2;
@@ -536,7 +550,10 @@ export function estabilidadGlobal(inp, estratos, P, D) {
     distintos.push(c);
     if (distintos.length >= 4) break;
   }
-  return { crit: distintos[0], otros: distintos.slice(1, 4), n: todos.length };
+  /* GT-06: si algún círculo sin converger iba por debajo del pésimo, el pésimo no es fiable */
+  const fiable = !(minNoConv < distintos[0].FS);
+  return { crit: distintos[0], otros: distintos.slice(1, 4), n: todos.length, noConv, fiable,
+           minNoConv: isFinite(minNoConv) ? minNoConv : null };
 }
 
 /* ============================================================
@@ -1134,17 +1151,22 @@ export function dictamen(R) {
     e: EX.teoria === 'lsd' ? 'existe equilibrio con los valores de cálculo' : '≥ ' + f2(EX.pas),
     ok: inp.FS >= EX.pas - 0.005, n: EX.ref });
   const fsLinea = (FS, ex) => { const [a, b] = minimo(FS, ex); return { v: 'FS = ' + a, e: '≥ ' + b, ok: FS >= ex }; };
+  /* GT-06: un pésimo con círculos sin converger por debajo no se da por bueno */
+  if (glob && glob.fiable === false) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
+    v: 'No fiable: ' + glob.noConv + ' círculos sin converger, alguno con FS estimado ' + f2(glob.minNoConv)
+      + ' por debajo del pésimo convergido (' + f2(glob.crit.FS) + ')', e: '≥ ' + f2(EX.glo), ok: false, noResuelto: true,
+    n: 'La iteración de Bishop no ha convergido en todos los círculos: el pésimo no está garantizado' });
   /* GT-26: fuera de [0,05, 25] la iteración no converge a un FS: se escribe la cota */
-  if (glob && glob.crit.acotado === 'colapso') L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
+  else if (glob && glob.crit.acotado === 'colapso') L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
     v: 'FS < 0,05 (el círculo pésimo desliza)', e: '≥ ' + f2(EX.glo), ok: false, n: EX.ref });
   else if (glob && glob.crit.acotado === 'alto') L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
     v: 'FS > 25 (todos los círculos, muy estables)', e: '≥ ' + f2(EX.glo), ok: EX.glo <= 25, n: EX.ref });
   else if (glob) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
     ...fsLinea(glob.crit.FS, EX.glo), n: EX.ref });
   /* GT-05: sin ningún círculo válido la global no está resuelta, y eso no es cumplir */
-  else L.push({ g: 'sistema', c: 'Estabilidad global del conjunto', v: 'No resuelta: ningún círculo válido',
+  else L.push({ g: 'sistema', c: 'Estabilidad global del conjunto', v: 'No resuelta: ningún círculo válido y convergido',
     e: '≥ ' + f2(EX.glo), ok: false, noResuelto: true,
-    n: 'Bishop no ha encontrado ningún círculo que pase por debajo de la punta: la estabilidad global queda sin '
+    n: 'Bishop no ha encontrado ningún círculo válido y convergido que pase por debajo de la punta: la estabilidad global queda sin '
       + 'verificar y no se puede dar por buena' });
   /* sin tenerlo en cuenta, el FS se sigue escribiendo para que se pueda revisar,
      pero no cuenta en el veredicto ni alarga la hinca */
@@ -1308,7 +1330,7 @@ function hincaHasta(R, llega) {
 /* Bishop descarta los círculos con FS por encima de 25: si con más hinca ya no queda
    ninguno, es que todos están muy por encima de lo exigido, no que no llegue */
 /* GT-05: sin círculo no hay verificación, así que no llega (antes se daba por buena) */
-const globalLlega = R => D => { const g = estabilidadGlobal(R.inp, R.estratos, R.gob.P, D); return !!g && g.crit.FS >= R.EX.glo; };
+const globalLlega = R => D => { const g = estabilidadGlobal(R.inp, R.estratos, R.gob.P, D); return !!g && g.fiable !== false && g.crit.FS >= R.EX.glo; };   /* GT-06: y fiable */
 const sifonLlega = R => D => { const s = chequeos({ ...R, D }).FSsif; return s === null || s >= R.EX.sif; };
 
 /** La menor hinca, redondeada a 5 cm por arriba, con la que la estabilidad global llega a lo exigido. */
