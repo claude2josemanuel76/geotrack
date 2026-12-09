@@ -1,0 +1,11 @@
+{
+  "archivos_producto_y_tests_comparados": 154,
+  "cambios_identidad_exclusivamente": [
+    "geotrack-master/electron/main.js",
+    "geotrack-master/package.json"
+  ],
+  "motor_tests_catalogos_lockfile_identicos": true,
+  "sha256_lockfile": "a024d6d20731cd784e8dfc968dfed02da07497dae7bcaf095cfec3aa7ad31d50",
+  "sha256_base": "935ed369ce705d243a2c92f41d35c6b76a75529ccfb343b583e3340c1e508a6f",
+  "sha256_zip_original": "478ffd8d3e67c44897a9067d6dc633ce0ed1410ebffdd02bc823012df97bdd5a"
+}

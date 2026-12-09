@@ -1,0 +1,58 @@
+{
+  "historicas_originales_completas": 14,
+  "historicas_originales_pasadas": 655,
+  "historicas_originales_ejecutadas_completas": 676,
+  "contrato_nucleo_revisado": {
+    "rc": 1,
+    "pasadas": 120,
+    "esperado": 122,
+    "fallos": [
+      "el elemento debería cumplir al elegirlo automáticamente",
+      "el elemento debería cumplir en un caso apto"
+    ],
+    "clasificacion": "CONTRATO_REVISADO_COMPATIBLE"
+  },
+  "coherencia": {
+    "original": {
+      "total": 61,
+      "pasadas": 50,
+      "fallos": [
+        "con la casilla debería adoptar PU 22, que cumple el desplazamiento y lo demás",
+        "la verificación debería dar un perfil igual de ligero y cumplir",
+        "la hinca debería alargarla el sifonamiento",
+        "con la hinca alargada el sifonamiento cumple: FS = 3,44",
+        "la línea del equilibrio dice por qué",
+        "verificar lo dimensionado da lo mismo",
+        "sin tenerlo en cuenta no debería alargar la hinca",
+        "la línea sigue dando el FS, marcada como no tenida en cuenta",
+        "no cuenta en el veredicto",
+        "falta el aviso de que no llegaría",
+        "al verificar, igual"
+      ]
+    },
+    "revisada": {
+      "total": 61,
+      "pasadas": 55,
+      "fallos": [
+        "con la casilla debería adoptar PU 22, que cumple el desplazamiento y lo demás",
+        "la verificación debería dar un perfil igual de ligero y cumplir",
+        "con la hinca alargada el sifonamiento cumple: FS = 3,44",
+        "verificar lo dimensionado da lo mismo",
+        "no cuenta en el veredicto",
+        "al verificar, igual"
+      ]
+    }
+  },
+  "dirigidas_R41": 2192,
+  "balance_equivalente_con_nucleo_revisado": {
+    "pasadas": 775,
+    "total": 798
+  },
+  "problemas": [],
+  "estado": "R5_FUNCIONAL_PREDIMENSIONAMIENTO",
+  "limitaciones": [
+    "Electron 37.10.3 sin soporte; riesgo aceptado para uso personal. Sin auditoria de dependencias ni prueba real de Windows.",
+    "No conformidad profesional. Se mantienen todas las verificaciones externas obligatorias y la limitacion de trafico en losas.",
+    "Regresion de coherencia fragmentada, no ejecucion monolitica. Nucleo historico incompatible por rechazo normativo explicito; se usa contrato revisado, no se borran fallos."
+  ]
+}
