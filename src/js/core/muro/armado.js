@@ -12,7 +12,7 @@
    las tierras (armadura superior). Esfuerzos de cálculo con
    1,35·G + 1,5·Q; fisuración con G + ψ2·Q.
    ============================================================ */
-import { empujePlano } from './empujes.js';
+import { empujePlano, GW } from './empujes.js';
 import { espesorAlzado } from './modelo.js';
 import { estratoEn, alturaTerreno } from '../calculo.js';
 import { fuerzasMuro, tensionesBase } from './estabilidad.js';
@@ -36,7 +36,11 @@ export function esfuerzosAlzado(ctx, fase, paso = 0.02) {
   const nod = E.nodos;                                 // de la coronación (s = 0) hacia abajo
   /* MC y VC: la parte de MQ y VQ que sale de las cargas de coronación (Hc, Mc), que
      pueden tener cualquier signo; se separa para la envolvente de las dos caras (GT-03) */
-  const out = { s: [], MG: [], MQ: [], VG: [], VQ: [], MC: [], VC: [] };
+  const out = { s: [], MG: [], MQ: [], VG: [], VQ: [], MC: [], VC: [], MW: [], VW: [] };
+  /* GT-04: el agua de delante empuja la cara vista hacia el trasdós (signo negativo).
+     Lámina a la cota ywF; sobre una sección a la cota y, con h = ywF − y:
+     V = −γw·h²/2 y M = −γw·h³/6. */
+  const ywF = ctx.agua && isFinite(+ctx.agua.nfI) ? G.yF - +ctx.agua.nfI : -Infinity;
   let VG = 0, VQ = 0, MG = 0, MQ = 0;
   const Hc = +cargas.Hc || 0, Mc = +cargas.Mc || 0;
   for (let i = 0; i < nod.length; i++) {
@@ -53,6 +57,8 @@ export function esfuerzosAlzado(ctx, fase, paso = 0.02) {
     out.MG.push(MG); out.MQ.push(MQ + Hc * s + Mc);
     out.VG.push(VG); out.VQ.push(VQ + Hc);
     out.MC.push(Hc * s + Mc); out.VC.push(Hc);
+    const hw = Math.max(0, ywF - nod[i].y);
+    out.MW.push(-GW * hw ** 3 / 6); out.VW.push(-GW * hw ** 2 / 2);
   }
   return out;
 }
@@ -145,8 +151,10 @@ export function armarMuro(ctx, fases, EX) {
   /* GT-03 · Envolvente de las dos caras. Las cargas de coronación (MC, VC) son variables
      y pueden faltar: cuentan solo donde desfavorecen.
      · Trasdós (momento positivo): γG·MG + γQ·(MQ − MC + máx(MC, 0)).
-     · Cara vista (momento negativo): 1,0·MG + γQ·mín(MC, 0); el empuje es permanente
-       y favorable, y la sobrecarga del trasdós, favorable, puede faltar. */
+     · Cara vista (momento negativo): 1,0·MG + γG·MW + γQ·mín(MC, 0); el empuje es
+       permanente y favorable, la sobrecarga del trasdós, favorable, puede faltar, y el
+       agua de delante (MW, GT-04) desfavorece. En el trasdós el agua de delante no se
+       descuenta: puede bajar, y quitarla queda del lado de la seguridad. */
   const porFase = fases.map(f => esfuerzosAlzado(ctx, f));
   const s = porFase[0].s;
   const sinFav = (p, i) => p.MQ[i] - p.MC[i] + Math.max(p.MC[i], 0);
@@ -154,9 +162,9 @@ export function armarMuro(ctx, fases, EX) {
   const Md = s.map((_, i) => Math.max(...porFase.map(p => EX.gG * p.MG[i] + EX.gQ * sinFav(p, i))));
   const Vd = s.map((_, i) => Math.max(...porFase.map(p => EX.gG * p.VG[i] + EX.gQ * sinFavV(p, i))));
   const Mqp = s.map((_, i) => Math.max(...porFase.map(p => p.MG[i] + hip.psi2 * sinFav(p, i))));
-  const MdNeg = s.map((_, i) => Math.min(0, ...porFase.map(p => p.MG[i] + EX.gQ * Math.min(p.MC[i], 0))));
-  const VdNeg = s.map((_, i) => Math.min(0, ...porFase.map(p => p.VG[i] + EX.gQ * Math.min(p.VC[i], 0))));
-  const MqpNeg = s.map((_, i) => Math.min(0, ...porFase.map(p => p.MG[i] + hip.psi2 * Math.min(p.MC[i], 0))));
+  const MdNeg = s.map((_, i) => Math.min(0, ...porFase.map(p => p.MG[i] + EX.gG * p.MW[i] + EX.gQ * Math.min(p.MC[i], 0))));
+  const VdNeg = s.map((_, i) => Math.min(0, ...porFase.map(p => p.VG[i] + EX.gG * p.VW[i] + EX.gQ * Math.min(p.VC[i], 0))));
+  const MqpNeg = s.map((_, i) => Math.min(0, ...porFase.map(p => p.MG[i] + p.MW[i] + hip.psi2 * Math.min(p.MC[i], 0))));
   const hayNeg = MdNeg.some(x => x < -1e-6);
   const iB = s.length - 1;
 
