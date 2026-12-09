@@ -17,6 +17,7 @@
    superficie del terreno, y la cara inferior de la losa queda a D
    bajo ella.
    ============================================================ */
+import { validarEstratos } from '../estratos.js';
 import { coeficientesLosa } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
 import { validarPlanta, plantaDesdeAnterior } from './planta.js';
@@ -172,14 +173,8 @@ export function validar(m) {
   if (g.canto !== 'calcular' && !(+g.h >= 0.25)) err.push('El canto de la losa debe ser de 25 cm o más.');
   if (!(+g.D >= 0)) err.push('La profundidad de la cara inferior no puede ser negativa.');
   if (!(+g.malla >= 0.1 && +g.malla <= 2)) err.push('El tamaño de la malla debe estar entre 0,1 y 2 m.');
-  if (!m.estratos.length) err.push('Debe definirse al menos un estrato.');
-  m.estratos.forEach((s, i) => {
-    if (!(+s.e > 0)) err.push(`Estrato ${i + 1}: el espesor debe ser mayor que cero.`);
-    if (!(+s.g > 0)) err.push(`Estrato ${i + 1}: falta el peso específico.`);
-    if (s.E != null && s.E !== '' && !(+s.E > 0)) err.push(`Estrato ${i + 1}: el módulo E debe ser positivo.`);
-    if (finito(s.Cc) && +s.Cc > 0 && !(+s.e0 > 0)) err.push(`Estrato ${i + 1}: con Cc hace falta el índice de huecos e0.`);
-    if (finito(s.OCR) && +s.OCR < 1) err.push(`Estrato ${i + 1}: la razón de sobreconsolidación OCR no puede ser menor que 1.`);
-  });
+  /* GT-22: esquema común de los estratos */
+  err.push(...validarEstratos(m.estratos, ['e', 'g']));
   const S = m.subsuelo;
   if (S.modelo === 'c1c2' && !(+S.C1 > 0)) err.push('Falta C1 del terreno.');
   if (S.modelo === 'balasto' && !(+S.k > 0)) err.push('Falta el módulo de balasto.');

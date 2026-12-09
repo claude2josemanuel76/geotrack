@@ -6,6 +6,7 @@
    que los archivos guardados con versiones antiguas se siguen
    abriendo en las nuevas.
    ============================================================ */
+import { validarEstratos } from './estratos.js';
 import { coeficientesPantalla } from './coeficientes.js';
 import { SUELOS } from './catalogos.js';
 import { PERFILES_1X, CARRILES_1X } from './catalogos-1x.js';
@@ -199,18 +200,9 @@ export function validar(m) {
   const foso = m.tipo === 'foso';
   if (!(m.geom.H > 0)) err.push('La altura libre H debe ser mayor que cero.');
   if (!foso && !(m.geom.Lm > 0)) err.push('La longitud de pantalla debe ser mayor que cero.');
-  if (!m.estratos.length) err.push('Debe definirse al menos un estrato.');
-  const OBLIG = ['e','g','gs','phi','c','N','dd','kh'];
-  m.estratos.forEach((s, i) => {
-    const faltan = OBLIG.filter(k => s[k] === undefined || s[k] === null || Number.isNaN(+s[k]));
-    if (faltan.length) err.push(`Estrato ${i + 1}: faltan datos (${faltan.join(', ')}).`);
-    if (s.dr !== 'gran' && s.dr !== 'coh') err.push(`Estrato ${i + 1}: comportamiento no definido.`);
-    if (!(s.gs >= s.g)) err.push(`Estrato ${i + 1}: γsat debe ser mayor o igual que γ.`);
-    if (!(s.e > 0)) err.push(`Estrato ${i + 1}: el espesor debe ser mayor que cero.`);
-    if (s.phi < 0 || s.phi > 50) err.push(`Estrato ${i + 1}: φ′ fuera de rango (0–50°).`);
-    if (s.dr === 'coh' && !(s.cu > 0)) err.push(`Estrato ${i + 1}: un estrato cohesivo necesita cu > 0.`);
-    if (!(s.kh > 0)) err.push(`Estrato ${i + 1}: el módulo de balasto debe ser mayor que cero.`);
-  });
+  /* GT-22: esquema común de los estratos */
+  err.push(...validarEstratos(m.estratos, ['e', 'g', 'gs', 'phi', 'c', 'N', 'dd', 'kh'], { cuCoh: true }));
+  (m.estratos || []).forEach((s, i) => { if (s && s.dr === undefined) err.push(`Estrato ${i + 1}: comportamiento no definido.`); });
   const V = m.verif || {};
   if (V.activa) {
     if (!(+V.L > +m.geom.H)) err.push('Verificación: la longitud del elemento debe ser mayor que la altura libre H.');

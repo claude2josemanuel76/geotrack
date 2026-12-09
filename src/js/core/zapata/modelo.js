@@ -14,6 +14,7 @@
    sentido de los ejes. En la zapata corrida solo cuentan N, Mx y
    Hx, por metro de muro.
    ============================================================ */
+import { validarEstratos } from '../estratos.js';
 import { coeficientesZapata } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
 
@@ -106,11 +107,8 @@ export function validar(m) {
   if (!(+g.cx > 0) || (!corrida && !(+g.cy > 0))) err.push('Falta la sección del pilar o el espesor del muro.');
   if (!(+g.D >= 0)) err.push('La profundidad de la base no puede ser negativa.');
   if (g.modo === 'manual' && +g.D < +g.h - 1e-9) err.push('La base no puede quedar por encima de la cara superior: D ≥ h.');
-  if (!m.estratos.length) err.push('Debe definirse al menos un estrato.');
-  m.estratos.forEach((s, i) => {
-    if (!(+s.e > 0)) err.push(`Estrato ${i + 1}: el espesor debe ser mayor que cero.`);
-    if (!(+s.g > 0)) err.push(`Estrato ${i + 1}: falta el peso específico.`);
-  });
+  /* GT-22: esquema común de los estratos (la zapata usa φ′, c′ y cu para el hundimiento) */
+  err.push(...validarEstratos(m.estratos, ['e', 'g'], { cuCoh: true }));
   if (!(m.cargas.casos || []).length) err.push('Hace falta al menos un caso de carga.');
   (m.cargas.casos || []).forEach((c, i) => {
     if (!((+c.NG || 0) + (+c.NQ || 0) > 0)) err.push(`Caso ${i + 1}: la carga vertical debe ser mayor que cero.`);

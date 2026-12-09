@@ -11,6 +11,7 @@
    como en la hinca, desde la coronación del terreno retenido (que
    es la del muro).
    ============================================================ */
+import { validarEstratos } from '../estratos.js';
 import { coeficientesMuro } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
 import { terrenoDe } from '../calculo.js';
@@ -120,17 +121,9 @@ export function validar(m) {
   }
   if (g.diente && g.diente.usar && (!(g.diente.b >= 0.2) || !(g.diente.h > 0)))
     err.push('El diente necesita un ancho de 20 cm o más y una altura.');
-  if (!m.estratos.length) err.push('Debe definirse al menos un estrato.');
-  const OBLIG = ['e', 'g', 'gs', 'phi', 'c'];
-  m.estratos.forEach((s, i) => {
-    const faltan = OBLIG.filter(k => s[k] === undefined || s[k] === null || Number.isNaN(+s[k]));
-    if (faltan.length) err.push(`Estrato ${i + 1}: faltan datos (${faltan.join(', ')}).`);
-    if (s.dr !== 'gran' && s.dr !== 'coh') err.push(`Estrato ${i + 1}: comportamiento no definido.`);
-    if (!(s.gs >= s.g)) err.push(`Estrato ${i + 1}: γsat debe ser mayor o igual que γ.`);
-    if (!(s.e > 0)) err.push(`Estrato ${i + 1}: el espesor debe ser mayor que cero.`);
-    if (s.phi < 0 || s.phi > 50) err.push(`Estrato ${i + 1}: φ′ fuera de rango (0–50°).`);
-    if (s.dr === 'coh' && !(s.cu > 0)) err.push(`Estrato ${i + 1}: un estrato cohesivo necesita cu > 0.`);
-  });
+  /* GT-22: esquema común de los estratos */
+  err.push(...validarEstratos(m.estratos, ['e', 'g', 'gs', 'phi', 'c'], { cuCoh: true }));
+  (m.estratos || []).forEach((s, i) => { if (s && s.dr === undefined) err.push(`Estrato ${i + 1}: comportamiento no definido.`); });
   const T = g.terreno || {};
   if (T.forma && T.forma !== 'horizontal') {
     if (!(+T.beta > 0) || +T.beta > 60) err.push('Terreno del trasdós: el ángulo del talud β debe estar entre 0 y 60°.');
