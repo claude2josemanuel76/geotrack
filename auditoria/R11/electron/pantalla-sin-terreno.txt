@@ -1,0 +1,4 @@
+RESULTADO
+Faltan datos o hay incoherencias:
+Debe definirse al menos un estrato.
+Los estratos definidos no alcanzan el fondo de excavación.

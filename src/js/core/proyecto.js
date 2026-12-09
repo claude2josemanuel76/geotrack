@@ -190,7 +190,9 @@ export function migrar(p) {
   };
   if (!Array.isArray(out.geom.apoyos)) out.geom.apoyos = [];
   if (!Array.isArray(out.foso.niveles)) out.foso.niveles = [];
-  if (!Array.isArray(out.estratos) || !out.estratos.length) out.estratos = base.estratos;
+  /* GT-24: un proyecto sin terreno se abre sin terreno; nunca se le pone el de ejemplo.
+     validar() lo pide y el cálculo no se hace hasta que el usuario lo defina. */
+  out.estratos = Array.isArray(p.estratos) ? p.estratos : [];
   return out;
 }
 

@@ -151,6 +151,7 @@ export function migrar(p) {
     return a;
   };
   p = fusion(p, { ...d, estratos: undefined });
+  if (!Array.isArray(p.estratos)) p.estratos = [];          // GT-24: sin terreno de ejemplo
   p.esquema = ESQUEMA;
   p.modulo = 'losa';
   return p;

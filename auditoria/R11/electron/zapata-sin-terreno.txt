@@ -1,0 +1,3 @@
+RESULTADO
+Faltan datos o hay incoherencias:
+Debe definirse al menos un estrato.
