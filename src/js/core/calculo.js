@@ -491,16 +491,42 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns, o = {}) {
 /* Direcciones de la búsqueda por patrones: centro (x, y) y holgura del radio. */
 const DIRS_CIRCULO = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
+/* GT-14 · Dominio de la búsqueda (círculos de Bishop por debajo de la punta):
+     centros xc ∈ [−9·e·H/4, 9·e·H/4] cada H/4 (x = 0 en la pantalla),
+     alturas yc ∈ [H/5, 13·e·H/5] sobre la coronación cada H/5,
+     radios del tangente a la punta al +30 %, de 5 en 5 %.
+   e = 1 de partida. Si el pésimo afinado cae en el borde (a menos de un paso), se amplía
+   el dominio al doble (e = 2 y luego 4). Si sigue en el borde, el resultado no es fiable.
+   Solo hay mecanismos circulares que pasan bajo la punta; los no circulares (cuñas por
+   una capa débil) no se buscan y así se dice. */
+export const DOMINIO_GLOBAL = { nx: 9, ny: 13, nr: 7, pasoR: 0.05, ampliaciones: [1, 2, 4] };
 export function estabilidadGlobal(inp, estratos, P, D, o = {}) {
-  const H = Math.max(inp.H, 1), toe = inp.H + D;
+  let r = null;
+  const amp = o.ampliaciones || DOMINIO_GLOBAL.ampliaciones;
+  for (let i = 0; i < amp.length; i++) {
+    r = buscarGlobal(inp, estratos, P, D, o, amp[i]);
+    if (!r) return null;
+    r.ampliaciones = i;
+    if (!r.enBorde) break;
+  }
+  if (r.enBorde) r.fiable = false;
+  r.hipotesis = 'Círculos de Bishop bajo la punta; no se buscan mecanismos no circulares';
+  return r;
+}
+function buscarGlobal(inp, estratos, P, D, o, e) {
+  const H = Math.max(inp.H, 1), toe = inp.H + D, Dm = DOMINIO_GLOBAL;
+  const fino = o.resolucion || 1;
+  const NX = Math.round(Dm.nx * e * fino), NY = Math.round(Dm.ny * e * fino), NR = Math.round((Dm.nr - 1) * fino) + 1;
+  const dx0 = H / 4 / fino, dy0 = H / 5 / fino, dr0 = Dm.pasoR / fino;
+  const xMax = NX * dx0, yMax = NY * dy0;
   let best = null; const todos = []; let noConv = 0, minNoConv = Infinity;
-  for (let ix = -9; ix <= 9; ix++) {
-    const xc = ix * H / 4;
-    for (let iy = 1; iy <= 13; iy++) {
-      const yc = iy * H / 5;
+  for (let ix = -NX; ix <= NX; ix++) {
+    const xc = ix * dx0;
+    for (let iy = 1; iy <= NY; iy++) {
+      const yc = H / 5 + (iy - 1) * dy0;
       const Rmin = Math.sqrt(xc*xc + (yc+toe)*(yc+toe));
-      for (let ir = 0; ir < 7; ir++) {
-        const r = bishopFS(inp, estratos, P, xc, yc, Rmin * (1 + 0.05*ir) + 0.05, 40, o);
+      for (let ir = 0; ir < NR; ir++) {
+        const r = bishopFS(inp, estratos, P, xc, yc, Rmin * (1 + dr0*ir) + 0.05, 40, o);
         if (!r) continue;
         if (!r.convergido) { noConv++; minNoConv = Math.min(minNoConv, r.FS); continue; }   // GT-06: no puede ser el pésimo
         todos.push(r);
@@ -544,8 +570,12 @@ export function estabilidadGlobal(inp, estratos, P, D, o = {}) {
   }
   /* GT-06: si algún círculo sin converger iba por debajo del pésimo, el pésimo no es fiable */
   const fiable = !(minNoConv < distintos[0].FS);
+  /* GT-14: ¿el pésimo afinado está en el borde del dominio? */
+  const c = distintos[0];
+  const enBorde = Math.abs(c.xc) >= xMax - dx0 / 2 - 1e-9 || c.yc >= yMax + H / 5 - dy0 - dy0 / 2 - 1e-9;
   return { crit: distintos[0], otros: distintos.slice(1, 4), n: todos.length, noConv, fiable,
-           minNoConv: isFinite(minNoConv) ? minNoConv : null };
+           minNoConv: isFinite(minNoConv) ? minNoConv : null, enBorde,
+           dominio: { xMin: -xMax, xMax, yMin: H / 5, yMax: H / 5 + (NY - 1) * dy0, radio: `tangente a la punta a +${Math.round(100 * dr0 * (NR - 1))} %`, escala: e } };
 }
 
 /* ============================================================
@@ -1170,7 +1200,15 @@ export function dictamen(R) {
     ok: inp.FS >= EX.pas - 0.005, n: EX.ref });
   const fsLinea = (FS, ex) => { const [a, b] = minimo(FS, ex); return { v: 'FS = ' + a, e: '≥ ' + b, ok: FS >= ex }; };
   /* GT-06: un pésimo con círculos sin converger por debajo no se da por bueno */
-  if (glob && glob.fiable === false) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
+  /* GT-14: el dominio de búsqueda se escribe; un pésimo en el borde tras ampliar no se da por bueno */
+  const domTxt = glob && glob.dominio ? ' · Búsqueda: centros x ' + f2(glob.dominio.xMin) + ' a ' + f2(glob.dominio.xMax)
+    + ' m, alturas ' + f2(glob.dominio.yMin) + ' a ' + f2(glob.dominio.yMax) + ' m, radio ' + glob.dominio.radio
+    + (glob.ampliaciones ? ' (dominio ampliado ' + glob.ampliaciones + (glob.ampliaciones > 1 ? ' veces' : ' vez') + ' porque el pésimo caía en el borde)' : '')
+    + '. ' + glob.hipotesis : '';
+  if (glob && glob.enBorde) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
+    v: 'No fiable: el pésimo (FS ' + f2(glob.crit.FS) + ') sigue en el borde del dominio ampliado', e: '≥ ' + f2(EX.glo), ok: false, noResuelto: true,
+    n: 'GT-14: el mínimo puede estar fuera de la zona explorada' + domTxt });
+  else if (glob && glob.fiable === false) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
     v: 'No fiable: ' + glob.noConv + ' círculos sin converger, alguno con FS estimado ' + f2(glob.minNoConv)
       + ' por debajo del pésimo convergido (' + f2(glob.crit.FS) + ')', e: '≥ ' + f2(EX.glo), ok: false, noResuelto: true,
     n: 'La iteración de Bishop no ha convergido en todos los círculos: el pésimo no está garantizado' });
@@ -1180,7 +1218,7 @@ export function dictamen(R) {
   else if (glob && glob.crit.acotado === 'alto') L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
     v: 'FS > 25 (todos los círculos, muy estables)', e: '≥ ' + f2(EX.glo), ok: EX.glo <= 25, n: EX.ref });
   else if (glob) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
-    ...fsLinea(glob.crit.FS, EX.glo), n: EX.ref });
+    ...fsLinea(glob.crit.FS, EX.glo), n: EX.ref + domTxt });
   /* GT-05: sin ningún círculo válido la global no está resuelta, y eso no es cumplir */
   else L.push({ g: 'sistema', c: 'Estabilidad global del conjunto', v: 'No resuelta: ningún círculo válido y convergido',
     e: '≥ ' + f2(EX.glo), ok: false, noResuelto: true,

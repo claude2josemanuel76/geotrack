@@ -104,7 +104,24 @@ function bishop(ctx, P, fase, xc, yc, R, ns, dyCol, o = {}) {
   return { FS, xc, yc, R, x1, x2, convergido, iteraciones: it, residuo };
 }
 
+/* GT-14 · Dominio de la búsqueda del muro: centros xc = B/2 + i·Ht/4, i ∈ [−6·e, 12·e];
+   alturas yc = hz + j·Ht/4, j ∈ [1, 10·e]; radios del mínimo que abarca la zapata (y el diente)
+   a +5·Ht/4. Afinado en dos rondas alrededor del mejor. Si el pésimo afinado cae en el borde se
+   amplía (e = 2, luego 4); si sigue en el borde, no es fiable. Solo círculos bajo la zapata. */
+export const DOMINIO_GLOBAL_MURO = { ix: [-6, 12], iy: 10, nr: 6, ampliaciones: [1, 2, 4] };
 function buscar(ctx, fase, o = {}) {
+  const amp = o.ampliaciones || DOMINIO_GLOBAL_MURO.ampliaciones;
+  let r = null;
+  for (let i = 0; i < amp.length; i++) {
+    r = buscarEn(ctx, fase, o, amp[i]);
+    if (!r) return null;
+    r.ampliaciones = i;
+    if (!r.enBorde) break;
+  }
+  if (r.enBorde) r.fiable = false;
+  return r;
+}
+function buscarEn(ctx, fase, o, e) {
   const { G } = ctx;
   const P = preparar(ctx);
   const Ht = Math.max(G.Htot, 1);
@@ -117,9 +134,10 @@ function buscar(ctx, fase, o = {}) {
   const yMin = G.diente ? -G.diente.h : 0;
   const rMin = (xc, yc) => Math.max(Math.hypot(xc, yc - 0), Math.hypot(xc - G.B, yc - 0),
                                     Math.hypot(xc - G.B / 2, yc - yMin)) + 0.05;
-  for (let ix = -6; ix <= 12; ix++) {
+  const D0 = DOMINIO_GLOBAL_MURO, i0 = D0.ix[0] * e, i1 = D0.ix[1] * e, j1 = D0.iy * e;
+  for (let ix = i0; ix <= i1; ix++) {
     const xc = G.B / 2 + ix * Ht / 4;
-    for (let iy = 1; iy <= 10; iy++) {
+    for (let iy = 1; iy <= j1; iy++) {
       const yc = G.hz + iy * Ht / 4;
       const r0 = rMin(xc, yc);
       for (let ir = 0; ir < 6; ir++) prueba(xc, yc, r0 + ir * Ht / 4, 30, 0.1);
@@ -137,6 +155,12 @@ function buscar(ctx, fase, o = {}) {
   }
   /* GT-06: si algún círculo sin converger iba por debajo del pésimo, el pésimo no es fiable */
   if (best) { best.noConv = noConv; best.minNoConv = isFinite(minNoConv) ? minNoConv : null; best.fiable = !(minNoConv < best.FS); }
+  /* GT-14: ¿en el borde? (a menos de medio paso del último nudo) */
+  if (best) {
+    const p = Ht / 4, xMin = G.B / 2 + i0 * p, xMax = G.B / 2 + i1 * p, yMax = G.hz + j1 * p;
+    best.enBorde = best.xc <= xMin + p / 2 || best.xc >= xMax - p / 2 || best.yc >= yMax - p / 2;
+    best.dominio = { xMin, xMax, yMin: G.hz + p, yMax, escala: e };
+  }
   return best;
 }
 

@@ -168,7 +168,10 @@ export function calcularMuro(m, opciones = {}) {
       e: '≥ ' + hE });
   }
   /* GT-06: un pésimo con círculos sin converger por debajo no se da por bueno */
-  if (glob && glob.fiable === false) comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
+  /* GT-14: el pésimo en el borde del dominio ampliado no se da por bueno */
+  if (glob && glob.enBorde) comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
+    v: `No fiable: el pésimo (FS ${f2(glob.FS)}) sigue en el borde de la zona de búsqueda ampliada`, e: '≥ ' + f2(EX.glo) });
+  else if (glob && glob.fiable === false) comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
     v: `No fiable: ${glob.noConv} círculos sin converger, alguno con FS estimado ${f2(glob.minNoConv)} por debajo del pésimo`,
     e: '≥ ' + f2(EX.glo) });
   /* GT-26: fuera de [0,05, 30] la iteración no converge a un FS: se escribe la cota */
