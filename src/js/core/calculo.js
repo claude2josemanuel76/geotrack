@@ -1329,9 +1329,8 @@ export function dictamen(R) {
   }
 
   /* GT-08: los modelos de Winkler de los que salen los esfuerzos y los movimientos tienen que
-     haber convergido; y el de servicio, ser representativo (el que plastifica casi todo el
-     empotramiento o se mueve más del 2 % de H no da movimientos de servicio fiables). En el
-     de cálculo, con el pasivo minorado, que plastifique es el estado límite buscado. */
+     haber convergido. En el de cálculo, con el pasivo minorado, que plastifique es el estado
+     límite buscado. */
   {
     const ws = [['esfuerzos', tab && tab.E], ['esfuerzos del ' + nEl, carril && carril.E],
                 ['servicio', R.desp], ['servicio del ' + nEl, R.despC]]
@@ -1344,11 +1343,8 @@ export function dictamen(R) {
         e: 'convergido', residuo: Math.max(...ws.map(([, w]) => Number.isFinite(w.residuo) ? w.residuo : 0)),   // GT-20
         n: 'Si la iteración del terreno elastoplástico no converge, los esfuerzos y los movimientos no son resultado' });
     }
-    if (desp && typeof desp.conv === 'boolean' && desp.conv) L.push({ g: 'sistema', c: 'Representatividad del modelo en servicio',
-      ok: desp.fiable !== false, els: true,
-      v: 'plastifica el ' + Math.round(100 * desp.plast) + ' % del empotramiento · ' + f1(Math.abs(desp.vMax)) + ' mm',
-      e: '≤ 60 % plastificado y ≤ 2 % de H',
-      n: 'Por encima, el modelo de Winkler deja de dar movimientos de servicio fiables' });
+    /* R26 (decisión del redactor, 2026-12-10): se retira la comprobación de representatividad del
+       modelo en servicio que añadió R7; la memoria sigue informando de la plastificación */
   }
 
   const ult = L.filter(x => !x.els && !x.info && !x.off && !x.recom);

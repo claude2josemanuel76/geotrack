@@ -1,0 +1,5 @@
+== nucleo.log
+24c24
+< 20 agrupación → 3 del elemento · 7 del sistema
+---
+> 20 agrupación → 3 del elemento · 6 del sistema

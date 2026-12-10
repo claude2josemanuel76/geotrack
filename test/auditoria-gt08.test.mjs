@@ -22,8 +22,8 @@ const aceptado = R => R.dic.todo && R.dic.serv;
 for (const codal of [null, 0.5, 1.5]) for (const el of ['tablestaca', 'carril']) for (const D of [0.1, 0.5, 1, 2, 3, null]) {
   const R = calcular(modelo(D, codal, el), { rapido: true });
   const ws = winklers(R);
-  const sinConv = ws.some(w => !w.conv), noRepr = (R.despElem || R.desp) && (R.despElem || R.desp).fiable === false;
-  ok(!(aceptado(R) && (sinConv || noRepr)), `codal ${codal} ${el} D ${D ?? 'auto'}: aceptado con Winkler ${sinConv ? 'sin converger' : 'no representativo en servicio'}`);
+  const sinConv = ws.some(w => !w.conv);
+  ok(!(aceptado(R) && sinConv), `codal ${codal} ${el} D ${D ?? 'auto'}: aceptado con Winkler sin converger`);
   if (ws.length) ok(R.dic.R.some(x => /Modelo de Winkler/.test(x.c)), `codal ${codal} ${el} D ${D ?? 'auto'}: falta la línea de convergencia de Winkler`);
 }
 
@@ -31,8 +31,9 @@ for (const codal of [null, 0.5, 1.5]) for (const el of ['tablestaca', 'carril'])
 for (const el of ['tablestaca', 'carril']) {
   const m = modelo(null, 0.5, el); m.geom.H = 5;
   const R = calcular(m, { rapido: true }), d = R.despElem || R.desp;
-  ok(d.fiable === false && !aceptado(R) && R.dic.R.some(x => /Representatividad/.test(x.c) && !x.ok),
-    `H 5 m ${el}: servicio no representativo (${Math.round(100 * d.plast)} %) y sin embargo aceptado`);
+  /* R26: el redactor retira la comprobación de representatividad en servicio; queda informada */
+  ok(Number.isFinite(d.plast) && !R.dic.R.some(x => /Representatividad/.test(x.c)),
+    `H 5 m ${el}: la representatividad en servicio ya no es una comprobación (plastifica el ${Math.round(100 * d.plast)} %)`);
 }
 
 /* agotamiento forzado: con 2 iteraciones ningún Winkler converge; la pantalla con codal no puede cumplir */
