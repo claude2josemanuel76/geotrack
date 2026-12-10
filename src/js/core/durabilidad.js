@@ -63,11 +63,13 @@ export function validarAmbiente(id) {
  */
 export function comprobarDurabilidad(id, fck, recs, g = 'armado') {
   const a = claseExposicion(id);
-  if (!a) return [];
+  /* no soportada o desconocida: bloquea (el cálculo no puede tomar otra clase en su lugar) */
+  if (!a) return [{ g, c: `Durabilidad ${id || '(sin clase)'}`, ok: false, noResuelto: true,
+    v: 'Clase no soportada', e: 'clase cubierta por el programa', n: validarAmbiente(id)[0] }];
   const req = `a/c ≤ ${a.ac.toFixed(2).replace('.', ',')}` + (a.req ? ' · ' + a.req : '') + ' (dosificación: no la comprueba el programa)';
   const out = [{ g, c: `Durabilidad ${a.id} · resistencia mínima`, ok: fck >= a.fck - 1e-9,
     v: `fck ${fck} MPa`, e: `≥ ${a.fck} MPa`, n: EDICION_DURABILIDAD + ' · ' + req }];
-  for (const r of recs) out.push({ g, c: `Durabilidad ${a.id} · recubrimiento ${r.nom}`, ok: r.rec >= a.rec - 1e-9,
+  for (const r of recs) out.push({ g, c: `Durabilidad ${a.id} · recubrimiento${r.nom ? ' ' + r.nom : ''}`, ok: r.rec >= a.rec - 1e-9,
     v: `${r.rec} mm`, e: `≥ ${a.rec} mm`, n: 'Recubrimiento nominal: cmín,dur (S4, 50 años) + 10 mm' });
   return out;
 }

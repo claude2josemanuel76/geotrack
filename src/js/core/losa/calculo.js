@@ -13,6 +13,7 @@
        para la fisuración y la consolidación.
    3 · Comprobaciones, plano de armado y mediciones.
    ============================================================ */
+import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { hormigon, acero, ambiente, cuantiasMinimas } from '../muro/materiales.js';
 import { cortanteSinArmadura } from '../muro/seccion.js';
 import { ARMADO_CTE } from '../muro/calculo.js';
@@ -707,6 +708,9 @@ function calcularConCanto(m, op = {}) {
 
   /* --- comprobaciones --- */
   const comp = [];
+  /* GT-16: durabilidad de la clase de exposición */
+  comp.push(...comprobarDurabilidad(m.material.ambiente, mat.H.fck,
+    [{ nom: 'inferior', rec: mat.recInf }, { nom: 'superior', rec: mat.recSup }]));
   /* GT-07: el contacto con el terreno tiene que haber convergido y equilibrar la carga (1 %)
      en las tres combinaciones; si no, ningún resultado de la losa es fiable */
   {

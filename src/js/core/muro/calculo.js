@@ -6,6 +6,7 @@
    zapata, mediciones y la lista de comprobaciones. Con el modo
    automático, antes se buscan las dimensiones (dimensionado.js).
    ============================================================ */
+import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { coeficientesMuro } from '../coeficientes.js';
 import { hormigon, acero, ambiente } from './materiales.js';
 import { geometria } from './modelo.js';
@@ -138,6 +139,9 @@ export function calcularMuro(m, opciones = {}) {
   const med = medirMuro(G, arm, ctx.mat);
 
   const comp = [];
+  /* GT-16: durabilidad de la clase de exposición */
+  comp.push(...comprobarDurabilidad(m.material.ambiente, ctx.mat.H.fck,
+    [{ nom: 'del alzado', rec: ctx.mat.rec }, { nom: 'de la zapata', rec: ctx.mat.recZ }]));
   const [vuF, vuE] = minimo(V.vuelco.FS, EX.vuelco, V.vuelco.ok);
   comp.push({ g: 'estabilidad', c: 'Vuelco alrededor de la puntera', ok: V.vuelco.ok,
     v: `FS = ${vuF} · Mest ${f1(V.vuelco.Mstb)} / Mvol ${f1(V.vuelco.Mdst)} kN·m/m`, e: '≥ ' + vuE });

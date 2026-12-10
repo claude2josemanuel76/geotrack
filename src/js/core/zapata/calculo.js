@@ -32,6 +32,7 @@
 
    Unidades: m, kN, kPa, mm en las barras.
    ============================================================ */
+import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { coeficientesZapata } from '../coeficientes.js';
 import { hormigon, acero, ambiente, areaPorMetro, anclajeConPatilla, cuantiasMinimas, masaBarra,
          SEPARACIONES } from '../muro/materiales.js';
@@ -682,6 +683,8 @@ export function calcularZapata(m) {
   const lim = V.lim;
 
   const comp = [];
+  /* GT-16: durabilidad de la clase de exposición */
+  { const md = materialDe(m); comp.push(...comprobarDurabilidad(m.material.ambiente, md.H.fck, [{ nom: '', rec: md.rec }])); }
   V.casos.forEach((c, i) => {
     const nom = (m.cargas.casos.length > 1 ? `${c.caso.n || 'Caso ' + (i + 1)} · ` : '');
     const H = c.peorH, T = H.T;
