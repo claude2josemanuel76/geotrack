@@ -6,6 +6,7 @@
    zapata, mediciones y la lista de comprobaciones. Con el modo
    automático, antes se buscan las dimensiones (dimensionado.js).
    ============================================================ */
+import { lector, avisosSustitucion } from '../valores.js';
 import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { coeficientesMuro } from '../coeficientes.js';
 import { hormigon, acero, ambiente } from './materiales.js';
@@ -28,24 +29,26 @@ export const ARMADO_CTE = {
 
 /** Lo que se exige, según el marco elegido. */
 export function exigenciasMuro(n = {}) {
+  const sust = [], v = lector(sust);                                  // GT-17
   if (n.marco === 'man') {
-    return { ref: 'Criterios del redactor', vuelco: +n.vuelco || 2, desliz: +n.desliz || 1.5,
-             hund: +n.hund || 3, glo: +n.glo || 1.8, gG: +n.gG || 1.35, gQ: +n.gQ || 1.5,
-             excentricidad: +n.excentricidad || 6, armado: 'Coeficientes del redactor' };
+    return { ref: 'Criterios del redactor', vuelco: v(n.vuelco, 2, 'vuelco'), desliz: v(n.desliz, 1.5, 'desliz'),
+             hund: v(n.hund, 3, 'hund'), glo: v(n.glo, 1.8, 'glo'), gG: v(n.gG, 1.35, 'gG'), gQ: v(n.gQ, 1.5, 'gQ'),
+             excentricidad: v(n.excentricidad, 6, 'excentricidad'), armado: 'Coeficientes del redactor', sustituciones: sust };
   }
   const A = ARMADO_CTE[n.armado] || ARMADO_CTE.cte;
   return { ref: 'CTE DB SE-C, tabla 2.1 · situación persistente', vuelco: 2.0, desliz: 1.5, hund: 3.0,
-           glo: 1.8, gG: A.gG, gQ: A.gQ, excentricidad: +n.excentricidad || 6, armado: A.nom };
+           glo: 1.8, gG: A.gG, gQ: A.gQ, excentricidad: v(n.excentricidad, 6, 'excentricidad'), armado: A.nom, sustituciones: sust };
 }
 
 /** El contexto de cálculo que usan empujes, estabilidad y armado. */
 export function contextoMuro(m, G) {
   const H = hormigon(m.material.hormigon), A = acero(m.material.acero), amb = ambiente(m.material.ambiente);
+  const sustM = [], lee = lector(sustM);                               // GT-17
   return {
     G, estratos: m.estratos, agua: { nfT: nfDe(m, 'nfT'), nfI: nfDe(m, 'nfI') },
     cargas: m.cargas, hip: m.hip,
-    mat: { H, A, amb, rec: +m.material.rec || amb.rec, recZ: +m.material.recZ || 50,
-           diametros: m.material.diametros, peso: +m.material.peso || 25 },
+    mat: { H, A, amb, rec: lee(m.material.rec, amb.rec, 'material.rec'), recZ: lee(m.material.recZ, 50, 'material.recZ'),
+           diametros: m.material.diametros, peso: lee(m.material.peso, 25, 'material.peso'), sustituciones: sustM },
   };
 }
 
@@ -120,7 +123,7 @@ function alternativasDeslizamiento(m, G) {
 
 export function calcularMuro(m, opciones = {}) {
   const EX = exigenciasMuro(m.normativa);
-  const avisos = [...coeficientesMuro(m).avisos];               // GT-02: por debajo del CTE, se avisa
+  const avisos = [...coeficientesMuro(m).avisos, ...avisosSustitucion(EX.sustituciones)];   // GT-02, GT-17
   let dims = null, G;
   if (m.geom.modo === 'auto') {
     dims = dimensionarMuro(m, EX);
@@ -219,6 +222,7 @@ export function calcularMuro(m, opciones = {}) {
       + `admite con menos de 2 m de tierras sobre la base (aquí ${f2(G.yF)} m).`);
   }
   arm.avisos.forEach(a => avisos.push(a));
+  avisos.push(...avisosSustitucion(ctx.mat.sustituciones));   // GT-17: material
 
   return {
     modelo: m, EX, G, dims, V, arm, glob, med, comp, avisos,

@@ -32,6 +32,7 @@
 
    Unidades: m, kN, kPa, mm en las barras.
    ============================================================ */
+import { lector, avisosSustitucion } from '../valores.js';
 import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { coeficientesZapata } from '../coeficientes.js';
 import { hormigon, acero, ambiente, areaPorMetro, anclajeConPatilla, cuantiasMinimas, masaBarra,
@@ -71,15 +72,17 @@ export const DISTORSION_CTE = {
 export const distorsionAngular = (s1, s2, luz) => Math.abs(s1 - s2) / 1000 / luz;
 export function exigenciasZapata(n = {}) {
   const A = ARMADO_ZAPATA[n.armado] || ARMADO_ZAPATA.ce;
-  return { ref: 'CTE DB SE-C, tabla 2.1 · situación persistente', hund: +n.hund || 3, desliz: +n.desliz || 1.5,
-           vuelco: +n.vuelco || 2, excentricidad: [3, 4, 6].includes(+n.excentricidad) ? +n.excentricidad : 6,
-           psi2: isFinite(+n.psi2) ? +n.psi2 : 0.3, asiento: +n.asiento || 25, giro: +n.giro > 0 ? +n.giro : 0,
+  const sust = [], v = lector(sust);                                  // GT-17
+  return { ref: 'CTE DB SE-C, tabla 2.1 · situación persistente', hund: v(n.hund, 3, 'hund'), desliz: v(n.desliz, 1.5, 'desliz'),
+           vuelco: v(n.vuelco, 2, 'vuelco'), excentricidad: [3, 4, 6].includes(+n.excentricidad) ? +n.excentricidad : 6,
+           psi2: v(n.psi2, 0.3, 'psi2', { cero: true, max: 1 }), asiento: v(n.asiento, 25, 'asiento'), giro: v(n.giro, 0, 'giro', { cero: true }),
+           sustituciones: sust,
            giroRef: String(n.giroRef || '').trim(),
            estructura: DISTORSION_CTE[n.estructura] ? n.estructura : 'reticulada',
            distorsion: +n.distorsion > 0 ? +n.distorsion : (DISTORSION_CTE[n.estructura] || DISTORSION_CTE.reticulada).n,
            distorsionRef: +n.distorsion > 0 ? 'límite propio del proyecto' : 'CTE DB SE-C, tabla 2.2 · ' + (DISTORSION_CTE[n.estructura] || DISTORSION_CTE.reticulada).nom,
            vecino: { luz: Math.max(0, +(n.vecino && n.vecino.luz) || 0), asiento: +(n.vecino && n.vecino.asiento) || 0 },
-           m: +n.m > 0 && +n.m < 1 ? +n.m : 0.2, gG: A.gG, gQ: A.gQ, armado: A.nom };
+           m: v(n.m, 0.2, 'm', { max: 0.99 }), gG: A.gG, gQ: A.gQ, armado: A.nom };
 }
 
 /** Dimensiones de cálculo: la corrida, por metro de muro. */
@@ -565,9 +568,9 @@ export function armarZapata(m, dims, EX) {
 }
 
 export function materialDe(m) {
-  const M = m.material;
-  return { H: hormigon(M.hormigon), A: acero(M.acero), amb: ambiente(M.ambiente), rec: +M.rec || 50,
-           diametros: M.diametros, peso: +M.peso || 25 };
+  const M = m.material, sust = [], v = lector(sust);                 // GT-17
+  return { H: hormigon(M.hormigon), A: acero(M.acero), amb: ambiente(M.ambiente), rec: v(M.rec, 50, 'material.rec'),
+           diametros: M.diametros, peso: v(M.peso, 25, 'material.peso'), sustituciones: sust };
 }
 
 /* ---------------- mediciones ---------------- */
@@ -663,7 +666,8 @@ export function dimensionarZapata(m, EX) {
 /* ---------------- cálculo completo ---------------- */
 export function calcularZapata(m) {
   const EX = exigenciasZapata(m.normativa);
-  const avisos = [...coeficientesZapata(m.normativa).avisos];   // GT-02: por debajo del CTE, se avisa
+  const avisos = [...coeficientesZapata(m.normativa).avisos,   // GT-02: por debajo del CTE, se avisa
+    ...avisosSustitucion(EX.sustituciones), ...avisosSustitucion(materialDe(m).sustituciones)];   // GT-17
   let dimsAuto = null;
   let g = m.geom;
   if (g.modo === 'auto') {

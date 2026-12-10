@@ -4,6 +4,7 @@
    Todo el motor trabaja sobre un objeto "modelo" (ver proyecto.js).
    No depende del DOM: se puede ejecutar en Node para pruebas.
    ============================================================ */
+import { lector, avisosSustitucion } from './valores.js';
 import { k0Suelo } from './suelos.js';
 import { resolverDenso } from './algebra.js';
 import { filtracion, FS_UPL } from './filtracion.js';
@@ -942,9 +943,15 @@ export const ENFOQUES_EC7 = {
 };
 
 const SIN_MINORAR = { gPhi: 1, gC: 1, gCu: 1, gG: 1, gQ: 1, gR: 1 };
-const nz = (x, d) => (isFinite(+x) && +x > 0 ? +x : d);
 
+/* GT-17: los coeficientes se leen con registro: ausente → por defecto anotado; inválido → sustituido y avisado */
 export function exigencias(nor) {
+  const sust = [];
+  const EX = exigenciasDe(nor, lector(sust));
+  EX.sustituciones = sust;
+  return EX;
+}
+function exigenciasDe(nor, nz) {
   const sen = !!nor.sensibles, des = nor.des;
   const marco = nor.marco || 'cte';
 
@@ -959,9 +966,9 @@ export function exigencias(nor) {
     const G = nor.g5 || {};
     return {
       ...SIN_MINORAR, marco: 'geo5', teoria: 'asd', manual: false, situa: nor.situa, sensibles: sen,
-      pas: nz(G.fs, 1.0), glo: nz(G.glo, 1.5), sif: nz(G.sif, 2.0), fon: nz(G.fon, 2.0), des,
+      pas: nz(G.fs, 1.0, 'g5.fs'), glo: nz(G.glo, 1.5, 'g5.glo'), sif: nz(G.sif, 2.0, 'g5.sif'), fon: nz(G.fon, 2.0, 'g5.fon'), des,
       geo5: { pasiva: G.pasiva === 'coulomb' ? 'coulomb' : 'caquot', minimo: G.minimo !== false,
-              reduc: nz(G.reduc, 0.6), pie: G.pie === 'apoyado' ? 'apoyado' : 'empotrado' },
+              reduc: nz(G.reduc, 0.6, 'g5.reduc'), pie: G.pie === 'apoyado' ? 'apoyado' : 'empotrado' },
       /* la nota de cálculo nombra la norma y los métodos, no el programa de referencia */
       ref: 'Teoría del factor de seguridad (equilibrio límite) · empujes según ČSN 73 0037',
     };
@@ -970,19 +977,19 @@ export function exigencias(nor) {
   /* --- factor de seguridad, valores del redactor --- */
   if (marco === 'asd') return {
     ...SIN_MINORAR, marco: 'asd', teoria: 'asd', manual: false, situa: nor.situa, sensibles: sen,
-    glo: nz(nor.glo, 1.5), sif: nz(nor.sif, 2.0), fon: nz(nor.fon, 2.5),
-    pas: nz(nor.pas, 1.5), des,
+    glo: nz(nor.glo, 1.5, 'glo'), sif: nz(nor.sif, 2.0, 'sif'), fon: nz(nor.fon, 2.5, 'fon'),
+    pas: nz(nor.pas, 1.5, 'pas'), des,
     ref: 'Teoría del factor de seguridad · coeficientes del redactor',
   };
 
   /* --- estados límite, coeficientes del redactor --- */
   if (marco === 'lsd') {
-    const gG = nz(nor.gG, 1.35), gR = nz(nor.gR, 1.40);
+    const gG = nz(nor.gG, 1.35, 'gG'), gR = nz(nor.gR, 1.40, 'gR');
     return {
       marco: 'lsd', teoria: 'lsd', manual: false, situa: nor.situa, sensibles: sen,
-      gPhi: nz(nor.gPhi, 1.25), gC: nz(nor.gC, 1.25), gCu: nz(nor.gCu, 1.40),
-      gG, gQ: nz(nor.gQ, 1.50), gR,
-      pas: gG * gR, glo: nz(nor.glo, 1.0), sif: nz(nor.sif, 1.5), fon: nz(nor.fon, 1.0), des,
+      gPhi: nz(nor.gPhi, 1.25, 'gPhi'), gC: nz(nor.gC, 1.25, 'gC'), gCu: nz(nor.gCu, 1.40, 'gCu'),
+      gG, gQ: nz(nor.gQ, 1.50, 'gQ'), gR,
+      pas: gG * gR, glo: nz(nor.glo, 1.0, 'glo'), sif: nz(nor.sif, 1.5, 'sif'), fon: nz(nor.fon, 1.0, 'fon'), des,
       ref: 'Teoría de los estados límite · coeficientes parciales del redactor',
     };
   }
@@ -1543,7 +1550,7 @@ function calcularUna(m, opciones = {}) {
   if (val.length) gob = val.reduce((x, y) => (y.tab.E.Mmax + y.tab.D > x.tab.E.Mmax + x.tab.D ? y : x));
 
   const R = { modelo: m, inp, estratos, estratosCar: m.estratos, A, gob,
-              sadmT, sadmC, hayCoh, EX, avisos: [...coeficientesPantalla(m.normativa).avisos] };   // GT-02
+              sadmT, sadmC, hayCoh, EX, avisos: [...coeficientesPantalla(m.normativa).avisos, ...avisosSustitucion(EX.sustituciones)] };   // GT-02, GT-17
   const T = inp.terreno;
   if (T.forma !== 'horizontal' && T.beta > 0) {
     const flojos = estratos.filter(s => s.phi > 0 && s.phi <= T.beta);

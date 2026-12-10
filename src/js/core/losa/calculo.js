@@ -13,6 +13,7 @@
        para la fisuración y la consolidación.
    3 · Comprobaciones, plano de armado y mediciones.
    ============================================================ */
+import { lector, avisosSustitucion } from '../valores.js';
 import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { hormigon, acero, ambiente, cuantiasMinimas } from '../muro/materiales.js';
 import { cortanteSinArmadura } from '../muro/seccion.js';
@@ -37,8 +38,9 @@ const rad = g => g * Math.PI / 180;
 /** Lo que se exige y los coeficientes de las acciones. */
 export function exigenciasLosa(n = {}) {
   const A = ARMADO_CTE[n.armado] || ARMADO_CTE.cte;
-  return { gG: A.gG, gQ: A.gQ, armado: A.nom, sadm: +n.sadm || 200, psi2: n.psi2 != null ? +n.psi2 : 0.3,
-           distorsion: +n.distorsion || 500, asiento: +n.asiento || 50, picos: n.picos === 'pico' ? 'pico' : 'cara',
+  const sust = [], v = lector(sust);                                  // GT-17
+  return { gG: A.gG, gQ: A.gQ, armado: A.nom, sadm: v(n.sadm, 200, 'sadm'), psi2: v(n.psi2, 0.3, 'psi2', { cero: true, max: 1 }),
+           distorsion: v(n.distorsion, 500, 'distorsion'), asiento: v(n.asiento, 50, 'asiento'), sustituciones: sust, picos: n.picos === 'pico' ? 'pico' : 'cara',
            simplificar: isFinite(+n.simplificar) && n.simplificar !== null && n.simplificar !== '' ? Math.max(+n.simplificar, 0) : 25,
            esquema: ESQUEMAS.includes(n.esquema) ? n.esquema : 'auto' };
 }
@@ -275,17 +277,20 @@ function distorsion(pil, w) {
 function calcularConCanto(m, op = {}) {
   const EX = exigenciasLosa(m.normativa);
   const g = plantaDe(m.geom), h = +g.h, D0 = +g.D, nf = nfDe(m);
-  const avisos = [];
+  const sustM = [], v = lector(sustM);                                // GT-17
   const mat = {
     H: hormigon(m.material.hormigon), A: acero(m.material.acero), amb: ambiente(m.material.ambiente),
-    recInf: +m.material.recInf || 50, recSup: +m.material.recSup || 35,
-    diametros: m.material.diametros, peso: isFinite(+m.material.peso) && m.material.peso !== '' && m.material.peso !== null ? +m.material.peso : 25,
-    nu: +m.material.nu || 0.2,
-    phiPunz: +m.material.phiPunz || 10,
+    recInf: v(m.material.recInf, 50, 'material.recInf'), recSup: v(m.material.recSup, 35, 'material.recSup'),
+    diametros: m.material.diametros, peso: v(m.material.peso, 25, 'material.peso', { cero: true }),
+    /* el coeficiente de Poisson 0 es legítimo: antes se cambiaba en silencio por 0,2 */
+    nu: v(m.material.nu, 0.2, 'material.nu', { cero: true, max: 0.5 }),
+    phiPunz: v(m.material.phiPunz, 10, 'material.phiPunz'),
   };
+  const avisos = [...avisosSustitucion(EX.sustituciones), ...avisosSustitucion(sustM)];
   const S = m.subsuelo;
   const pilotes = (S.pilotes || []).filter(p => isFinite(+p.x) && isFinite(+p.y) && +p.K > 0)
-    .map((p, i) => ({ i, x: +p.x, y: +p.y, D: +p.D || 0.6, K: +p.K, Radm: +p.Radm || 0 }));
+    .map((p, i) => ({ i, x: +p.x, y: +p.y, D: v(p.D, 0.6, `pilote ${i + 1}.D`), K: +p.K, Radm: v(p.Radm, 0, `pilote ${i + 1}.Radm`, { cero: true }) }));
+  avisos.push(...avisosSustitucion(sustM.filter(r => r.campo.startsWith('pilote'))));
   const malla = generarMalla(g, m.cargas, { pilotes });
   const A = areaLosa(g), caja = cajaLosa(g);
   const pil = m.cargas.pilares || [];
