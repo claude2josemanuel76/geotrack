@@ -1332,17 +1332,23 @@ export function dictamen(R) {
      haber convergido. En el de cálculo, con el pasivo minorado, que plastifique es el estado
      límite buscado. */
   {
-    const ws = [['esfuerzos', tab && tab.E], ['esfuerzos del ' + nEl, carril && carril.E],
-                ['servicio', R.desp], ['servicio del ' + nEl, R.despC]]
-      .filter(([, w]) => w && typeof w.conv === 'boolean');
-    if (ws.length) {
+    /* R29 (decisión del redactor, 2026-12-10): el estado de servicio no limita la valoración
+       final. La convergencia de los modelos de cálculo (esfuerzos) sigue siendo una comprobación;
+       la de los de servicio se informa aparte, como línea de servicio, sin contar en el dictamen. */
+    const conv = (c, ws, n, els) => {
+      ws = ws.filter(([, w]) => w && typeof w.conv === 'boolean');
+      if (!ws.length) return;
       const sin = ws.filter(([, w]) => !w.conv);
-      L.push({ g: 'sistema', c: 'Modelo de Winkler (convergencia)', ok: !sin.length,
+      L.push({ g: 'sistema', c, ok: !sin.length, ...(els ? { els: true } : {}),
         v: sin.length ? 'Sin converger: ' + sin.map(([k, w]) => k + ' (' + w.its + ' iteraciones)').join(', ')
                       : 'Convergido (' + Math.max(...ws.map(([, w]) => w.its)) + ' iteraciones como máximo)',
         e: 'convergido', residuo: Math.max(...ws.map(([, w]) => Number.isFinite(w.residuo) ? w.residuo : 0)),   // GT-20
-        n: 'Si la iteración del terreno elastoplástico no converge, los esfuerzos y los movimientos no son resultado' });
-    }
+        n });
+    };
+    conv('Modelo de Winkler (convergencia)', [['esfuerzos', tab && tab.E], ['esfuerzos del ' + nEl, carril && carril.E]],
+      'Si la iteración del terreno elastoplástico no converge, los esfuerzos no son resultado', false);
+    conv('Modelo de Winkler de servicio (convergencia)', [['servicio', R.desp], ['servicio del ' + nEl, R.despC]],
+      'Solo informativo: el estado de servicio no limita la valoración final. Si no converge, los movimientos son orientativos', true);
     /* R26 (decisión del redactor, 2026-12-10): se retira la comprobación de representatividad del
        modelo en servicio que añadió R7; la memoria sigue informando de la plastificación */
   }
