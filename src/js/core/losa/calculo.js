@@ -726,7 +726,7 @@ function calcularConCanto(m, op = {}) {
       v: malos.length
         ? 'No resuelto en ' + malos.map(x => `${x.k} (${x.sing ? 'sistema singular: la losa no tiene sustentación suficiente' : x.conv ? 'equilibrio ' + f1(100 * x.err) + ' %' : 'sin converger en ' + x.it + ' iteraciones'})`).join(', ')
         : `Convergido · error de equilibrio ${(100 * peor).toFixed(3).replace('.', ',')} %`,
-      e: 'convergido y error ≤ 1 %' });
+      e: 'convergido y error ≤ 1 %', residuo: peor });   // GT-20: error de equilibrio relativo
   }
   const deDonde = { estudio: 'del estudio', asiento: 'del ensayo de placa, por asiento', hundimiento: 'por hundimiento' }[origenSadm];
   const conT = T ? ', con el tráfico' : '';

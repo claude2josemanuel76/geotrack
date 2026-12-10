@@ -8,6 +8,7 @@
      del dimensionado) · Asiento (planta) · Armado y punzonamiento
      · Mediciones y ficha compartida · Verificaciones
    ============================================================ */
+import { tablaTrazabilidad } from '../../core/traza.js';
 import { hoja, lista, tabla, esc, fecha } from '../informe.js';
 import { textoBarras } from '../../core/muro/seccion.js';
 import { seccionZapata, plantaZapata, armadoZapata, casoPesimo } from './dibujos.js';
@@ -31,7 +32,7 @@ export function informeZapata(R, m, version) {
     return `<div class="informe"><p class="ayuda perfil-aviso">Calcula la zapata para poder generar la nota de cálculo.</p></div>`;
   }
   const paginas = [entradaDatos(R, m), terrenoYCargas(R, m), capacidad(R, m), asiento(R, m), armado(R, m),
-                   mediciones(R, m), verificaciones(R, m, version)];
+                   mediciones(R, m), verificaciones(R, m, version), tablaTrazabilidad(R.comp, { ref: 'CTE DB SE-C (2019)' })];   // GT-20
   return `<div class="informe">${paginas.filter(Boolean).map(c => hoja(m, c)).join('')}</div>`;
 }
 

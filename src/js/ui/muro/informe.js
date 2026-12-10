@@ -15,6 +15,7 @@
        Alzado · Zapata · Plano de armado · Mediciones
      Verificaciones
    ============================================================ */
+import { tablaTrazabilidad } from '../../core/traza.js';
 import { hoja, lista, tabla, esc, fecha } from '../informe.js';
 import { PLANTILLAS } from '../../core/muro/modelo.js';
 import { estratoEn } from '../../core/calculo.js';
@@ -64,6 +65,7 @@ export function informeMuro(R, m, version) {
     ...(arm.zapata && arm.zapata.inferior && arm.zapata.superior ? [zapata(R, m)] : []),
     mediciones(R, m),
     verificaciones(R, m, version),
+    tablaTrazabilidad(R.comp, { ref: 'CTE DB SE-C (2019)' }),   // GT-20
   ];
   return `<div class="informe">`
        + paginas.map(c => hoja(m, c)).join('')

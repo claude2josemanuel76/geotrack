@@ -9,6 +9,7 @@
      y asientos a largo plazo, cortes, momentos, armado y
      punzonamiento, refuerzos y plano de armado · Verificaciones
    ============================================================ */
+import { tablaTrazabilidad } from '../../core/traza.js';
 import { hoja, lista, tabla, esc, fecha } from '../informe.js';
 import { textoBarras } from '../../core/muro/seccion.js';
 import { cuantiasMinimas } from '../../core/muro/materiales.js';
@@ -38,7 +39,8 @@ export function informeLosa(R, m, version) {
   /* con el canto calculado, el proyecto con ese canto y sus zonas */
   if (R.modelo && R.canto) m = { ...m, geom: R.modelo.geom };
   const paginas = [entradaDatos(R, m), datosTerreno(R, m), cargasYPlanta(R, m), ...trafico(R, m), terreno(R, m), pilaresYPilotes(R, m),
-                   cortes(R, m), momentos(R, m), armado(R, m), refuerzos(R, m), plano(R, m), ...verificaciones(R, m, version)];
+                   cortes(R, m), momentos(R, m), armado(R, m), refuerzos(R, m), plano(R, m), ...verificaciones(R, m, version),
+                   tablaTrazabilidad(R.comp, { ref: 'CTE DB SE-C (2019)' })];   // GT-20
   return `<div class="informe">${paginas.filter(Boolean).map(c => hoja(m, c)).join('')}</div>`;
 }
 

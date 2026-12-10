@@ -15,6 +15,7 @@
    Cada página lleva cabecera con los datos de la obra y pie con
    el programa, como en aquella salida.
    ============================================================ */
+import { tablaTrazabilidad } from '../core/traza.js';
 import { GW, DZ, motivoAlargada, explicaAlargada } from '../core/calculo.js';
 import { vistaEsfuerzos, leyesEsfuerzos } from './esfuerzos.js';
 import { circuloPantalla } from './circulo.js';
@@ -55,6 +56,7 @@ export function generarInforme(R, m, version, F) {
     ...(F && F.ok && F.vigaElegida ? [recintoDelFoso(F, m)] : []),
     ...(R.glob && R.glob.crit ? [estabilidadGlobal(R, m, F && F.ok && F.vigaElegida ? 4 : 3)] : []),
     verificaciones(R, m),
+    tablaTrazabilidad(R.dic.R, { edicion: R.EX && R.EX.marco === 'ec7' ? R.EX.edicion : null }),   // GT-20
     /* anejo: los planos de taller de los codales de celosía */
     ...(F && F.ok ? hojasPlanosCelosia(F, m) : []),
   ];

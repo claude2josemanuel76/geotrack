@@ -1225,7 +1225,7 @@ export function dictamen(R) {
   else if (glob && glob.crit.acotado === 'alto') L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
     v: 'FS > 25 (todos los círculos, muy estables)', e: '≥ ' + f2(EX.glo), ok: EX.glo <= 25, n: EX.ref });
   else if (glob) L.push({ g: 'sistema', c: 'Estabilidad global del conjunto',
-    ...fsLinea(glob.crit.FS, EX.glo), n: EX.ref + domTxt });
+    ...fsLinea(glob.crit.FS, EX.glo), residuo: glob.crit.residuo, n: EX.ref + domTxt });
   /* GT-05: sin ningún círculo válido la global no está resuelta, y eso no es cumplir */
   else L.push({ g: 'sistema', c: 'Estabilidad global del conjunto', v: 'No resuelta: ningún círculo válido y convergido',
     e: '≥ ' + f2(EX.glo), ok: false, noResuelto: true,
@@ -1341,7 +1341,7 @@ export function dictamen(R) {
       L.push({ g: 'sistema', c: 'Modelo de Winkler (convergencia)', ok: !sin.length,
         v: sin.length ? 'Sin converger: ' + sin.map(([k, w]) => k + ' (' + w.its + ' iteraciones)').join(', ')
                       : 'Convergido (' + Math.max(...ws.map(([, w]) => w.its)) + ' iteraciones como máximo)',
-        e: 'convergido',
+        e: 'convergido', residuo: Math.max(...ws.map(([, w]) => Number.isFinite(w.residuo) ? w.residuo : 0)),   // GT-20
         n: 'Si la iteración del terreno elastoplástico no converge, los esfuerzos y los movimientos no son resultado' });
     }
     if (desp && typeof desp.conv === 'boolean' && desp.conv) L.push({ g: 'sistema', c: 'Representatividad del modelo en servicio',
