@@ -758,10 +758,12 @@ export function calcularZapata(m) {
   }
   if (as && as.consolidacion) avisos.push('El asiento incluye la consolidación de los estratos con Cc: es el final, a largo plazo.');
   return { modelo: m, EX, dims, geom: g, dimsAuto, V, as, arm, med, comp, avisos, ficha,
-           okTerreno: comp.filter(x => x.g === 'terreno').every(x => x.ok),
-           okAsiento: comp.filter(x => x.g === 'asiento').every(x => x.ok),
-           okArmado: comp.filter(x => x.g === 'armado').every(x => x.ok),
-           ok: comp.every(x => x.ok) };
+           /* R30: el estado de servicio (asiento, giro, distorsión) no limita la valoración final */
+           okTerreno: comp.filter(x => !x.els && x.g === 'terreno').every(x => x.ok),
+           okAsiento: comp.filter(x => x.g === 'asiento').every(x => x.ok),   // informativo
+           okArmado: comp.filter(x => !x.els && x.g === 'armado').every(x => x.ok),
+           ok: comp.filter(x => !x.els).every(x => x.ok),
+           okServicio: comp.filter(x => x.els).every(x => x.ok) };
 }
 
 /* ---------------- ficha compartida ---------------- */

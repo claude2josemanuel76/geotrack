@@ -430,7 +430,8 @@ function verificaciones(R, m, version) {
   s += `<h3>Armado</h3>` + tabla(CAB, filas(x => x.g === 'armado'), 'verif');
   if (R.comp.length > 22) { hojas.push(s); s = `<h2>Verificaciones (sigue)</h2>`; }
   s += `<h3>Punzonamiento</h3>` + tabla(CAB, filas(x => x.g === 'punzonamiento'), 'verif');
-  s += `<p class="veredicto-informe ${R.ok && R.okServicio ? 'ok' : 'mal'}">La losa ${R.ok && R.okServicio ? 'CUMPLE' : 'NO CUMPLE'}</p>`;
+  s += `<p class="veredicto-informe ${R.ok ? 'ok' : 'mal'}">La losa ${R.ok ? 'CUMPLE' : 'NO CUMPLE'}</p>`;   // R30
+  if (!R.okServicio) s += `<p class="nota">Hay comprobaciones de servicio sin cumplir: se informan y no limitan la valoración final.</p>`;
   if ((R.avisos || []).length) s += `<h3>Avisos del cálculo</h3><ul class="avisos-informe">${R.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul>`;
   s += `<h3>Alcance</h3><p class="nota">Herramienta de predimensionamiento y comprobación. No sustituye al proyecto ni al `
      + `estudio geotécnico, del que deben salir los parámetros del terreno. Placa delgada, con zonas de canto distinto; no se `

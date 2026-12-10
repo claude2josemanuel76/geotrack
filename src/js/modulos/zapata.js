@@ -348,7 +348,7 @@ function pintarResultados(p) {
   dato(b2, 'Deslizamiento', `FS = ${abajo(Math.min(...R.V.casos.map(k => k.desliz.FS)))}`);
   comprobaciones(b2, terreno);
 
-  seccion(p, 'El asiento', R.okAsiento);
+  seccion(p, 'El asiento (servicio, no limita)', R.okAsiento);
   const b3 = cuerpo(p);
   if (R.as) {
     dato(b3, 'Asiento característico', f1(R.as.sChar * 1000) + ' mm', true);

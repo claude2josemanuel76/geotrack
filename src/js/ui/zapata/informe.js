@@ -240,9 +240,10 @@ function verificaciones(R, m, version) {
   const veredicto = (ok, quien) => `<p class="veredicto-informe ${ok ? 'ok' : 'mal'}">${quien} ${ok ? 'CUMPLE' : 'NO CUMPLE'}</p>`;
   const CAB = ['Comprobación', 'Obtenido', 'Exigido', 'Resultado'];
   s += `<h3>El terreno</h3>` + tabla(CAB, filas(x => x.g === 'terreno'), 'verif') + veredicto(R.okTerreno, 'El terreno');
-  s += `<h3>El asiento</h3>` + tabla(CAB, filas(x => x.g === 'asiento'), 'verif') + veredicto(R.okAsiento, 'El asiento');
+  s += `<h3>El asiento</h3>` + tabla(CAB, filas(x => x.g === 'asiento'), 'verif') + veredicto(R.okAsiento, 'El asiento (servicio, no limita)');
   s += `<h3>El armado</h3>` + tabla(CAB, filas(x => x.g === 'armado'), 'verif') + veredicto(R.okArmado, 'El armado');
   s += veredicto(R.ok, 'La zapata');
+  if (!R.okServicio) s += `<p class="nota">Hay comprobaciones de servicio sin cumplir: se informan y no limitan la valoración final.</p>`;   // R30
   if ((R.avisos || []).length) {
     s += `<h3>Avisos del cálculo</h3><ul class="avisos-informe">` + R.avisos.map(a => `<li>${esc(a)}</li>`).join('') + `</ul>`;
   }

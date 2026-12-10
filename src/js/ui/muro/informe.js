@@ -552,6 +552,7 @@ function verificaciones(R, m, version) {
   s += tabla(CAB, filas(x => x.g === 'zapata'), 'verif');
   s += veredicto(R.okZapata, 'La zapata');
   s += veredicto(R.ok, 'El muro');
+  if (!R.okServicio) s += `<p class="nota">Hay comprobaciones de servicio sin cumplir: se informan y no limitan la valoración final.</p>`;   // R30
 
   if ((R.avisos || []).length) {
     s += `<h3>Avisos del cálculo</h3><ul class="avisos-informe">`

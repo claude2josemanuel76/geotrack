@@ -787,7 +787,7 @@ function pintarResultados(p) {
   const terreno = R.comp.filter(x => x.g === 'terreno'), armado = R.comp.filter(x => x.g === 'armado');
   const punz = R.comp.filter(x => x.g === 'punzonamiento');
 
-  seccion(p, 'La losa', R.ok && R.okServicio);
+  seccion(p, 'La losa', R.ok);   // R30: el servicio no limita
   const b1 = cuerpo(p);
   dato(b1, 'Superficie · canto', `${f1(R.A)} m² · ${f2(R.h)} m${R.canto ? ' (calculado)' : ''}`);
   if (R.canto) dato(b1, 'Canto calculado', R.canto.ok

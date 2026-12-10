@@ -223,9 +223,12 @@ export function calcularMuro(m, opciones = {}) {
 
   return {
     modelo: m, EX, G, dims, V, arm, glob, med, comp, avisos,
-    okEstabilidad: comp.filter(x => x.g === 'estabilidad' || x.g === 'global').every(x => x.ok),
-    okAlzado: comp.filter(x => x.g === 'alzado').every(x => x.ok),
-    okZapata: comp.filter(x => x.g === 'zapata').every(x => x.ok),
-    ok: comp.every(x => x.ok),
+    /* R30 (decisión del redactor, 2026-12-10): el estado de servicio (fisuración) no limita la
+       valoración final: las líneas els se informan y no cuentan */
+    okEstabilidad: comp.filter(x => !x.els && (x.g === 'estabilidad' || x.g === 'global')).every(x => x.ok),
+    okAlzado: comp.filter(x => !x.els && x.g === 'alzado').every(x => x.ok),
+    okZapata: comp.filter(x => !x.els && x.g === 'zapata').every(x => x.ok),
+    ok: comp.filter(x => !x.els).every(x => x.ok),
+    okServicio: comp.filter(x => x.els).every(x => x.ok),
   };
 }
