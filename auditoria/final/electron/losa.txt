@@ -1,0 +1,116 @@
+RESULTADO
+La losa
+✔ Cumple
+Superficie · canto
+140,0 m² · 0,60 m
+Asiento máximo
+8,5 mm
+Presión máxima
+72,8 kPa
+Terreno
+C1 6128 kN/m³ · C2 18175 kN/m
+Profundidad de influencia
+6,80 m
+Malla
+1961 nodos · 1872 elementos
+El terreno
+✔ Cumple
+Tensión admisible
+200 kPa · del estudio
+Tensión media · máxima
+62,9 · 72,8 kPa
+Hundimiento
+FS = 40,22
+Distorsión angular
+1/2401
+Reacción en el borde
+32 % de la carga
+COMPROBACIONES
+✔
+Contacto con el terreno (convergencia y equilibrio)
+Convergido · error de equilibrio 0,000 % · exigido convergido y error ≤ 1 %
+✔
+Tensión media sobre el terreno
+σmed 62,9 kPa · exigido ≤ σadm 200,0 kPa (del estudio)
+✔
+Tensión máxima sobre el terreno
+σmáx 72,9 kPa en (7,00; 2,00) · exigido ≤ 1,25·σadm 250,0 kPa
+✔
+Hundimiento de la losa (CTE anejo F)
+FS = 40,22 · qh 2529 frente a 62,9 kPa en 10,00 × 14,00 m · exigido ≥ 3,00
+✔
+Asiento máximo (servicio)
+8,6 mm en (7,00; 3,28) · exigido ≤ 50,0 mm
+✔
+Distorsión angular entre pilares (servicio)
+1/2401 entre P1 y P2 · exigido ≤ 1/500
+El armado
+✔ Cumple
+Esquema
+una malla por cara, igual en x y en y
+Cara inferior, x e y
+Ø20 c/10
+Cara superior, x e y
+Ø12 c/20
+Acero de las mallas y refuerzos
+8963 kg · el armado más ajustado, 9141 kg
+Bajo los pilares
+momento de la cara del pilar
+COMPROBACIONES
+✔
+Durabilidad XC2 · resistencia mínima
+fck 30 MPa · exigido ≥ 25 MPa
+✔
+Durabilidad XC2 · recubrimiento inferior
+50 mm · exigido ≥ 35 mm
+✔
+Durabilidad XC2 · recubrimiento superior
+35 mm · exigido ≥ 35 mm
+✔
+Flexión · Inferior · dirección x
+As nec 2937 mm²/m, dispuesta 3141 mm²/m · exigido As ≥ As nec
+✔
+Flexión · Inferior · dirección y
+As nec 2716 mm²/m, dispuesta 3141 mm²/m · exigido As ≥ As nec
+✔
+Flexión · Superior · dirección x
+As nec 12 mm²/m, dispuesta 565 mm²/m · exigido As ≥ As nec
+✔
+Flexión · Superior · dirección y
+As nec 23 mm²/m, dispuesta 565 mm²/m · exigido As ≥ As nec
+✔
+Fisuración · Inferior · dirección x (servicio)
+wk 0,26 mm · exigido ≤ 0,30 mm
+✔
+Fisuración · Inferior · dirección y (servicio)
+wk 0,29 mm · exigido ≤ 0,30 mm
+✔
+Fisuración · Superior · dirección x (servicio)
+wk 0,01 mm · exigido ≤ 0,30 mm
+✔
+Fisuración · Superior · dirección y (servicio)
+wk 0,02 mm · exigido ≤ 0,30 mm
+✔
+Cortante fuera de pilares y pilotes
+Vd 207,5 kN/m frente a VRd,c 296,0 kN/m · exigido sin armadura transversal
+Punzonamiento
+✔ Cumple
+P1 · interior
+49 % · VEd 1280 kN
+P2 · interior
+87 % · VEd 2240 kN
+P3 · interior
+49 % · VEd 1280 kN
+P4 · interior
+49 % · VEd 1280 kN
+P5 · interior
+87 % · VEd 2240 kN
+P6 · interior
+49 % · VEd 1280 kN
+Mediciones
+Hormigón
+84,0 m³
+Acero, con solapes
+8963 kg · 107 kg/m³
+Hormigón de limpieza
+14,0 m³

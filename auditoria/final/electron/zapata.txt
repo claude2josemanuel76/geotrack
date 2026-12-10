@@ -1,0 +1,99 @@
+RESULTADO
+
+En pruebasContrasta los resultados antes de usarlos en un proyecto.
+
+La zapata
+✔ Cumple
+B × L
+1,60 × 1,60 m
+Canto · profundidad
+0,40 · 1,20 m
+Tipo
+rígida (vuelo ≤ 2h)
+El terreno
+✔ Cumple
+σmáx · σmed
+439,1 · 357,0 kPa
+Hundimiento
+FS = 3,19
+Presión de hundimiento
+qh = 1235 kPa
+Deslizamiento
+FS = 20,40
+COMPROBACIONES
+✔
+Excentricidad
+eB/B + eL/L = 0,06 (eB 0,08 · eL 0,00 m) · exigido ≤ 1/6 · núcleo central
+✔
+Hundimiento
+FS = 3,19 · qh 1235,2 frente a 386,6 kPa en B* × L* = 1,48 × 1,60 m · exigido ≥ 3,00
+✔
+Deslizamiento
+FS = 20,40 · resiste 306,1 frente a 15,0 kN · exigido ≥ 1,50
+✔
+Vuelco
+FS = 9,48 · exigido ≥ 2,00
+El asiento
+✔ Cumple
+Asiento característico
+7,7 mm
+Centro
+9,9 mm
+Giro
+1/1741
+Influencia
+4,05 m bajo la base
+COMPROBACIONES
+✔
+Asiento (servicio)
+7,8 mm en el punto característico (9,9 en el centro) · exigido ≤ 25,0 mm
+El armado
+✔ Cumple
+Inferior en x
+Ø16 c/17,5
+Inferior en y
+Ø16 c/17,5
+Punzonamiento
+75 % de vRd,c
+COMPROBACIONES
+✔
+Durabilidad XC2 · resistencia mínima
+fck 25 MPa · exigido ≥ 25 MPa
+✔
+Durabilidad XC2 · recubrimiento
+50 mm · exigido ≥ 35 mm
+✔
+Armadura en x
+Td = 724,6 kN (bielas y tirantes) · As nec 1132 mm²/m, dispuesta 1149 mm²/m (Ø16 c/17,5) · exigido As ≥ As nec
+✔
+Anclaje en x
+necesarios 445 mm con patilla, caben 550 mm · exigido lb,d ≤ vuelo
+✔
+Armadura en y
+Td = 641,5 kN (bielas y tirantes) · As nec 1002 mm²/m, dispuesta 1149 mm²/m (Ø16 c/17,5) · exigido As ≥ As nec
+✔
+Anclaje en y
+necesarios 394 mm con patilla, caben 550 mm · exigido lb,d ≤ vuelo
+✔
+Punzonamiento
+vEd = 1,05 MPa frente a vRd,c = 1,38 MPa a 0,28 m de la cara · exigido sin armadura de punzonamiento
+✔
+Compresión en la cara del pilar
+vEd,0 = 3,33 MPa frente a vRd,máx = 3,60 MPa · exigido biela comprimida
+Ficha para los otros módulos
+Tensión admisible
+411 kPa
+Por hundimiento · por asiento
+411 · 936 kPa
+Balasto equivalente
+37470 kN/m³
+Guardar ficha
+Exportar…
+Mediciones
+Hormigón
+1,02 m³
+Acero, con solapes
+58,9 kg · 57 kg/m³
+Hormigón de limpieza
+0,26 m³
+La distorsión angular entre apoyos (CTE DB SE-C, tabla 2.2) no se ha comprobado: falta la luz y el asiento del apoyo vecino (Criterios).

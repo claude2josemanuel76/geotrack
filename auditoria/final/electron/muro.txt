@@ -1,0 +1,106 @@
+RESULTADO
+El muro
+✖ No cumple
+Plantilla
+Puntera y talón
+Ancho de la zapata B
+2,20 m
+Puntera · talón
+0,60 · 1,20 m
+Canto de la zapata
+0,50 m
+Alzado, coronación · base
+0,30 · 0,40 m
+Estabilidad
+✖ No cumple
+Vuelco
+FS = 2,70
+Deslizamiento
+FS = 1,18
+Excentricidad
+0,31 m · límite 0,37 m
+Tensiones en la base
+106,5 · 8,8 kPa
+Hundimiento
+FS = 3,88
+Estabilidad global
+FS = 2,23
+COMPROBACIONES
+✔
+Vuelco alrededor de la puntera
+FS = 2,70 · Mest 158,5 / Mvol 58,5 kN·m/m · exigido ≥ 2,00
+✖
+Deslizamiento por la base
+FS = 1,18 · resiste 51,5 frente a 43,6 kN/m · exigido ≥ 1,50
+✔
+Excentricidad de la resultante
+e = 0,32 m · límite B/6 = 0,36 m · exigido dentro del límite
+✔
+Hundimiento del cimiento
+FS = 3,88 · qh 312,0 frente a 80,3 kPa en B* = 1,58 m · exigido ≥ 3,00
+✔
+Estabilidad global (Bishop)
+FS = 2,23 · exigido ≥ 1,80
+El alzado
+✔ Cumple
+Vertical del trasdós
+Ø16 c/30
+Vertical de la cara vista
+Ø10 c/30
+Horizontal, cada cara
+Ø12 c/30
+Coronación
+patillas de 190 mm · 2 Ø12
+Md en el arranque
+62,8 kN·m/m
+Vd en el arranque
+53,5 kN/m
+COMPROBACIONES
+✔
+Flexión en la base del alzado
+Md = 62,8 kN·m/m · As nec 520 mm²/m, dispuesta 670 mm²/m · exigido As ≥ As nec
+✔
+Cortante en la base del alzado
+Vd = 53,6 kN/m frente a VRd,c = 220,8 kN/m · exigido sin armadura transversal
+✔
+Fisuración en la base del alzado (servicio)
+wk = 0,17 mm (σs = 135 MPa) · exigido ≤ 0,30 mm
+✔
+Anclaje del alzado en la zapata
+necesarios 253 mm con patilla, caben 426 mm · exigido lb,d ≤ canto disponible
+La zapata
+✔ Cumple
+Inferior, transversal
+Ø16 c/30
+Superior, transversal
+Ø16 c/30
+Reparto longitudinal
+Ø16 c/30, cada cara
+Md en la puntera
+25,8 kN·m/m
+Md en el talón
+46,0 kN·m/m
+COMPROBACIONES
+✔
+Flexión de la puntera
+Md = 25,8 kN·m/m · As nec 666, dispuesta 670 mm²/m · exigido As ≥ As nec
+✔
+Cortante en la puntera
+Vd = 24,4 kN/m frente a VRd,c = 261,8 kN/m · exigido sin armadura transversal
+✔
+Flexión del talón
+Md = 46,0 kN·m/m · As nec 666, dispuesta 670 mm²/m · exigido As ≥ As nec
+✔
+Cortante en el talón
+Vd = 49,7 kN/m frente a VRd,c = 261,8 kN/m · exigido sin armadura transversal
+Mediciones
+Hormigón
+2,15 m³/m
+Acero, con solapes
+105 kg/m · 49 kg/m³
+Encofrado
+7,00 m²/m
+Hormigón de limpieza
+0,22 m³/m
+En 10 m de muro
+21,5 m³ · 1049 kg

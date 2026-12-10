@@ -1,0 +1,64 @@
+RESULTADO
+La tablestaca
+✔ Cumple
+Tablestaca
+ZN 31/6
+Profundidad de hinca D
+4,77 m
+Longitud total
+7,77 m
+Momento de cálculo
+114,2 kN·m/m
+Momento admisible
+138,2 kN·m/m (catálogo)
+Módulo resistente W
+755 cm³/m
+Peso
+61,7 kg/m²
+Número de tablestacas
+25 tablestacas en 20,00 m de pantalla
+Ancho cubierto
+25 × 0,83 m = 20,63 m
+Peso de cada tablestaca
+395 kg (50,9 kg/m × 7,77 m)
+Superficie de pantalla
+160,2 m²
+Metros de tablestaca
+194,2 m (25 × 7,77 m)
+Acero total
+9,88 t (25 × 395 kg)
+COMPROBACIONES
+✔
+Capacidad estructural de la tablestaca
+M = 114,2 kN·m/m frente a 138,2 kN·m/m admisibles · exigido M ≤ M admisible
+El sistema con el terreno
+✔ Cumple
+Estabilidad global
+FS = 3,56
+Sifonamiento
+FS = 7,16
+Movimiento en cabeza
+43,4 mm
+COMPROBACIONES
+✔
+Equilibrio de la pantalla (rotación o traslación)
+FS = 1,67 sobre el empuje pasivo · exigido ≥ 1,67
+✔
+Estabilidad global del conjunto
+FS = 3,56 · exigido ≥ 1,80
+✔
+Sifonamiento en el fondo
+FS = 7,16 · exigido ≥ 2,00
+✔
+Equilibrio vertical de la pantalla
+V = 41,5 kN/m frente a 972 kN/m disponibles · FS = 23,46 · exigido FS ≥ 2,0
+✖
+Desplazamiento en cabeza (servicio)
+43,4 mm (1,45 % de H) · exigido ≤ 0,50 % de H
+✔
+Modelo de Winkler (convergencia)
+Convergido (24 iteraciones como máximo) · exigido convergido
+✔
+Representatividad del modelo en servicio (servicio)
+plastifica el 33 % del empotramiento · 43,3 mm · exigido ≤ 60 % plastificado y ≤ 2 % de H
+El desplazamiento en cabeza no llega (1,45 % de H frente a 0,50 % de H admitido) y ningún perfil del catálogo propio lo resuelve con esta hinca y estos apoyos; fuera del catálogo propio, PU 22 (110 kg/m²) sí lo cumpliría. Si hay edificios o servicios cerca, para usarlo desmarca «Limitar la elección automática al catálogo propio» y marca «Elegir el perfil también por el desplazamiento» en Material; si no, hace falta otro nivel de apoyo o reducir la altura libre.
