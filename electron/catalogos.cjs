@@ -7,6 +7,7 @@
    Los de usuario se cargan después, así que un perfil suyo con el
    mismo nombre sustituye al de fábrica.
    ============================================================ */
+const { erroresCatalogo, LIMITES } = require('./seguridad.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
@@ -24,7 +25,12 @@ function leerCarpeta(dir, usuario, avisos) {
   const out = [];
   for (const f of nombres) {
     try {
-      const cat = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+      /* GT-19: tamaño y esquema antes de aceptarlo; uno malo se avisa y no se carga */
+      const ruta = path.join(dir, f), bytes = fs.statSync(ruta).size;
+      if (bytes > LIMITES.catalogo) { avisos.push(`El catálogo «${f}» no se carga: demasiado grande (${Math.round(bytes / 1024)} KB).`); continue; }
+      const cat = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+      const err = erroresCatalogo(cat, bytes);
+      if (err.length) { avisos.push(`El catálogo «${f}» no se carga: ${err.join('; ')}.`); continue; }
       cat.usuario = usuario;
       if (!cat.nombre) cat.nombre = f.replace(/\.json$/i, '');
       out.push(cat);

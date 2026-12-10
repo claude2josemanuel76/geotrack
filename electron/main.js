@@ -8,6 +8,10 @@ const fs = require('node:fs/promises');
 const catalogos = require('./catalogos.cjs');
 const actualizacion = require('./actualizacion.cjs');
 const geotecnico = require('./geotecnico.cjs');
+const S = require('./seguridad.cjs');
+const INDEX = S.urlIndex(path.join(__dirname, '..', 'src'));
+/* GT-19: rutas que el usuario ha elegido en un cuadro de abrir: solo esas se pueden pasar al OCR */
+const rutasElegidas = new Set();
 
 let win = null;
 let rutaActual = null;
@@ -30,12 +34,22 @@ function crearVentana() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,                  // GT-18: el preload solo usa contextBridge e ipcRenderer
+      webSecurity: true,
+      webviewTag: false,
     },
   });
+  /* GT-18: la ventana no navega fuera de su propia interfaz ni abre permisos */
+  const wc = win.webContents;
+  wc.on('will-navigate', (e, url) => { if (!S.navegacionPermitida(url, INDEX)) e.preventDefault(); });
+  wc.on('will-redirect', (e, url) => { if (!S.navegacionPermitida(url, INDEX)) e.preventDefault(); });
+  wc.on('will-attach-webview', e => e.preventDefault());
+  wc.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  wc.session.setPermissionCheckHandler(() => false);
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  /* GT-18: fuera solo se abren https: y mailto:; nunca una ventana nueva dentro de la aplicación */
+  win.webContents.setWindowOpenHandler(({ url }) => { if (S.urlExternaPermitida(url)) shell.openExternal(url); return { action: 'deny' }; });
   construirMenu();
 }
 
@@ -91,25 +105,43 @@ function construirMenu() {
   ]));
 }
 
+/* GT-19: cada canal comprueba el emisor (ventana, marco principal e interfaz propia) y sus
+   argumentos antes de hacer nada */
+function canal(nombre, args, fn) {
+  ipcMain.handle(nombre, (e, ...a) => {
+    if (!S.emisorValido(e, win, INDEX)) throw new Error(`Llamada «${nombre}» no autorizada`);
+    return fn(e, ...args(...a));
+  });
+}
+const nada = () => [];
+
 /* ---------------- catálogos ---------------- */
-ipcMain.handle('catalogos', () => catalogos.cargar());
-ipcMain.handle('sueloGuardar', (_e, suelo) => {
+canal('catalogos', nada, () => catalogos.cargar());
+canal('sueloGuardar', x => [S.suelo(x)], (_e, suelo) => {
   try { return { ok: true, ...catalogos.guardarSuelo(suelo) }; } catch (e) { return { ok: false, error: e.message }; }
 });
-ipcMain.handle('vehiculoGuardar', (_e, v) => {
+canal('vehiculoGuardar', x => [S.vehiculo(x)], (_e, v) => {
   try { return { ok: true, ...catalogos.guardarVehiculo(v) }; } catch (e) { return { ok: false, error: e.message }; }
 });
-ipcMain.handle('geotecnico', () => geotecnico.abrir(win));
-ipcMain.handle('geoOcr', async (_e, ruta) => {
+canal('geotecnico', nada, async () => {
+  const r = await geotecnico.abrir(win);
+  if (r && r.ruta) rutasElegidas.add(path.resolve(r.ruta));
+  return r;
+});
+canal('geoOcr', ruta => {
+  const r = path.resolve(S.texto(ruta, 4096, 'ruta'));
+  if (!rutasElegidas.has(r)) throw new S.ErrorArgumento('ruta: solo se puede leer un estudio abierto desde el cuadro de abrir');
+  return [r];
+}, async (_e, ruta) => {
   const avisar = p => { if (win && !win.isDestroyed()) win.webContents.send('geoProgreso', p); };
   try { return await geotecnico.reconocer(ruta, avisar, ''); } finally { avisar(null); }
 });
-ipcMain.handle('geoAprendido', () => geotecnico.aprendido());
-ipcMain.handle('geoAprender', (_e, ejemplos) => geotecnico.aprender(ejemplos));
-ipcMain.handle('geoTexto', (_e, filas, nombre) => geotecnico.exportarTexto(win, filas, nombre));
+canal('geoAprendido', nada, () => geotecnico.aprendido());
+canal('geoAprender', x => [S.ejemplos(x)], (_e, ejemplos) => geotecnico.aprender(ejemplos));
+canal('geoTexto', (f, n) => [S.filas(f), S.textoOpcional(n, S.LIMITES.nombre, 'nombre')], (_e, filas, nombre) => geotecnico.exportarTexto(win, filas, nombre));
 
 /* ---------------- archivo ---------------- */
-ipcMain.handle('proyectoInicial', async () => {
+canal('proyectoInicial', nada, async () => {
   if (!proyectoInicial) return null;
   const ruta = proyectoInicial; proyectoInicial = null;
   try {
@@ -119,7 +151,7 @@ ipcMain.handle('proyectoInicial', async () => {
   } catch { return null; }
 });
 
-ipcMain.handle('abrir', async () => {
+canal('abrir', nada, async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Abrir proyecto',
     filters: [{ name: 'Proyecto GeoTrack', extensions: ['hinca', 'json'] }],
@@ -132,7 +164,7 @@ ipcMain.handle('abrir', async () => {
   return { ruta: rutaActual, datos };
 });
 
-ipcMain.handle('guardar', async (_e, datos, comoNuevo) => {
+canal('guardar', (d, n) => [S.texto(d, S.LIMITES.proyecto, 'proyecto'), S.logico(n)], async (_e, datos, comoNuevo) => {
   let destino = comoNuevo ? null : rutaActual;
   if (!destino) {
     const r = await dialog.showSaveDialog(win, {
@@ -149,7 +181,7 @@ ipcMain.handle('guardar', async (_e, datos, comoNuevo) => {
 });
 
 /* ---------------- fichas compartidas entre módulos ---------------- */
-ipcMain.handle('fichaExportar', async (_e, texto, nombre) => {
+canal('fichaExportar', (t, n) => [S.texto(t, S.LIMITES.ficha, 'ficha'), S.textoOpcional(n, S.LIMITES.nombre, 'nombre')], async (_e, texto, nombre) => {
   const r = await dialog.showSaveDialog(win, {
     title: 'Exportar ficha de cimentación',
     defaultPath: (String(nombre || 'ficha').replace(/[\/:*?"<>|]+/g, '-').slice(0, 80) || 'ficha') + '.gtficha',
@@ -161,7 +193,7 @@ ipcMain.handle('fichaExportar', async (_e, texto, nombre) => {
   return { ruta: r.filePath };
 });
 
-ipcMain.handle('fichaImportar', async () => {
+canal('fichaImportar', nada, async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Importar ficha de cimentación',
     filters: [{ name: 'Ficha de cimentación GeoTrack', extensions: ['gtficha', 'json'] }],
@@ -175,14 +207,14 @@ ipcMain.handle('fichaImportar', async () => {
 /* Tras un cuadro nativo (confirmar, avisar, abrir, guardar) Windows puede dejar la
    ventana sin foco de teclado: el cursor parpadea en el campo pero no entra lo que se
    teclea. Se le devuelve el foco a la ventana y a su contenido. */
-ipcMain.handle('reenfocar', () => {
+canal('reenfocar', nada, () => {
   if (!win || win.isDestroyed()) return;
   win.blur(); win.focus(); win.webContents.focus();
 });
 
-ipcMain.handle('version', () => app.getVersion());
+canal('version', nada, () => app.getVersion());
 
-ipcMain.handle('pdf', async (_e, nombre) => {
+canal('pdf', n => [S.textoOpcional(n, S.LIMITES.nombre, 'nombre')], async (_e, nombre) => {
   const r = await dialog.showSaveDialog(win, {
     title: 'Exportar informe a PDF',
     defaultPath: nombre || 'nota-de-calculo.pdf',

@@ -1,0 +1,16 @@
+PASS 1 sandbox, aislamiento y sin Node
+PASS 2 la interfaz no ve require ni process
+PASS 3 IPC de versión
+PASS 4 catálogos de fábrica cargados (10)
+PASS 5 guardar escribe el proyecto
+PASS 6 abrir lo lee igual
+PASS 7 sin temporales tras guardar
+PASS 8 guardar con un número: rechazado
+PASS 9 suelo sin nombre: rechazado
+PASS 10 OCR de una ruta no elegida: rechazado
+PASS 11 pdf con un objeto por nombre: rechazado
+PASS 12 no se abre ninguna ventana nueva
+PASS 13 fuera solo sale la https: ["https://www.codigotecnico.org/"]
+PASS 14 la ventana no navega a otra página
+PASS 15 la interfaz sigue viva
+15/15 controles correctos · Electron 37.10.3
