@@ -6,6 +6,7 @@
    ============================================================ */
 import { k0Suelo } from './suelos.js';
 import { resolverDenso } from './algebra.js';
+import { filtracion, FS_UPL } from './filtracion.js';
 import { coeficientesPantalla } from './coeficientes.js';
 import { presionesGEO5, analizarFaseGEO5, analizarGEO5, perfilDiscreto, coefZanjaGEO5 } from './geo5.js';
 import { PERFILES, GRADO_POR_FY, perfilPorNombre,
@@ -1018,9 +1019,10 @@ export function chequeos(R) {
      carriles hincados no coincide con la de una pantalla continua. */
   const D = R.D != null ? R.D : gob.tab.D;
   const Lw = inp.H + D;
-  const dh = Math.max(0, Math.min(inp.H + inp.nfI, Lw) - Math.min(inp.nfT, Lw));
-  const Lf = estratoEn(estratos, inp.H + D / 2);
-  const FSsif = dh > 0.01 ? (2 * D * (Lf.gs - GW)) / (GW * dh) : null;
+  /* GT-13: filtración con sus hipótesis (filtracion.js) */
+  const filt = filtracion(inp, estratos, D, R.modelo && R.modelo.tipo === 'foso' ? { foso: R.modelo.foso } : {});
+  const dh = filt.dh;
+  const FSsif = filt.FSsif;
   /* CTE 6.3.2.2.2 (6.14): la tensión vertical TOTAL a nivel del fondo, con la
      sobrecarga y con el peso saturado de las tierras bajo el nivel freático;
      es la misma que usan los empujes. */
@@ -1038,7 +1040,7 @@ export function chequeos(R) {
     const fs = 5.14 * L.cu / sv;
     if (FSlev === null || fs < FSlev) { FSlev = fs; Lfondo = L; zlev = z; }
   }
-  return { dh, FSsif, FSlev, Lfondo, zlev, gmed, sv };
+  return { dh, FSsif, FSlev, Lfondo, zlev, gmed, sv, filt };
 }
 
 export function dictamen(R) {
@@ -1186,14 +1188,23 @@ export function dictamen(R) {
       + 'verificar y no se puede dar por buena' });
   /* sin tenerlo en cuenta, el FS se sigue escribiendo para que se pueda revisar,
      pero no cuenta en el veredicto ni alarga la hinca */
-  if (C.FSsif !== null && !inp.conSif) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
+  const fl = C.filt || {};
+  const hip = fl.hipotesis && fl.hipotesis.length ? ' · ' + fl.metodo + ': ' + fl.hipotesis.join('; ') : '';
+  if (fl.alcance === false && inp.conSif) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo', ok: false, noResuelto: true,
+    v: 'Fuera del alcance del modelo', e: '≥ ' + f2(EX.sif), n: 'GT-13: ' + fl.motivo });
+  else if (C.FSsif !== null && !inp.conSif) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
     ...fsLinea(C.FSsif, EX.sif), off: true,
     n: 'No se tiene en cuenta por decisión del redactor (paso Agua): no cuenta en el veredicto ni alarga la hinca' });
   else if (C.FSsif !== null) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
-    ...fsLinea(C.FSsif, EX.sif), n: EX.ref });
-  else L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
+    ...fsLinea(C.FSsif, EX.sif), n: EX.ref + hip });
+  else if (fl.alcance !== false) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
     v: inp.sinAgua ? 'No procede (sin nivel freático)' : 'No procede (sin desnivel de agua)', e: '—', ok: true,
     n: inp.sinAgua ? 'El agua no se considera en el cálculo (paso Agua)' : 'CTE DB SE-C, 6.3.2.2' });
+  /* GT-13: subpresión bajo una capa poco permeable del fondo */
+  if (fl.upl && !inp.sinAgua) L.push({ g: 'sistema', c: 'Subpresión en el fondo (levantamiento)',
+    ...fsLinea(fl.upl.FS, FS_UPL),
+    n: 'Peso de las capas hasta ' + f2(fl.upl.z) + ' m (' + f1(fl.upl.G) + ' kPa) frente a la presión del agua bajo '
+      + fl.upl.capa + ' (' + f1(fl.upl.U) + ' kPa), sin pérdida de carga: 0,9·G ≥ U (CTE DB SE-C 7.4.3)' });
   if (C.FSlev !== null) L.push({ g: 'sistema', c: 'Estabilidad del fondo de excavación',
     ...fsLinea(C.FSlev, EX.fon), n: EX.ref });
   /* Equilibrio vertical: la componente descendente del rozamiento del trasdós más el peso
@@ -1384,7 +1395,7 @@ export function globalDe(R, D, o) {
   return estabilidadGlobal(R._global.inp, R._global.estratos, R._global.P, D, o);
 }
 const globalLlega = R => D => { const g = globalDe(R, D); return !!g && g.fiable !== false && g.crit.FS >= R.EX.glo; };   /* GT-06: y fiable */
-const sifonLlega = R => D => { const s = chequeos({ ...R, D }).FSsif; return s === null || s >= R.EX.sif; };
+const sifonLlega = R => D => { const C = chequeos({ ...R, D }); if (C.filt && C.filt.alcance === false) return false; const s = C.FSsif; return s === null || s >= R.EX.sif; };
 
 /** La menor hinca, redondeada a 5 cm por arriba, con la que la estabilidad global llega a lo exigido. */
 export function hincaPorGlobal(R) { return hincaHasta(R, globalLlega(R)); }

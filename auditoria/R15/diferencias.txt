@@ -1,0 +1,22 @@
+== anclaje.log
+20c20
+< 18 corrida → dos codales D 1,44 → 2,00 m · tirante libre 5,00 → 6,00 m, Kranz 1,38
+---
+> 18 corrida → dos codales D 1,44 → 2,00 m · tirante libre 5,00 → 6,00 m, Kranz 1,35
+== coherencia.log
+18,19c18,19
+< 15 sifonamiento → D 3.66 (FS 1.94) → 3.80 · FS = 2,01 · sin arreglo: FS = 1,05
+< 16 sifonamiento sin tener en cuenta → D 3.66 frente a 3.80 · FS = 1,93 · todo true
+---
+> 15 sifonamiento → D 3.66 (FS 1.89) → 3.90 · FS = 2,02 · sin arreglo: FS = 1,05
+> 16 sifonamiento sin tener en cuenta → D 3.66 frente a 3.90 · FS = 1,89 · todo true
+== foso.log
+15c15
+< 13 varios niveles → hinca del equilibrio 4,02 → 3,31 m, por sifonamiento 4,65 m · q 16,61 / 183,68 kN/m
+---
+> 13 varios niveles → hinca del equilibrio 4,02 → 3,31 m, por sifonamiento 9,25 m · q 16,61 / 180,84 kN/m
+== nucleo.log
+5c5
+< 3 H=6, 3 codales→ Mmax sin apoyos 1141.87 · con 3 codales 48.84 · D 4.15
+---
+> 3 H=6, 3 codales→ Mmax sin apoyos 1141.87 · con 3 codales 48.62 · D 4.05
