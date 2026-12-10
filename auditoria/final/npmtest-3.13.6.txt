@@ -1,0 +1,401 @@
+
+> hinca-suite@3.13.6 test
+> node test/nucleo.test.mjs && node test/geotecnico.test.mjs && node test/foso.test.mjs && node test/celosia.test.mjs && node test/anclaje.test.mjs && node test/ocr.test.mjs && node test/geomodelo.test.mjs && node test/terreno.test.mjs && node test/muro.test.mjs && node test/losa.test.mjs && node test/zapata.test.mjs && node test/suelos.test.mjs && node test/geo5.test.mjs && node test/contraste-geo5.test.mjs && node test/vistas3d.test.mjs && node test/auditoria.test.mjs && node test/coherencia.test.mjs && node test/agua.test.mjs && node test/medicion.test.mjs && node test/auditoria-gt03.test.mjs && node test/auditoria-gt05.test.mjs && node test/auditoria-gt26.test.mjs && node test/auditoria-gt04.test.mjs && node test/auditoria-gt01.test.mjs && node test/auditoria-gt06.test.mjs && node test/auditoria-r30.test.mjs && node test/auditoria-gt25.test.mjs && node test/auditoria-gt23.test.mjs && node test/auditoria-gt21.test.mjs && node test/auditoria-gt20.test.mjs && node test/auditoria-gt18.test.mjs && node test/auditoria-gt19.test.mjs && node test/auditoria-gt17.test.mjs && node test/auditoria-gt16.test.mjs && node test/auditoria-gt15.test.mjs && node test/auditoria-gt14.test.mjs && node test/auditoria-gt13.test.mjs && node test/auditoria-gt11.test.mjs && node test/auditoria-gt10.test.mjs && node test/auditoria-gt09.test.mjs && node test/auditoria-gt24.test.mjs && node test/auditoria-gt22.test.mjs && node test/auditoria-gt02.test.mjs && node test/auditoria-gt12.test.mjs && node test/auditoria-gt08.test.mjs && node test/auditoria-gt07.test.mjs && node test/orbita3d.test.mjs && node test/nota3136.test.mjs
+
+HINCA Suite · pruebas del núcleo
+
+1 voladizo H=3 → D 4.77 Mmax 114.19 perfil ZN 31/6 cabeza 43.34 FSglob 3.56
+2 un codal      → D 2.00 Mmax 19.09 R 36.20 cabeza -0.91
+3 H=6, 3 codales→ Mmax sin apoyos 1141.87 · con 3 codales 48.62 · D 4.05
+4 FS global con q =0/25/50/100 → 3.60 3.48 3.35 3.13
+5 cabeza con kh creciente → 88.26 50.48 41.53 37.93
+6 validación y migración de esquema 1 → 15: correctas
+7 carriles + apoyos → f = 0.858 s = 0.40
+8 iteración de perfil → ZN 31/6 EI = 24148
+9 apoyos en el mismo nodo → suma 28.93 vs apoyo único 28.93
+10 capa blanda bajo la punta → comprobación de fondo activada
+11 validación de estratos incompletos: OK
+12 D con FS 1,0/1,3/1,67/2,0 → 4.71 5.51 6.44 7.25
+13 migración 3 → 4 → perfil ZN 31/6 · carril UIC 60 / 60E1
+14 perfil guardado tras ampliar catálogo → OMEGA 9 (sin cambios)
+15 catálogo de usuario → 45 + 1 perfiles y ZN 31/6 corregido a W 999
+16 perfil inexistente → 1 aviso, cálculo seguido con ZN 31/6
+17 carril inexistente → sin excepción y con aviso
+18 elemento → tablestaca D 3.00 · carril D 3.20 · Carril 33 kg/m s 0.40
+19 sistema con la D del elemento → sifonamiento 2.62 vs 2.79 · FS global 1.80 vs 1.87
+19b 5 carriles con f = 1 → todos con D = 4.77
+22 automático → Carril 33 kg/m · M 27.70 ≤ 28.00 kN·m (el más ligero era Carril 33 kg/m)
+20 agrupación → 3 del elemento · 7 del sistema
+21 migración 4 → 5 → elemento carril / tablestaca
+23 cohesivo y seco → carriles aplicables · Carril 33 kg/m
+24 granular sobre el fondo → no aplicable: hay 1 estrato no cohesivo sobre el fondo: Arena media densa (SP/SW)
+25 agua a 1,5 m con H = 3 m → no aplicable
+26 tablestaca → sin objeciones de aplicabilidad
+27 migración 5 → 6 → sigEnt retirado
+28 CTE → D 4.77 · γpas 1.67 · terreno sin minorar
+29 LSD → φ′ 28.00 → 23.04 · γpas 1.89 · D 6.98
+30 EN 1997 → 2 D=5.21 · 3 D=4.80 · 1-1 D=4.22 · 1-2 D=4.80
+31 DA1-1 D 4.22 < DA2 D 5.21
+32 DA1 → gobierna la 1-2 · D 4.80 (1-1: 4.22, 1-2: 4.80)
+33 sobrecarga 10 kPa → entra como 11.11 con γpas 1.89 (efecto neto γQ = 1,50)
+34 marco desconocido → se resuelve como cte
+34 bis EC7 + EC3 → γM0 1.00 · esfuerzos × 1.35
+35 DA2 → M sin mayorar 132.32 × γG 1.35 = 178.63 kN·m/m
+36 CTE → M 114.19 kN·m/m, sin cambios
+37 reacción del codal → CTE 36.20 · DA2 50.27 kN/m
+38 voladizo → M cierra en -1.42 kN·m/m en la punta · Mmax en z 5.32 m
+39 perfil elegido a mano → respetado en voladizo y con apoyos
+40 catálogo de perfiles → 43 perfiles · IPE, IPN, HEA, HEB
+41 elemento discreto → carril Carril 33 kg/m · perfil HEA 140 s 0.58
+42 perfil elegido a mano → respetado, y aviso si no está en catálogo
+43 con codal → carril Carril 33 kg/m · perfil IPE 120
+44 γM con catálogo → ZN 31/6 138.2 kN·m/m con 1,5 · el mismo perfil, 197.4 con 1,05 · elegido con 1,05: ZN 31/6 · con 2,0: ZN 31/7
+45 verificación → justa FS 1.67 · +0,5 m FS 1.96 · −0,6 m FS 1.35 · carril al doble necesita 7.62 m
+
+122/122 comprobaciones correctas
+HINCA Suite · lectura de estudios geotécnicos
+
+1 números → coma, millares, rangos y unidades: correctos
+2 tabla con espesor → Relleno antrópico 1.8 m · Arena limosa 3.2 m · Arcilla firme 6 m
+3 tabla con cotas → espesores 2.5 y 4.5 m
+4 solo cota inferior → espesores 2 y 3 m, marcados como deducidos
+5 tabla ajena → no se interpreta, con aviso
+6 emparejado con la biblioteca: correcto
+7 completado → asumidos en el primero: dd, kh
+8 γsat 21.5 ≥ γ 20 · corregido y marcado
+9 formato GEO5 → Clayey sand · Clay with high plasticity
+10 .hgeo → Relleno antrópico 1.8 m · Arcilla firme gris 6 m · asumidos en el primero: cu, dd, kh
+11 .hgeo con cotas → espesores 2.5 y 4.5 m
+
+38/38 comprobaciones correctas
+HINCA Suite · foso de perímetro cerrado
+
+1 anillo cuadrado 6×6 con q = 100 → Mesq 300,00 kN·m
+2 pandeo → χ(0,5) 0,84 · χ(1,0) 0,54 · χ(2,0) 0,20
+3 foso sin luces → no se calcula, con aviso
+4 foso 6×8 → q 24,05 kN/m · axil 72,16 y 96,22 kN
+5 flector → sin codales 104,24 · con 1 36,81 · con 2 15,61 kN·m
+6 codal que cruza B → banda 4,00 m · N 102,61 kN
+7 secciones → viga IPE 240 · codal HEB 140 al 65% de pandeo
+8 viga → IPE 330 · σ 164,46 de 183,33 MPa
+9 foso 14×18 sin arriostrar → avisa de que no hay sección suficiente
+10 migración 8 → 15 → tipo pantalla · foso 6×8 m
+11 foso sin viga → la pared trabaja en ménsula, sin anillo
+12 validación del foso → luces, cota de la viga y codales
+13 varios niveles → hinca del equilibrio 4,02 → 3,31 m, por sifonamiento 4,65 m · q 16,61 / 183,68 kN/m
+14 estabilidad global → D 1,44 (FS 1,57 ) alargada a 2,00 m (FS 1,81) · verificando L 4,60 → FS 1,63
+15 anillo 12,31×34,73 con 2 codales → esquina 1775,25 kN·m (la fórmula sin codales daba 11381,56) · 6 codales + escuadras a 3,5 m → 357,42 kN·m · escuadra 987,94 kN
+
+84/84 comprobaciones correctas
+HINCA Suite · codales de celosía
+
+1 catálogo → P500 55,1 · P600 85,2 · P700 116,4 · P800 154,3 · P1000 211,0 · P1200 283,4 · C300 38,7 · C400 53,8 · C500 66,0 · C600 99,5 · C800 141,2 · C1000 209,1 · C1200 290,6 · C1400 358,3 kg/m
+2 P600 de 12 m → Ieff 49623,6 cm⁴ · Ncr 7142,4 kN · Sv 35249,1 kN · NRd 902,0 kN, manda el cordón en vertical
+2 bis C600 de 26 m → Ieff 56736,2 cm⁴ · NRd 788,6 kN, manda plano
+3 Celosía plana P700 · 2 IPE 330 → NRd 2994,7 · 2539,2 · 1710,0 · 978,7 · 567,3 kN de 4 a 20 m
+4 foso 6×8 → 2 UPN 200 · 2 UPN 200 | 12×16 → B HEB 300 486,7/584,9 · L P700 · 2 IPE 330 483,5/688,9 | 24×28 → B C1200 · 4 L 180×18 2330,2/2847,2 · L C1200 · 4 L 180×18 1845,6/2642,7 | 28×32 no llega a 3452,7 kN
+5 forzada en 6×8 → P500 · 2 IPE 200 285,9/720,2 · P500 · 2 IPE 200 187,1/502,4
+6 impuesta → Celosía plana P600 · 2 IPE 270 · N 285,9/1364,0 · 187,1/1144,8
+7 catálogo propio → «Mía 700» 89,2 kg/m · «Mía cuadrada» 129,4 kg/m · omitidas «Rota» y «Rota cuadrada»
+7 bis P700 en 16 m → tumbada 688,9 kN · de pie 766,4 kN
+8 dibujos → plana con 1118 caras · cuadrada con 1700 caras
+9 taller P700 → 15180 mm · 28 × 540,7 · diagonal 674 mm · cartela 240×190×8 · a4 × 70 · 1770 kg
+
+117/117 comprobaciones correctas
+HINCA Suite · tirantes anclados al terreno
+
+1 rozamiento → 200 · 45 · 25 kPa
+2 cuña activa → 62,0° con arena · 59,5° con las dos
+3 longitud libre → 5,00 m · corta la cuña a 3,06 m y se le suman 1,50 m
+4 esfuerzo → sh 2 m 331,0 kN · sh 4 m 662,0 kN
+5 bulbo → 7,64 m con τ 200,0 kPa · Ra,d 496,5 kN frente a N 413,8 kN
+6 mínimos → bulbo 3,00 m · libre 5,00 m
+7 límites → bulbo largo 32,6 m · en blanda, rechazado
+8 inclinación recomendada → 45° con 5 m de arcilla blanda encima
+9 tendón → 3 cordones · 347,0 mm² · k 5382 kN/m/m
+10 integración → vertical 64,3 kN/m con codal frente a 142,0 con tirante
+11 Kranz → bloque de 9,21 m · plano 23,5° · W 993,0 kN/m · Apos 286,4 frente a 183,9 · FS 1,56
+12 sensibilidad → Apos 0,0 con 3 m y 45,1 con 9 m
+13 codal → 2 UPN 300 cada 6,00 m · 0,17 por metro · 6 uds · 123,2 kg/m de muro
+14 luz → 4 m: 2 UPN 200 χ 0,56 · 8 m: 2 UPN 300 χ 0,34 · 12 m: ninguno, demasiado esbelto
+15 óptimo → 2 UPN 300 con 123,2 kg/m frente al más ligero del catálogo
+16 atado → HEB 360 · q 110,6 kN/m · s 6,00 m · M 398,2 kN·m · σ 165,9/183,3 MPa
+17 sin viga → avisado · con tirantes la separación es 2,50 m
+18 corrida → dos codales D 1,44 → 2,00 m · tirante libre 5,00 → 6,00 m, Kranz 1,35
+
+73/73 comprobaciones correctas
+HINCA Suite · lectura de informes escaneados
+
+1 celdas → 46 en la hoja nítida
+2 inclinación → nítida 0.16° · fotocopia 1.14°
+3 filas → sin avisar del giro 9 · avisando 9
+3bis rejilla → 10 columnas · 5 filas cuadradas
+4 nítida (0.16°) → Relleno 1.8 m · Arena 3.6 m · Arcilla 3.8 m · Grava 5.8 m
+4 fotocopia (1.14°) → Relleno 1.8 m · Arena 3.6 m · Arcilla 3.8 m · Grava 5.8 m
+5 unidades → γ, γsat, φ′ y c′ reconocidos pese al símbolo roto
+6 prudencia → la tensión admisible no se toma por cohesión
+7 entradas vacías → sin sobresaltos
+8 informe con la tabla de foto → Relleno φ′ 26 · Arena φ′ 32 · Arcilla φ′ 24 · Cinva φ′ 38
+9 suposición de φ′ → solo donde y cuando tiene sentido
+
+74/74 comprobaciones correctas
+HINCA Suite · modelo geotécnico propio
+
+1 página → exponentes pegados, filas partidas juntadas, hojas apaisadas leídas
+2 valores → unidades, rangos, valor medio, rechazo y OCR
+3 claves → UG, subniveles y formaciones; muestras y unidades de medida, no
+4 columnas → celdas fusionadas, escalas descartadas, tramos escritos, tablas de calicatas
+5 clasificador → aprende, se guarda y no confunde DPSH con SPT
+6 informe → 1 0–1.2 m φ25 · 2 1.2–4.5 m φ20 · 3 4.5–… m φ34
+7 importación → documento desde el PDF, ejemplos de lo confirmado, aprendizaje local
+8 formas nuevas → hojas dobles, tablas por columnas, formaciones (Qg), I-/II-, hipótesis de cálculo
+
+66/66 comprobaciones correctas
+HINCA Suite · forma del terreno del trasdós
+
+1 Coulomb con talud → 0.333 · 0.374 · 0.441
+2 perfil → meseta a 2 m · berma 0 m junto al muro
+3 bandas → 6.2 · 12.5 · 24.4 · 35.3 kPa a 1, 2, 4 y 8 m
+4 cálculo → Mmax 114.2 · 178.1 · 160.3 · 128.3 kN·m/m
+5 proyectos → migración 13 → 15 y validación
+
+18/18 comprobaciones correctas
+HINCA Suite · muros de hormigón en voladizo
+
+1 materiales → HA-30 fctm 2.90 · B500S fyd 434.8
+2 flexión → As 674 mm²/m · μ 0.0490
+3 cortante → VRd,c 203.6 kN/m
+4 fisura y barras → wk 0.64 mm a 20 cm · Ø10 c/15 para 520 mm²/m
+5 coeficientes → Ka(30, β20) 0.4142
+6 muro a mano → vuelco 4.01 · deslizamiento 1.23 · e 0.159 m
+6 bis sobrecarga → e 0.323 sin su peso · 0.249 con él
+7 hundimiento → qh 722 kPa drenado · 275 kPa sin drenaje
+8 agua → subpresión 58.9 kN/m
+9 alzado → Mbase 64.0 kN·m/m
+10 completo → B 2.7 Lp 0.55 tb 0.3 hz 0.3 · manda deslizamiento
+11 proyectos → migración y validación
+12 diente → α 8.75° · FS 2.223 · sin diente 1.272
+13 unificado por defecto → trasdós Ø16 c/15 · vista Ø10 c/30 · zapata Ø10/Ø10 c/15 · hz 0.3 · 93 kg/m
+13 unificado 6 m → trasdós Ø20 c/10 · vista Ø10 c/20 · zapata Ø10/Ø16 c/10 · hz 0.5 · 376 kg/m
+13 unificado 8 m → trasdós Ø25 c/10 · vista Ø10 c/20 · zapata Ø12/Ø20 c/10 · hz 0.7 · 726 kg/m
+13 unificado 6 m, cara vista igual → trasdós Ø20 c/12.5 · vista Ø20 c/25 · zapata Ø16/Ø25 c/25 · hz 0.55 · 420 kg/m
+
+75/75 comprobaciones correctas
+HINCA Suite · losas de cimentación
+
+1 Navier → w 0.4732 mm · mx 7.672 kN·m/m
+2 Westergaard → w 1.5495 mm frente a 1.5492
+3 Winkler y Pasternak → w 4.000 y 2.632 mm · reacción 4800.0 kN
+4 sin tracciones → despegue 92.7 % · 9 iteraciones
+5 Wood-Armer → (50, 30, 10) da 60 40 · (50, −30, 10) da 53.33 -32.00
+6 terreno → H 7.80 m · C1 5396 kN/m³ · C2 20589 kN/m
+7 punzonamiento → a 0.72 m · vEd 0.587 · vRd 0.855 MPa
+8 losa por defecto → H 6.80 m · asiento 8.5 mm · 1961 nodos
+9 placa → k losa 42.7 MN/m³ · σadm 843 kPa (hundimiento) · hundimiento FS 40.2
+10 polígono → área 48 · con la malla 47.89 m² · factor de borde 0.791
+11 momento de pilar → θ 36.08 µrad frente a 36.00
+12 subpresión → U 1471.5 kN · σ 20.28 kPa · FS flotación 2.14
+13 pilotes → reparto 44.4 % · R 2775 kN cada uno
+14 muro rígido → w 5.648 mm frente a 5.647
+15 picos → P2 720 → 651 kN·m/m
+16 β con momentos → 1.0695
+17 cercos → 15 ramas × 2 perímetros a 0.413 m · 20.0 kg
+18 consolidación → 264.0 mm frente a 264.6
+19 plano → 13 zonas · 5824 kg de refuerzo
+20 deslizamiento → FS 8.64
+21 migración → esquema 4 · rectangulos
+22 formas → L 120 · T 92 · U 120 m²
+23 Westergaard, momento → 229.2 frente a 234.0 kN·m/m
+24 armado → caras abajo Ø20/10 · arriba Ø12/20 · unica 15191 · caras 8963 · refuerzo 9674 · capas 9141 kg
+25 canto calculado → 0.60 m en 6 cálculos
+26 vehículos → 34 en el catálogo
+27 rueda interior → 28.05 kN·m/m frente a 28.54 · 700 ms
+28 borde → 1.97 veces el interior
+29 contraste → 1.005 · 1.005 · 1.043 · 1.033 · 524 ms
+30 canto con tráfico → 0.60 m (sin tráfico 0.60 m)
+
+93/93 comprobaciones correctas
+HINCA Suite · zapatas
+
+1 contacto → núcleo 233.3 · despegue 544.5 kPa
+2 hundimiento → arena 807.9 · inclinada 490.3 kPa
+3 sin drenaje → qh 311.3 kPa
+4 asiento → centro 13.47 mm
+5 armado → Td 468.9 kN · Ø12 c/15
+6 resultante → N 680 Mx 20
+7 completo → aislada 1.6 × 1.6 h 0.4 · corrida B 1
+8 deslizamiento → FS 3.624
+9 proyectos → migración y validación
+
+22/22 comprobaciones correctas
+HINCA Suite · suelos
+
+1 catálogo → 47 suelos · 6 / 7 / 10 / 5 / 11 / 3 / 5
+2 K0 → Jaky 0.500 · OCR 4 1.000 · cohesivo ν 0,35 0.538
+3 muro en reposo → E0 91.13 con Jaky · 136.69 con K0 = 0,75
+4 deformabilidad → Eoed 26.9 MPa · influencia 4.30 → 3.30 m
+
+19/19 comprobaciones correctas
+HINCA Suite · criterios de GEO5
+
+1 Caquot-Kérisel → Kp(30°) 6,42 · ψ(30°, 0,6) 0,811 · δ = 0: 2.998
+2 Coulomb de GEO5 → 9,15 kPa a 1,50 m · presión nula a 0.607 m
+3 voladizo → giro 3.705 m (Blum 3.705) · Δx 0.475 m · D 4.18 m
+4 pie apoyado → D 1.90 m · anclaje 45.2 kN/m
+5 pie empotrado → u 0.63 x 2.41 Δx 0.22 · D 3.25 frente a 1.90
+6 viga continua → reacciones 15.0 · 50.0 · 15.0
+8 listados de GEO5 → pasiva 28.16 kPa · mínima 5.60 kPa · puntal en el fondo D 0.55 m
+9 carril de 54 kg a 0,50 m → hinca necesaria 4.67 m · momento por carril 46.58 kN·m
+
+25/25 comprobaciones correctas
+HINCA Suite · contraste con GEO5
+
+29 magnitudes pendientes de calcular en GEO5
+
+27/27 comprobaciones correctas
+HINCA Suite · vistas 3D y sección de losas
+
+12/12 comprobaciones correctas
+HINCA Suite · auditoría de cálculo
+
+1 voladizo → D0 3.925 m · Mmax 136.4 kN·m/m
+2 anclada → D0 2.468 m · reacción 58.5 kN/m
+3 Bishop → FS 3.077
+4 fondo → σv total 84 kPa · FS 1.530
+5 codal → HEB 200 Nb,Rd 471.1 · con peso propio 455.9 kN
+6 corto plazo → q0 22.0 kPa · V 173.8 kN/m · FS 3.13
+7 hundimiento → γ interpolado 12.28 kN/m³ · profundidad solo con D ≥ 2 m
+8 armado → 1,6 por defecto · 1,35/1,5 · 1,8
+
+15/15 comprobaciones correctas
+HINCA Suite · coherencia del dimensionado
+
+1 cifras → 1,4988 = «1,49» · 25,04 mm = «25,1»
+2 sin perfil que aguante → AZ 48-700 · capacidad M = 878,5 kN·m/m frente a 864,0 kN·m/m admisibles
+3 catálogo propio → OMEGA 9 · el más ligero que cumple es GU 30N (139 kg/m²): para usarlo,
+4 H3 con 2 tirantes → D 1.00 → 1.15 · FS global 1.83
+5 círculo crítico H7 → programa 2.064 · malla fina 2.069
+6 enfoque 1 H3 → 1-1 1.05 · 1-2 1.27 · mostrada 1.27 (gobierna la 1-2)
+6 enfoque 1 H5 → 1-1 2.45 · 1-2 2.59 · mostrada 2.59 (gobierna la 1-2)
+7 tirante → PN = 811,4 kN · Pd = 1,2·PN = 973,7 kN frente a 973,7 kN de bulbo, 1001,5 kN de tendón y 17125,5 kN de adheren
+8 carril sin solución → UIC 60 / 60E1 / UIC 60 / 60E1
+9 desplazamiento → GU 6N 37,7 mm (1,26 % de H) · con la casilla PU 22 15,0 mm (0,50 % de H)
+10 ida y vuelta en la hinca → 32 de 32 iguales
+11 foso de 2 niveles → D 1.31 · global 1.80 · verificado 1.85
+12 muros automáticos → 7 de 7 coherentes
+13 zapatas en arena floja → asiento y giro dentro del límite en la solución automática
+14 losa en arcilla blanda → El hundimiento no llega (FS = 2,66 frente a 3,00) y no depende del canto: más ca
+15 sifonamiento → D 3.66 (FS 1.89) → 3.90 · FS = 2,02 · sin arreglo: FS = 1,05
+16 sifonamiento sin tener en cuenta → D 3.66 frente a 3.90 · FS = 1,89 · todo true
+17 sin nivel freático → D 3.46 frente a 5.88 con agua a 1 m
+
+61/61 comprobaciones correctas
+muro · sin agua igual al agua lejana: true
+zapata · sin agua igual al agua lejana: true
+losa · sin agua igual al agua lejana: true
+
+7/7 comprobaciones correctas
+carril · foso 6×9: 50 carriles en 30,00 m de perímetro (4 en las esquinas + 46 intermedios) · 10,65 t (50 × 213 kg)
+tablestaca · foso 6×9: 42 tablestacas en 30,00 m de perímetro (38 en los lados + 4 piezas de esquina) · 10,69 t (42 × 255 kg)
+
+14/14 comprobaciones correctas
+Mc = 0: cara vista 10/30 · sin momento negativo · alzado cumple
+Mc = -50: cara vista 12/12.5 · Mu/Md = 1.10 en s = 0.00 m · alzado cumple
+Mc = -100: cara vista 16/10 · Mu/Md = 1.15 en s = 0.00 m · alzado cumple
+Mc = -200: cara vista 25/10 · Mu/Md = 1.16 en s = 0.00 m · alzado cumple
+
+8/8 comprobaciones correctas
+1 pantalla con glob = null → No resuelta: ningún círculo válido y convergido · no cumple · sistema no cumple
+2 terreno sin resistencia →  FS = 0.041
+3 muro sin resistencia → FS < 0,05 (el círculo pésimo desliza) · estabilidad no cumple
+
+8/8 comprobaciones correctas
+colapso pantalla: FS < 0,05 (el círculo pésimo desliza) · estable pantalla: FS > 25 (todos los círculos, muy estables) · normal: FS = 3,56
+colapso muro: FS < 0,05 (el círculo pésimo desliza) · estable muro: FS > 30 (todos los círculos, muy estables)
+
+9/9 comprobaciones correctas
+1 agua 2 m delante → M 13.08 kN·m/m · V 19.62 kN/m
+2 agua 2 m delante, trasdós seco → cara vista 10/30 · Mu/Md — (sin negativo)
+2 agua 3 m delante, trasdós seco → cara vista 10/15 · Mu/Md 1.61
+
+7/7 comprobaciones correctas
+ex 0 ey 0 → σmáx 166.7 kPa · contacto 100.0 % · error 0.000 %
+ex 0.2 ey 0 → σmáx 266.7 kPa · contacto 100.0 % · error 0.000 %
+ex 0 ey 0.3 → σmáx 266.7 kPa · contacto 100.0 % · error 0.000 %
+ex 0.45 ey 0.3 → σmáx 544.5 kPa · contacto 77.7 % · error 0.000 %
+ex 0.7 ey 0.9 → σmáx 2083.3 kPa · contacto 24.0 % · error 0.000 %
+ex 0.9 ey 1.2 → σmáx 12500.0 kPa · contacto 4.0 % · error 0.001 %
+ex 0.95 ey 1.4 → σmáx 75000.0 kPa · contacto 0.7 % · error 0.004 %
+ex 0.96 ey 1.44 → σmáx 156250.0 kPa · contacto 0.3 % · error 0.016 %
+ex 0.97 ey 1.45 → σmáx 250000.0 kPa · contacto 0.2 % · error 0.012 %
+ex 0.99 ey 0.2 → σmáx 27079.0 kPa · contacto 1.5 % · error 0.039 %
+zapata con un caso fuera de la base → no cumple · No se ha encontrado una zapata que lo cumpla todo con hasta 12 m de ancho y 2 m de canto: revisa las cargas y el terreno, o piensa en una losa o en pilotes.
+
+36/36 comprobaciones correctas
+muro con una iteración → FS 30.09 · fiable false · sin converger 4018
+pantalla: FS 3.5649 · iteraciones 16 · sin converger 0 de 1729
+muro: FS 2.2543 · iteraciones 16
+
+10/10 comprobaciones correctas
+
+9/9 comprobaciones correctas
+
+60/60 comprobaciones correctas
+
+11/11 comprobaciones correctas
+
+29/29 comprobaciones correctas
+
+26/26 comprobaciones correctas
+
+17/17 comprobaciones correctas
+
+22/22 comprobaciones correctas
+
+17/17 comprobaciones correctas
+
+20/20 comprobaciones correctas
+asiento 7.70 mm · giro 1/1741 · 1/400 · 7,7 frente a 17,7 mm en 4,00 m
+
+11/11 comprobaciones correctas
+pantalla FS 3.5649 · fina 3.5649 · doble 3.5649 · muro 2.2379
+
+9/9 comprobaciones correctas
+
+13/13 comprobaciones correctas
+vuelco · sin 2.713 · Hc +10 1.697 · favorables 2.713 · reversible 1.697
+deslizamiento · sin 1.182 · favorables 1.182 · combinaciones 12
+
+8/8 comprobaciones correctas
+DA2 → global M2: 2.990 · con M1 (antes): 3.805 · exigido 1
+
+12/12 comprobaciones correctas
+provisional ×1: PN 413.77 · Pd 496.52 · 3 cordones · bulbo 8.99 m · Ra,d 496.5 · tendón 600.9 · adherencia 1849.3
+provisional ×1.35: PN 413.77 · Pd 496.52 · 3 cordones · bulbo 8.99 m · Ra,d 496.5 · tendón 600.9 · adherencia 1849.3
+permanente ×1: PN 413.77 · Pd 620.65 · 4 cordones · bulbo 12.30 m · Ra,d 620.7 · tendón 801.2 · adherencia 3374.9
+permanente ×1.35: PN 413.77 · Pd 620.65 · 4 cordones · bulbo 12.30 m · Ra,d 620.7 · tendón 801.2 · adherencia 3374.9
+CTE: N 305.1 PN 305.1 Pd 366.2 · EC7: N 418.0 PN 309.6 Pd 371.6
+
+25/25 comprobaciones correctas
+
+52/52 comprobaciones correctas
+
+88/88 comprobaciones correctas
+
+63/63 comprobaciones correctas
+
+14/14 comprobaciones correctas
+forzado → Sin converger: esfuerzos (2 iteraciones)
+
+136/136 comprobaciones correctas
+d = 0.2 m → carga 400.0 · reacción 400.0 kN · error 0.000 % · iteraciones 10 · convergido true · despegue 78.4 % · Convergido · error de equilibrio 0,000 %
+d = 0.1 m → carga 400.0 · reacción 400.0 kN · error 0.000 % · iteraciones 12 · convergido true · despegue 82.1 % · Convergido · error de equilibrio 0,000 %
+d = 0.05 m → carga 400.0 · reacción 400.0 kN · error 0.000 % · iteraciones 11 · convergido true · despegue 83.7 % · Convergido · error de equilibrio 0,000 %
+d = 0.01 m → carga 400.0 · reacción 400.0 kN · error 0.000 % · iteraciones 10 · convergido true · despegue 85.0 % · Convergido · error de equilibrio 0,000 %
+
+17/17 comprobaciones correctas
+
+22/22 comprobaciones correctas
+
+10/10 comprobaciones correctas
+EXIT 0

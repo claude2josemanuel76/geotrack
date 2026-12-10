@@ -18,12 +18,13 @@ import { vistaPerfil } from '../ui/vistaperfil.js';
 import { vistaEsfuerzos } from '../ui/esfuerzos.js';
 import { circuloPantalla } from '../ui/circulo.js';
 import { generarInforme, hoja } from '../ui/informe.js';
+import { paginarInforme } from '../ui/paginar.js';
 import { hojasPlanosCelosia } from '../ui/celosiaplano.js';
 import { vistaPlanta, vistaFoso3D, seccionFoso } from '../ui/fosovista.js';
 import { montarOrbitaRaton } from '../ui/escena3d.js';
 import { S, $, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, envolver, ayuda,
          seccion, cuerpo, comprobaciones, dato, marcarSucio, alCambiar, pintarPaso,
-         ajustarModo } from '../ui/comun.js';
+         ajustarModo, campoLogo } from '../ui/comun.js';
 import { tablaEstratos } from '../ui/estratos.js';
 import { selectorFormaTerreno } from '../ui/formasterreno.js';
 import { abajo, arriba, pareja } from '../core/formato.js';
@@ -79,6 +80,7 @@ function pasoObra(c) {
   campo(r, 'Nº nota de cálculo', o, 'nnc');
   campo(r, 'Redactor', o, 'redactor', { ancho: true });
   campo(r, 'Fecha', o, 'fecha', { tipo: 'date' });
+  campoLogo(r, o);
   campo(r, 'Elemento', o, 'elem', { ancho: true, opciones: [
     ['Pantalla provisional de contención', 'Contención provisional'],
     ['Pantalla definitiva de contención', 'Contención definitiva'],
@@ -1223,6 +1225,7 @@ function pintarVista(c) {
       : '<div class="informe"><p class="ayuda perfil-aviso">Ningún codal del foso va en celosía.</p></div>';
   } else if (S.vista === 'informe') {
     c.innerHTML = generarInforme(S.R, S.m, S.version, S.F);
+    paginarInforme(c.querySelector('.informe'));   // 3.13.6: hojas llenas
   } else if (esFoso()) {
     c.innerHTML = seccionFoso(S.F, S.m);
   } else {

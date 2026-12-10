@@ -445,3 +445,95 @@ export async function importarGeotecnico() {
   pintarPaso();
   hacerCalculo();
 }
+
+/* ============================================================
+   Logo de la nota de cálculo (3.13.6)
+   ------------------------------------------------------------
+   Se elige una imagen (PNG, JPG, SVG…) y se guarda dentro del proyecto como
+   PNG: se le recortan los bordes blancos o transparentes y se reduce a 720 ×
+   240 px como mucho. En la nota va arriba a la derecha de cada hoja, ajustado
+   a la caja de la cabecera sin deformarse.
+   ============================================================ */
+export function prepararLogo(archivo) {
+  return new Promise((ok, mal) => {
+    const lector = new FileReader();
+    lector.onerror = () => mal(new Error('No se ha podido leer la imagen.'));
+    lector.onload = () => {
+      const img = new Image();
+      img.onerror = () => mal(new Error('El archivo no es una imagen que se pueda abrir.'));
+      img.onload = () => {
+        /* a un tamaño de trabajo (los SVG sin tamaño se dibujan a 1200 px de ancho) */
+        let w = img.naturalWidth || 1200, h = img.naturalHeight || 400;
+        const k0 = Math.min(1, 1600 / Math.max(w, h));
+        w = Math.max(1, Math.round(w * k0)); h = Math.max(1, Math.round(h * k0));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+        /* el recuadro de lo que se ve: ni transparente ni casi blanco */
+        const d = g.getImageData(0, 0, w, h).data;
+        let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          if (d[i + 3] < 16 || (d[i] > 242 && d[i + 1] > 242 && d[i + 2] > 242)) continue;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+        if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }   // imagen en blanco: entera
+        const m = Math.round(0.02 * Math.max(x1 - x0, y1 - y0));
+        x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
+        const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+        const k = Math.min(1, 720 / cw, 240 / ch);
+        const s = document.createElement('canvas');
+        s.width = Math.max(1, Math.round(cw * k)); s.height = Math.max(1, Math.round(ch * k));
+        const gs = s.getContext('2d');
+        gs.imageSmoothingQuality = 'high';
+        gs.drawImage(c, x0, y0, cw, ch, 0, 0, s.width, s.height);
+        ok(s.toDataURL('image/png'));
+      };
+      img.src = lector.result;
+    };
+    lector.readAsDataURL(archivo);
+  });
+}
+
+/** El campo «Logo de la nota de cálculo» de los datos de la obra. */
+export function campoLogo(cont, obra) {
+  const lab = document.createElement('div');
+  lab.className = 'campo ancho campo-logo';
+  const sp = document.createElement('span');
+  sp.textContent = 'Logo de la nota de cálculo (arriba a la derecha de cada hoja)';
+  lab.appendChild(sp);
+  const fila = document.createElement('div');
+  fila.className = 'logo-fila';
+  const vista = document.createElement('div');
+  vista.className = 'logo-vista';
+  const archivo = document.createElement('input');
+  archivo.type = 'file';
+  archivo.accept = 'image/png,image/jpeg,image/svg+xml,image/gif,image/bmp,image/webp';
+  archivo.hidden = true;
+  const elegir = document.createElement('button');
+  elegir.type = 'button'; elegir.className = 'accion';
+  const quitar = document.createElement('button');
+  quitar.type = 'button'; quitar.className = 'accion'; quitar.textContent = 'Quitar';
+  const pintar = () => {
+    vista.textContent = '';
+    if (obra.logo) {
+      const i = document.createElement('img'); i.src = obra.logo; i.alt = 'Logo';
+      vista.appendChild(i);
+    } else vista.textContent = 'Sin logo';
+    elegir.textContent = obra.logo ? 'Cambiar imagen…' : 'Elegir imagen…';
+    quitar.hidden = !obra.logo;
+  };
+  elegir.addEventListener('click', () => archivo.click());
+  archivo.addEventListener('change', async () => {
+    const f = archivo.files && archivo.files[0];
+    archivo.value = '';
+    if (!f) return;
+    try { obra.logo = await prepararLogo(f); }
+    catch (e) { vista.textContent = e.message; return; }
+    pintar(); marcarSucio(); alCambiar();
+  });
+  quitar.addEventListener('click', () => { delete obra.logo; pintar(); marcarSucio(); alCambiar(); });
+  fila.append(vista, elegir, quitar, archivo);
+  lab.appendChild(fila);
+  cont.appendChild(lab);
+  pintar();
+}

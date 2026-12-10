@@ -18,7 +18,7 @@ import { informeZapata } from '../ui/zapata/informe.js';
 import { zapata3D, camaraZapataInicial } from '../ui/zapata/vista3d.js';
 import { montarOrbitaLibre, selectorTerreno } from '../ui/escena3d.js';
 import { S, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, ayuda, seccion, cuerpo,
-         comprobaciones, dato, aviso, marcarSucio, pintarPaso, alCambiar, hacerCalculo } from '../ui/comun.js';
+         comprobaciones, dato, aviso, marcarSucio, pintarPaso, alCambiar, hacerCalculo, campoLogo } from '../ui/comun.js';
 import { tablaEstratos } from '../ui/estratos.js';
 import { bloqueFichas, guardarFicha, exportarFicha, traerTerreno } from '../ui/fichas.js';
 import { abajo } from '../core/formato.js';
@@ -46,6 +46,7 @@ function pasoObra(c) {
   campo(r, 'Nº nota de cálculo', o, 'nnc');
   campo(r, 'Redactor', o, 'redactor', { ancho: true });
   campo(r, 'Fecha', o, 'fecha', { tipo: 'date' });
+  campoLogo(r, o);
   campo(r, 'Elemento', o, 'elem', { ancho: true });
 }
 

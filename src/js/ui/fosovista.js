@@ -702,15 +702,21 @@ export function vistaFoso3D(R, m, cam) {
                    + vg.viga.nom + ' a ' + f2(niveles[0] ? niveles[0].z : zv) + ' m' : 'sin viga')
                  + (R.codales.length ? ' · codales ' + nombresCodales(R.codales) : ''),
              '#66716B', 9.5, 'end');
-  s += texto(12, HS - 10, 'Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · '
-             + 'doble clic para volver. El corte en cuarto gira con la cámara: el terreno que se '
-             + 'retira es siempre el de delante.'
-             + (recortado ? '  * El dibujo no llega al pie: la hinca sigue por debajo.' : ''),
-             '#66716B', 9);
-  s += texto(W - 12, 38, 'giro ' + Math.round(az * 180 / Math.PI) + '° · picado '
-             + Math.round(el * 180 / Math.PI) + '°'
-             + (Math.abs(zoom - 1) > 0.02 ? ' · ×' + zoom.toFixed(2).replace('.', ',') : ''),
-             '#9aa6b4', 9, 'end');
+  /* en la nota de cálculo no van las instrucciones de manejo ni el giro */
+  const informe = !!(cam && cam.informe);
+  if (!informe || recortado) {
+    s += texto(12, HS - 10, (informe ? '' : 'Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · '
+               + 'doble clic para volver. El corte en cuarto gira con la cámara: el terreno que se '
+               + 'retira es siempre el de delante.')
+               + (recortado ? (informe ? '' : '  ') + '* El dibujo no llega al pie: la hinca sigue por debajo.' : ''),
+               '#66716B', 9);
+  }
+  if (!informe) {
+    s += texto(W - 12, 38, 'giro ' + Math.round(az * 180 / Math.PI) + '° · picado '
+               + Math.round(el * 180 / Math.PI) + '°'
+               + (Math.abs(zoom - 1) > 0.02 ? ' · ×' + zoom.toFixed(2).replace('.', ',') : ''),
+               '#9aa6b4', 9, 'end');
+  }
   return s + '</svg>';
 }
 

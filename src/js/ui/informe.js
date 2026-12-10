@@ -19,7 +19,8 @@ import { tablaTrazabilidad } from '../core/traza.js';
 import { GW, DZ, motivoAlargada, explicaAlargada } from '../core/calculo.js';
 import { vistaEsfuerzos, leyesEsfuerzos } from './esfuerzos.js';
 import { circuloPantalla } from './circulo.js';
-import { vistaPlanta, seccionFoso } from './fosovista.js';
+import { vistaPlanta, seccionFoso, vistaFoso3D, CAMARA_FOSO0 } from './fosovista.js';
+import { nivelesFoso } from '../core/foso.js';
 import { dibujarSeccion } from './dibujo.js';
 import { k0Suelo, gammaSumergido } from '../core/suelos.js';
 import { abajo, arriba, pareja, textoFS } from '../core/formato.js';
@@ -52,9 +53,9 @@ export function generarInforme(R, m, version, F) {
     ...(R.atado ? [atado(R)] : []),
     ...(R.codales && R.codales.niveles.some(x => !x.nula) ? [codales(R, m)] : []),
     ...(R.tirantes ? [tirantes(R)] : []),
-    graficos(R, m, F),
+    ...graficos(R, m, F),
     ...(F && F.ok && F.vigaElegida ? [recintoDelFoso(F, m)] : []),
-    ...(R.glob && R.glob.crit ? [estabilidadGlobal(R, m, F && F.ok && F.vigaElegida ? 4 : 3)] : []),
+    ...(R.glob && R.glob.crit ? [estabilidadGlobal(R, m, F && F.ok ? (F.vigaElegida ? 5 : 4) : 3)] : []),
     verificaciones(R, m),
     tablaTrazabilidad(R.dic.R, { edicion: R.EX && R.EX.marco === 'ec7' ? R.EX.edicion : null }),   // GT-20
     /* anejo: los planos de taller de los codales de celosía */
@@ -79,7 +80,8 @@ export function hoja(m, cuerpo) {
         <span>${esc(o.elem || '')}</span>
         <span>${esc(o.redactor || '')}</span>
         <span>${esc(o.nnc || '')}${o.expte ? ' · expte. ' + esc(o.expte) : ''}</span>
-      </div>
+      </div>${/^data:image\/(png|jpeg|gif|webp|bmp);base64,[A-Za-z0-9+/=]+$/.test(o.logo || '')
+        ? `<img class="hoja-logo" src="${o.logo}" alt="">` : ''}
     </header>
     <div class="hoja-cuerpo">${cuerpo}</div>
   </section>`;
@@ -285,10 +287,28 @@ function terrenoYExcavacion(R, m) {
      + (m.hip.optGrieta ? 'Se considera la grieta de tracción rellena de agua. ' : '')
      + `Adherencia trasdós-acero a/cu = ${f2(m.hip.alfa)}.</p>`;
 
-  if ((m.geom.apoyos || []).length) {
+  /* Los apoyos con que se ha calculado la pared. En el foso no son los de m.geom: son los
+     niveles de arriostramiento del recinto (viga de reparto en anillo, con o sin codales). */
+  const esFoso = m.tipo === 'foso' && m.foso;
+  const apoyos = esFoso ? ((R.modelo && R.modelo.geom && R.modelo.geom.apoyos) || []) : (m.geom.apoyos || []);
+  if (apoyos.length && esFoso) {
+    const niv = nivelesFoso(m.foso);
+    const tipo = z => {
+      const n = niv.find(x => Math.abs(x.z - z) < 1e-6);
+      if (!n) return 'Viga de reparto en anillo';
+      return 'Viga de reparto en anillo'
+        + (n.arriostramiento === 'codales' ? ` con codales (${+n.nB || 0} cruzando B, ${+n.nL || 0} cruzando L)` : ', sin codales')
+        + (+n.escuadra > 0 ? ` y escuadras a ${f2(+n.escuadra)} m de las esquinas` : '');
+    };
+    s += `<h3>Apoyos</h3>`;
+    s += tabla(['Nivel', 'Tipo', 'Cota z [m]', 'Rigidez'],
+      apoyos.map((a, i) => [a.etiqueta || String(i + 1), tipo(+a.z), f2(+a.z), 'apoyo rígido (anillo)']));
+    s += `<p class="nota">La pared se calcula apoyada en ${apoyos.length === 1 ? 'el nivel de arriostramiento' : 'los ' + apoyos.length + ' niveles de arriostramiento'} `
+       + `del recinto, con todos puestos (estado final). El anillo, los codales y su pandeo se comprueban en «Recinto del foso».</p>`;
+  } else if (apoyos.length) {
     s += `<h3>Apoyos</h3>`;
     s += tabla(['Nivel', 'Tipo', 'Cota z [m]', 'Rigidez k [kN/m/m]'],
-      m.geom.apoyos.map((a, i) => [
+      apoyos.map((a, i) => [
         String(i + 1), a.tipo === 'anclaje' ? 'Tirante o anclaje' : 'Codal o viga riostra',
         f2(+a.z), f0(+a.k)]));
   } else {
@@ -536,7 +556,20 @@ function codales(R, m) {
 }
 
 function graficos(R, m, F) {
-  let s = `<h3>Sección transversal</h3>`;
+  let s = '', n = 1;
+  /* Foso: antes de la sección, la perspectiva de la vista inicial (picado sobre la esquina,
+     con el cuarto de terreno de delante retirado), sin los textos de manejo. */
+  if (F && F.ok) {
+    let p3 = '';
+    try { p3 = vistaFoso3D(F, m, { ...CAMARA_FOSO0, informe: true }); } catch { /* sin la figura */ }
+    if (p3) {
+      s += `<div class="junto"><h3>Perspectiva del foso</h3>`
+         + `<figure class="fig mitad">${p3}<figcaption>Fig. ${n++} · Perspectiva del recinto con el terreno cortado `
+         + `por un cuarto: pared hincada, ${nivelesFoso(m.foso || {}).length > 1 ? 'niveles de arriostramiento' : 'viga de reparto'}`
+         + `${(F.codales && F.codales.length) || (F.niveles || []).some(x => (x.codales || []).length) ? ' y codales' : ''}.</figcaption></figure>`;
+    }
+  }
+  s += `<h3>Sección transversal</h3>`;
   let fig = '';
   if (F && F.ok) {
     try { fig = seccionFoso(F, m); } catch { /* el informe sigue sin la figura */ }
@@ -546,16 +579,22 @@ function graficos(R, m, F) {
     svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     try { dibujarSeccion(svg, m, R); fig = svg.outerHTML; } catch { fig = ''; }
   }
-  s += `<figure class="fig">${fig}<figcaption>Fig. 1 · Sección transversal`
+  const juntas = !!(F && F.ok && s.includes('Perspectiva del foso'));
+  s += `<figure class="fig${juntas ? ' mitad' : ''}">${fig}<figcaption>Fig. ${n++} · Sección transversal`
      + (F && F.ok ? ' del recinto, con las dos paredes, la viga de coronación y el codal.'
                   : ' con estratos, niveles freáticos, sobrecarga y apoyos.')
-     + `</figcaption></figure>`;
+     + `</figcaption></figure>` + (juntas ? `</div>` : '');
+  /* En el foso, la perspectiva y la sección comparten hoja (las dos a media hoja) y los
+     esfuerzos pasan a la siguiente: así ninguna figura se parte entre páginas. */
+  const paginas = [];
+  if (juntas) { paginas.push(s); s = ''; }
 
   s += `<h3>Leyes de esfuerzos y deformada</h3>`;
   s += `<figure class="fig">${vistaEsfuerzos(R).replace(/^<div class="esfuerzos">|<\/div>$/g, '')}`
-     + `<figcaption>Fig. 2 · Presión neta del modelo sobre la estructura, momento y cortante de cálculo, `
+     + `<figcaption>Fig. ${n++} · Presión neta del modelo sobre la estructura, momento y cortante de cálculo, `
      + `y deformada en servicio.</figcaption></figure>`;
-  return s;
+  paginas.push(s);
+  return paginas;
 }
 
 /* ============================================================
@@ -674,7 +713,7 @@ function recintoVariosNiveles(F, m) {
     comprueban a pandeo por su eje débil con la luz libre del recinto (curva c de EN 1993-1-1), con
     el alma vertical, y con la flexión de su peso propio (N/Nb,Rd + M/MRd ≤ 1).</p>`;
   if (F.niveles.some(x => x.codales.some(c => c.pandeo && c.pandeo.celosia))) s += notaCelosia();
-  s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 3 · Planta del recinto, con el
+  s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 4 · Planta del recinto, con el
     perfil hincado, el anillo del nivel más cargado y los esfuerzos de cada lado.</figcaption></figure>`;
   return s;
 }
@@ -759,7 +798,7 @@ function recintoUnNivel(F, m) {
       s += codalesCelosia(F.escuadras, '', m.foso.perfilEscuadra);
   }
 
-  s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 3 · Planta del recinto, con el
+  s += `<figure class="fig">${vistaPlanta(F)}<figcaption>Fig. 4 · Planta del recinto, con el
     perfil hincado, el anillo de coronación y los esfuerzos de cada lado.</figcaption></figure>`;
   return s;
 }
@@ -902,10 +941,11 @@ function verificaciones(R) {
 
   s += `<h3>Alcance</h3>`;
   s += `<p class="nota">Herramienta de predimensionamiento. No sustituye al proyecto ni al `
-     + `estudio geotécnico. No se comprueban el dimensionamiento estructural de codales, `
-     + `vigas riostras y anclajes, su pandeo, los movimientos inducidos en estructuras `
-     + `vecinas, la clase de sección del perfil conformado en frío ni el estado límite de `
-     + `cortante. Los datos de catálogo deben contrastarse con la ficha del suministrador.</p>`;
+     + `estudio geotécnico. Se comprueban la pared, los codales, las vigas de reparto y `
+     + `los anclajes, con el pandeo de los elementos comprimidos. No se comprueban los `
+     + `movimientos inducidos en estructuras vecinas, la clase de sección del perfil ni el `
+     + `estado límite de cortante. Los datos de catálogo deben contrastarse con la ficha del `
+     + `suministrador.</p>`;
   return s;
 }
 
