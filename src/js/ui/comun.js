@@ -28,8 +28,8 @@ export const S = {
   m: null,          // modelo del proyecto
   R: null,          // último resultado válido
   F: null,          // resultado del foso, cuando el proyecto de hinca es un foso
-  cam: { az: 0.72, el: 0.62, zoom: 1 },      // punto de vista del foso
-  camMuro: { az: null, alto: 1, zoom: 1 },   // y el de la pantalla corrida
+  cam: { az: 0.72, el: 0.62, zoom: 1, px: 0, py: 0 },        // punto de vista del foso
+  camMuro: { az: null, el: null, zoom: 1, px: 0, py: 0 },    // y el de la pantalla corrida
   errores: [],
   avisos: [],
   paso: 'proyecto',

@@ -20,6 +20,7 @@ import { circuloPantalla } from '../ui/circulo.js';
 import { generarInforme, hoja } from '../ui/informe.js';
 import { hojasPlanosCelosia } from '../ui/celosiaplano.js';
 import { vistaPlanta, vistaFoso3D, seccionFoso } from '../ui/fosovista.js';
+import { montarOrbitaRaton } from '../ui/escena3d.js';
 import { S, $, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, envolver, ayuda,
          seccion, cuerpo, comprobaciones, dato, marcarSucio, alCambiar, pintarPaso,
          ajustarModo } from '../ui/comun.js';
@@ -1238,12 +1239,11 @@ function pintarVista(c) {
    cámara, de modo que el terreno retirado es siempre el de
    delante y el hueco nunca queda tapado.
    ============================================================ */
-const CAMARA0 = { az: 0.72, el: 0.62, zoom: 1 };
-const CAMARA0_MURO = { az: null, alto: 1, zoom: 1 };
-/* Las dos perspectivas se giran igual, pero no con los mismos mandos: el foso
-   se mira desde arriba y admite picado; la pantalla se mira de frente y su
-   cámara es nivelada, así que lo que sube y baja es el ojo, no la mirada.
-   De ese modo las verticales siguen verticales, que es como se pidió. */
+const CAMARA0 = { az: 0.72, el: 0.62, zoom: 1, px: 0, py: 0 };
+const CAMARA0_MURO = { az: null, el: null, zoom: 1, px: 0, py: 0 };
+/* 3.13.5: las dos perspectivas se manejan igual (órbita libre con desplazamiento, el
+   manejo común de escena3d). La pantalla arranca con acimut y picado nulos: los decide
+   el dibujo y, al empezar a girar, se toman los que ha usado. */
 const orbitable = () => !!S.mod && S.mod.id === 'hinca' && S.vista === '3d'
   && (esFoso() ? !!(S.F && S.F.ok) : !!(S.R && S.R.gob));
 
@@ -1266,52 +1266,17 @@ function repintarPerspectiva() {
 const arranqueMuro = () => (S.R && S.R.tirantes && S.R.tirantes.lista.length ? 0.95 : 0.60);
 
 function montarOrbita() {
-  const c = $('#lienzoContenido');
-  if (!c) return;
-  let gira = false, ux = 0, uy = 0;
-
-  c.addEventListener('pointerdown', e => {
-    if (!orbitable() || e.button !== 0) return;
-    gira = true; ux = e.clientX; uy = e.clientY;
-    try { c.setPointerCapture(e.pointerId); } catch { /* ratón sin captura */ }
-    c.style.cursor = 'grabbing';
-  });
-  c.addEventListener('pointermove', e => {
-    if (!gira) return;
-    const dx = e.clientX - ux, dy = e.clientY - uy;
-    if (esFoso()) {
-      S.cam.az += dx * 0.008;
-      S.cam.el = Math.min(Math.max(S.cam.el + dy * 0.006, 0.10), 1.42);
-    } else {
-      const K = S.camMuro;
-      K.az = (K.az === null ? arranqueMuro() : K.az) + dx * 0.008;
-      K.alto = Math.min(Math.max(K.alto + dy * 0.004, 0.15), 3);
-    }
-    ux = e.clientX; uy = e.clientY;
-    repintarPerspectiva();
-  });
-  const soltar = e => {
-    if (!gira) return;
-    gira = false;
-    try { c.releasePointerCapture(e.pointerId); } catch { /* ya liberado */ }
-    c.style.cursor = orbitable() ? 'grab' : '';
-  };
-  c.addEventListener('pointerup', soltar);
-  c.addEventListener('pointercancel', soltar);
-
-  c.addEventListener('wheel', e => {
-    if (!orbitable()) return;
-    e.preventDefault();
-    const K = esFoso() ? S.cam : S.camMuro;
-    K.zoom = Math.min(Math.max(K.zoom * Math.exp(-e.deltaY * 0.0012), 0.35), 4);
-    repintarPerspectiva();
-  }, { passive: false });
-
-  c.addEventListener('dblclick', () => {
-    if (!orbitable()) return;
-    if (esFoso()) S.cam = { ...CAMARA0 };
-    else S.camMuro = { ...CAMARA0_MURO };
-    repintarPerspectiva();
+  montarOrbitaRaton({
+    lienzo: $('#lienzoContenido'),
+    activa: orbitable,
+    camara: () => (esFoso() ? S.cam : S.camMuro),
+    alGirar: K => {
+      if (esFoso()) return;
+      if (K.az === null || K.az === undefined) K.az = K.azUsado ?? arranqueMuro();
+      if (K.el === null || K.el === undefined) K.el = K.elUsado ?? 0.3;
+    },
+    reiniciar: () => { if (esFoso()) S.cam = { ...CAMARA0 }; else S.camMuro = { ...CAMARA0_MURO }; },
+    repintar: repintarPerspectiva,
   });
 }
 

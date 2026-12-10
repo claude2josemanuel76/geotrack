@@ -22,7 +22,7 @@ const AGUA = '#4f8fd0';
 const f2 = x => x.toFixed(2).replace('.', ',');
 
 /** El punto de vista de partida: por delante, a la izquierda y algo elevado. */
-export const camaraMuroInicial = () => ({ az: 0.78, el: 0.36, zoom: 1 });
+export const camaraMuroInicial = () => ({ az: 0.78, el: 0.36, zoom: 1, px: 0, py: 0 });
 
 /** Contorno de la sección de hormigón, con el diente si lo hay. */
 export function contornoMuro(G) {
@@ -116,6 +116,6 @@ export function muro3D(m, G, cam = camaraMuroInicial(), terreno = 'transparente'
   if (q > 0) rotulos.push({ p: [(B + Xr) / 2, Lw / 2, Htot + alturaTerreno(G.terreno, (B + Xr) / 2 - G.xB1) + 0.35], t: `q = ${f2(q)} kPa`, color: '#8a4b12' });
 
   const C = camaraOrbita([B / 2, Lw / 2, Htot / 2 - Hs / 4], 3.0 * Math.max(Xr + Xf, Lw, Htot + Hs), cam.az, cam.el);
-  return escenaSVG(caras, C, { zoom: cam.zoom, defs, rotulos, lineas,
+  return escenaSVG(caras, C, { zoom: cam.zoom, px: cam.px, py: cam.py, defs, rotulos, lineas,
     titulo: `Muro en perspectiva · tramo de ${f2(Lw)} m` + (terreno === 'oculto' ? '' : ' con el terreno') });
 }

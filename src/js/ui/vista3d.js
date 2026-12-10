@@ -1,11 +1,10 @@
 /* ============================================================
    HINCA Suite · Perspectiva cónica
    ------------------------------------------------------------
-   Cámara de DOS PUNTOS DE FUGA: se sitúa dentro de la excavación,
-   por encima de la coronación, mirando en horizontal y en oblicuo
-   respecto del muro. Al no haber cabeceo las verticales siguen
-   siendo verticales y fugan solo las dos direcciones horizontales,
-   que es la perspectiva habitual de un dibujo de obra.
+   Cámara en órbita libre alrededor del centro del muro (3.13.5):
+   acimut y picado sin topes, con desplazamiento. Arranca desde
+   dentro de la excavación, con el ojo a la altura de la antigua
+   vista nivelada; al picar, las verticales fugan.
 
    Cada sólido se construye cerrado y se descartan sus caras
    ocultas antes de pintar, para que no asome el interior de un
@@ -31,32 +30,35 @@ const tramas = estratos => estratos.map((L, i) => tramaSuelo(i, L.dr));
 /* ============================================================
    Cámara
    ============================================================ */
-export function crearCamara(B, Zvis, angulo, alto) {
+export function crearCamara(B, Zvis, angulo, picado) {
+  /* Órbita libre alrededor del centro del muro: acimut y picado sin topes. El picado
+     inicial deja el ojo a la altura de antes (0,46·Zvis + 1,4 sobre la coronación),
+     así que la vista de partida es la de siempre; al picar, las verticales fugan. */
   const dist = 3.1 * Math.max(B, Zvis, 3.5);
-  const ang = angulo === undefined ? 0.60 : angulo;  // ~34° respecto de la normal al muro
-  const o = {
-    x: B / 2 - dist * Math.sin(ang),
-    y: -dist * Math.cos(ang),                        // negativo: dentro de la excavación
-    /* Subir o bajar el ojo cambia el punto de vista sin inclinar la cámara:
-       la mirada sigue siendo horizontal y las verticales, verticales. Es el
-       mismo recurso del objetivo descentrado de la fotografía de
-       arquitectura. */
-    z: (0.46 * Zvis + 1.4) * (alto === undefined ? 1 : alto),
-  };
-  /* Mirada horizontal al centro del muro: sin cabeceo no hay tercer punto de fuga. */
-  let fx = B / 2 - o.x, fy = -o.y;
-  const ln = Math.hypot(fx, fy) || 1;
-  fx /= ln; fy /= ln;
-  return { o, f: [fx, fy], r: [fy, -fx] };
+  const az = angulo === undefined ? 0.60 : angulo;   // ~34° respecto de la normal al muro
+  const T = [B / 2, 0, -0.40 * Zvis];
+  const el = picado === undefined || picado === null ? picadoInicial(B, Zvis) : picado;
+  const o = { x: T[0] - dist * Math.sin(az) * Math.cos(el),
+              y: T[1] - dist * Math.cos(az) * Math.cos(el),   // negativo: dentro de la excavación
+              z: T[2] + dist * Math.sin(el) };
+  const d = norma([T[0] - o.x, T[1] - o.y, T[2] - o.z]);
+  const r0 = cruz(d, [0, 0, 1]);
+  const r = Math.hypot(...r0) > 1e-6 ? norma(r0) : [Math.cos(az), -Math.sin(az), 0];
+  return { o, d, r, u: cruz(r, d), el };
+}
+
+/** Picado con el que el ojo queda a la altura de la vista nivelada de antes. */
+export function picadoInicial(B, Zvis) {
+  const dist = 3.1 * Math.max(B, Zvis, 3.5);
+  return Math.asin(Math.min(0.95, (0.46 * Zvis + 1.4 + 0.40 * Zvis) / dist));
 }
 
 /** Punto del modelo al plano de imagen. Devuelve [x, y, profundidad]. */
 export function proyectar(C, p) {
-  const vx = p[0] - C.o.x, vy = p[1] - C.o.y, vz = p[2] - C.o.z;
-  const prof = vx * C.f[0] + vy * C.f[1];
-  const dx = vx * C.r[0] + vy * C.r[1];
+  const v = [p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z];
+  const prof = esc3(v, C.d);
   const z = Math.max(prof, 0.3);
-  return [dx / z, -vz / z, prof];
+  return [esc3(v, C.r) / z, -esc3(v, C.u) / z, prof];
 }
 
 /* ============================================================
@@ -224,12 +226,14 @@ export function vista3D(R, cam = {}) {
 
   const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
   const az = num(cam.az, oblicua ? 0.95 : 0.60);
-  const alto = Math.min(Math.max(num(cam.alto, 1), 0.15), 3);
-  const zoom = Math.min(Math.max(num(cam.zoom, 1), 0.35), 4);
+  const zoom = Math.min(Math.max(num(cam.zoom, 1), 0.3), 6);
+  const px = num(cam.px, 0), py = num(cam.py, 0);   // desplazamiento, en unidades del dibujo
   /* el terreno que sube por detrás también tiene que entrar en el encuadre:
      la cámara se aleja y se eleva lo que asoma sobre la coronación */
   const hAsoma = alturaTerreno(inp.terreno, Yd);
-  const C = crearCamara(B, Zvis + hAsoma, az, alto);
+  const C = crearCamara(B, Zvis + hAsoma, az, typeof cam.el === 'number' && isFinite(cam.el) ? Math.min(Math.max(cam.el, -1.30), 1.50) : null);
+  /* la cámara recuerda desde dónde se ha dibujado: el giro sigue desde ahí */
+  if (cam && typeof cam === 'object') { cam.azUsado = az; cam.elUsado = C.el; }
   const caras = [];
   const add = (pts, fill, orden, nor, op = 1, trazo = ARISTA) =>
     caras.push({ pts, fill, orden, nor, op, trazo });
@@ -372,8 +376,8 @@ export function vista3D(R, cam = {}) {
   const es = zoom * Math.min((W - mgIzq - mgDer) / Math.max(x1m - x0, 1e-6),
                              (HS - mgSup - mgInf) / Math.max(y1m - y0, 1e-6));
   /* centrado en el hueco útil, para que el zoom crezca desde el medio */
-  const dx0 = (mgIzq + W - mgDer) / 2 - (x0 + x1m) / 2 * es;
-  const dy0 = HS / 2 - (y0 + y1m) / 2 * es;
+  const dx0 = (mgIzq + W - mgDer) / 2 - (x0 + x1m) / 2 * es + px;
+  const dy0 = HS / 2 - (y0 + y1m) / 2 * es + py;
   const pr = p => {
     const q = proyectar(C, p);
     return [dx0 + q[0] * es, dy0 + q[1] * es];
@@ -581,12 +585,12 @@ export function vista3D(R, cam = {}) {
              ? ` · cara ancha hacia ${orient === 'trasdos' ? 'el terreno' : 'la excavación'}` : ''))
      + `</text>`;
   s += `<text x="12" y="${HS - 8}" font-size="9" fill="#66716B">`
-     + `Arrastra para girar y subir el punto de vista · rueda para acercar · doble clic `
-     + `para la vista inicial. La mirada se mantiene horizontal: las verticales no convergen.`
+     + `Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · `
+     + `doble clic para la vista inicial.`
      + (esCarril ? ' Entre ' + nomEl + 'es no se entiba: el terreno salva el vano por arqueo.' : '')
      + `</text>`;
   s += `<text x="${W - 12}" y="${HS - 8}" font-size="9" fill="#9aa6b4" text-anchor="end">`
-     + `giro ${Math.round(az * 180 / Math.PI)}° · ojo ${(alto).toFixed(2).replace('.', ',')}`
+     + `giro ${Math.round(az * 180 / Math.PI)}° · picado ${Math.round(C.el * 180 / Math.PI)}°`
      + (Math.abs(zoom - 1) > 0.02 ? ' · ×' + zoom.toFixed(2).replace('.', ',') : '')
      + `</text>`;
 

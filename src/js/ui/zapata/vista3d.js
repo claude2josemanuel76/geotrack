@@ -18,7 +18,7 @@ import { nfDe } from '../../core/agua.js';
 const HORMIGON = '#b4bac3', PILAR = '#9aa3ad', AGUA = '#4f8fd0';
 const f2 = x => x.toFixed(2).replace('.', ',');
 
-export const camaraZapataInicial = () => ({ az: 0.70, el: 0.42, zoom: 1 });
+export const camaraZapataInicial = () => ({ az: 0.70, el: 0.42, zoom: 1, px: 0, py: 0 });
 
 /**
  * La perspectiva de la zapata.
@@ -84,6 +84,6 @@ export function zapata3D(m, R, cam = camaraZapataInicial(), terreno = 'transpare
   ];
   const N = R && R.V && R.V.peor ? R.V.peor.r.N : null;
   if (N > 0) rotulos.push({ p: [0, 0, Hc + 0.3], t: `N = ${Math.round(N)} kN`, color: '#8a4b12' });
-  return escenaSVG(caras, C, { zoom: cam.zoom, defs, rotulos,
+  return escenaSVG(caras, C, { zoom: cam.zoom, px: cam.px, py: cam.py, defs, rotulos,
     titulo: `Zapata ${d.corrida ? 'corrida' : 'aislada'} en perspectiva` + (terreno === 'oculto' ? '' : ' con el terreno') });
 }

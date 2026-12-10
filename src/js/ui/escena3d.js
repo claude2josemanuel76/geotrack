@@ -10,8 +10,9 @@
      la más lejana a la más cercana;
    · el terreno por estratos, cortando cada bloque por bandas
      horizontales;
-   · el manejo con el ratón: arrastrar para girar, rueda para
-     acercar y doble clic para volver al punto de vista inicial.
+   · el manejo con el ratón, común a las cuatro perspectivas: arrastrar
+     para girar, botón derecho o Mayús para desplazar, rueda para
+     acercar hacia el ratón y doble clic para volver.
 
    Ejes: x e y en planta, z hacia arriba.
    ============================================================ */
@@ -130,9 +131,10 @@ export function escenaSVG(caras, C, o = {}) {
   const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
   const X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys);
   const HS = o.alto || Math.round(Math.max(440, Math.min(640, (W - mg.izq - mg.der) * (Y1 - Y0) / Math.max(X1 - X0, 1e-6) + mg.sup + mg.inf)));
-  const zoom = Math.min(Math.max(o.zoom || 1, 0.3), 5);
+  const zoom = Math.min(Math.max(o.zoom || 1, 0.3), 6);
   const esc = zoom * Math.min((W - mg.izq - mg.der) / Math.max(X1 - X0, 1e-6), (HS - mg.sup - mg.inf) / Math.max(Y1 - Y0, 1e-6));
-  const dx = (mg.izq + W - mg.der) / 2 - (X0 + X1) / 2 * esc, dy = (mg.sup + HS - mg.inf) / 2 - (Y0 + Y1) / 2 * esc;
+  const dx = (mg.izq + W - mg.der) / 2 - (X0 + X1) / 2 * esc + (+o.px || 0),
+        dy = (mg.sup + HS - mg.inf) / 2 - (Y0 + Y1) / 2 * esc + (+o.py || 0);   // desplazamiento
   const pr = p => { const q = proyectar3(C, p); return [dx + q[0] * esc, dy + q[1] * esc]; };
   const poly = pts => pts.map(p => pr(p).map(v => v.toFixed(1)).join(',')).join(' ');
   const dist = c => c.pts.reduce((d, p) => d + Math.hypot(p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z), 0) / c.pts.length;
@@ -158,42 +160,66 @@ export function escenaSVG(caras, C, o = {}) {
   });
   if (o.titulo) s += `<text x="${mg.izq}" y="26" font-size="12.5" font-weight="700" fill="#1e3a32">${esct(o.titulo)}</text>`;
   s += `<text x="${W - 12}" y="${HS - 12}" font-size="10" fill="#7b8694" text-anchor="end">`
-     + `${esct(o.pie || 'Arrastra para girar · rueda para acercar · doble clic para volver')}</text>`;
+     + `${esct(o.pie || 'Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · doble clic para volver')}</text>`;
   return s + '</svg>';
 }
 
 /* ---------- órbita con el ratón ---------- */
+/* Órbita libre: el picado va de mirar desde abajo a casi cenital. */
+export const PICADO_LIBRE = [-1.30, 1.50];
+
 /**
- * Monta el giro sobre el lienzo: arrastrar gira (acimut libre, elevación entre
- * −20° y 85°), la rueda acerca y el doble clic vuelve al punto de partida.
- * @param {object} o {activa: () => bool, camara: () => {az, el, zoom}, inicial: () => {az, el, zoom}, repintar}
+ * Manejo con el ratón, el mismo en las cuatro perspectivas (pantalla, foso, muro, zapata):
+ *   · arrastrar con el botón izquierdo: gira (acimut y picado libres);
+ *   · arrastrar con el derecho o el central, o con Mayús + izquierdo: desplaza;
+ *   · rueda: acerca o aleja hacia donde está el ratón;
+ *   · doble clic: vuelve a la vista inicial.
+ * La cámara lleva {az, el, zoom, px, py}; px y py son el desplazamiento en unidades del
+ * dibujo (el SVG tiene 900 de ancho).
+ * @param {object} o {lienzo, activa, camara, reiniciar, repintar, picado, alGirar}
  */
-export function montarOrbitaLibre(o) {
-  const c = document.querySelector('#lienzoContenido');
+export function montarOrbitaRaton(o) {
+  const c = o.lienzo || document.querySelector('#lienzoContenido');
   if (!c) return;
-  let gira = false, ux = 0, uy = 0, pendiente = false;
+  const [elMin, elMax] = o.picado || PICADO_LIBRE;
+  let modo = null, ux = 0, uy = 0, pendiente = false;
   const repintar = () => {
     if (pendiente) return;
     pendiente = true;
     requestAnimationFrame(() => { pendiente = false; if (o.activa()) o.repintar(); });
   };
+  const svg = () => c.querySelector('svg[viewBox]');
+  const k = () => { const s = svg(); const w = s ? s.getBoundingClientRect().width : 0; return w > 0 ? 900 / w : 1; };
+  const fuera = e => e.target.closest && e.target.closest('button, select, input');
+  c.addEventListener('contextmenu', e => { if (o.activa()) e.preventDefault(); });
   c.addEventListener('pointerdown', e => {
-    if (!o.activa() || e.button !== 0 || e.target.closest('button, select, input')) return;
-    gira = true; ux = e.clientX; uy = e.clientY;
+    if (!o.activa() || fuera(e)) return;
+    if (e.button === 0) modo = e.shiftKey ? 'mueve' : 'gira';
+    else if (e.button === 1 || e.button === 2) modo = 'mueve';
+    else return;
+    e.preventDefault();
+    ux = e.clientX; uy = e.clientY;
     try { c.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
-    c.style.cursor = 'grabbing';
+    c.style.cursor = modo === 'mueve' ? 'move' : 'grabbing';
   });
   c.addEventListener('pointermove', e => {
-    if (!gira) return;
-    const K = o.camara();
-    K.az += (e.clientX - ux) * 0.008;
-    K.el = Math.min(Math.max(K.el + (e.clientY - uy) * 0.006, -0.35), 1.48);
+    if (!modo) return;
+    const dx = e.clientX - ux, dy = e.clientY - uy, K = o.camara();
+    if (modo === 'gira') {
+      if (o.alGirar) o.alGirar(K);
+      K.az += dx * 0.008;
+      K.el = Math.min(Math.max(K.el + dy * 0.006, elMin), elMax);
+    } else {
+      const f = k();
+      K.px = (K.px || 0) + dx * f;
+      K.py = (K.py || 0) + dy * f;
+    }
     ux = e.clientX; uy = e.clientY;
     repintar();
   });
   const soltar = e => {
-    if (!gira) return;
-    gira = false;
+    if (!modo) return;
+    modo = null;
     try { c.releasePointerCapture(e.pointerId); } catch { /* ya liberado */ }
     c.style.cursor = o.activa() ? 'grab' : '';
   };
@@ -203,14 +229,31 @@ export function montarOrbitaLibre(o) {
     if (!o.activa()) return;
     e.preventDefault();
     const K = o.camara();
-    K.zoom = Math.min(Math.max(K.zoom * Math.exp(-e.deltaY * 0.0012), 0.3), 5);
+    if (o.alGirar) o.alGirar(K);
+    const z0 = K.zoom || 1, z1 = Math.min(Math.max(z0 * Math.exp(-e.deltaY * 0.0012), 0.3), 6);
+    /* acercar hacia el ratón: el punto bajo el cursor se queda quieto */
+    const s = svg();
+    if (s) {
+      const b = s.getBoundingClientRect(), f = k(), vb = s.viewBox && s.viewBox.baseVal;
+      const mx = (e.clientX - b.left) * f - 450, my = (e.clientY - b.top) * f - (vb && vb.height ? vb.height / 2 : 280);
+      const t = z1 / z0;
+      K.px = mx - (mx - (K.px || 0)) * t;
+      K.py = my - (my - (K.py || 0)) * t;
+    }
+    K.zoom = z1;
     repintar();
   }, { passive: false });
   c.addEventListener('dblclick', e => {
-    if (!o.activa() || e.target.closest('button, select, input')) return;
-    Object.assign(o.camara(), o.inicial());
+    if (!o.activa() || fuera(e)) return;
+    o.reiniciar();
     repintar();
   });
+}
+
+/** Muro y zapata: el manejo común, con la cámara inicial de cada uno. */
+export function montarOrbitaLibre(o) {
+  montarOrbitaRaton({ activa: o.activa, camara: o.camara, repintar: o.repintar,
+    reiniciar: () => Object.assign(o.camara(), { px: 0, py: 0 }, o.inicial()) });
 }
 
 /** Botones encima de la perspectiva (terreno opaco, transparente u oculto). */

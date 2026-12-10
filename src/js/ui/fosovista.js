@@ -17,6 +17,7 @@
 import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe,
          ARISTA, tramaSuelo, tono } from './formas.js';
 import { prisma, extruir, barra, norma, cruz, esc3 } from './vista3d.js';
+import { montarOrbitaRaton, PICADO_LIBRE } from './escena3d.js';
 import { COLOR_GRAN, COLOR_COH } from './dibujo.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -48,8 +49,19 @@ function camaraFoso(obj, dist, az, el) {
               y: obj[1] - dist * Math.cos(az) * Math.cos(el),
               z: obj[2] + dist * Math.sin(el) };
   const d = norma([obj[0] - o.x, obj[1] - o.y, obj[2] - o.z]);
-  const r = norma(cruz(d, [0, 0, 1]));
+  /* mirando casi en vertical, la derecha se toma del acimut para que no salte */
+  const r0 = cruz(d, [0, 0, 1]);
+  const r = Math.hypot(...r0) > 1e-6 ? norma(r0) : [Math.cos(az), -Math.sin(az), 0];
   return { o, d, r, u: cruz(r, d) };
+}
+
+/* Órbita libre: el picado va de mirar desde abajo a casi cenital. */
+export const PICADO_FOSO = PICADO_LIBRE;
+export const CAMARA_FOSO0 = Object.freeze({ az: 0.72, el: 0.62, zoom: 1, px: 0, py: 0 });
+
+/** Manejo con el ratón de la perspectiva del foso: el común de las cuatro perspectivas. */
+export function montarOrbitaFoso(o) {
+  montarOrbitaRaton({ ...o, picado: PICADO_FOSO });
 }
 
 function proyF(C, p) {
@@ -390,8 +402,9 @@ export function vistaFoso3D(R, m, cam) {
   /* --- cámara: picada sobre el centro del foso, orbitable --- */
   const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
   const az = num(cam && cam.az, 0.72);
-  const el = Math.min(Math.max(num(cam && cam.el, 0.62), 0.10), 1.42);
-  const zoom = Math.min(Math.max(num(cam && cam.zoom, 1), 0.35), 4);
+  const el = Math.min(Math.max(num(cam && cam.el, 0.62), PICADO_FOSO[0]), PICADO_FOSO[1]);
+  const zoom = Math.min(Math.max(num(cam && cam.zoom, 1), 0.35), 6);
+  const px = num(cam && cam.px, 0), py = num(cam && cam.py, 0);   // desplazamiento, en unidades del dibujo
   const radio = Math.max(B, L) / 2 + ap;
   const dist = 3.4 * Math.max(radio, 0.8 * Zvis, 3);
   const C = camaraFoso([B / 2, L / 2, -0.40 * H], dist, az, el);
@@ -584,8 +597,8 @@ export function vistaFoso3D(R, m, cam) {
     (W - mgIzq - mgDer) * (Y1 - Y0) / Math.max(X1 - X0, 1e-6) + mgSup + mgInf)));
   const escala = zoom * Math.min((W - mgIzq - mgDer) / Math.max(X1 - X0, 1e-6),
                                  (HS - mgSup - mgInf) / Math.max(Y1 - Y0, 1e-6));
-  const despX = (mgIzq + W - mgDer) / 2 - (X0 + X1) / 2 * escala;
-  const despY = HS / 2 - (Y0 + Y1) / 2 * escala;
+  const despX = (mgIzq + W - mgDer) / 2 - (X0 + X1) / 2 * escala + px;
+  const despY = HS / 2 - (Y0 + Y1) / 2 * escala + py;
   const pr = p => {
     const q = proyF(C, p);
     return [despX + q[0] * escala, despY + q[1] * escala];
@@ -689,8 +702,8 @@ export function vistaFoso3D(R, m, cam) {
                    + vg.viga.nom + ' a ' + f2(niveles[0] ? niveles[0].z : zv) + ' m' : 'sin viga')
                  + (R.codales.length ? ' · codales ' + nombresCodales(R.codales) : ''),
              '#66716B', 9.5, 'end');
-  s += texto(12, HS - 10, 'Arrastra para girar · rueda para acercar · doble clic para volver '
-             + 'a la vista inicial. El corte en cuarto gira con la cámara: el terreno que se '
+  s += texto(12, HS - 10, 'Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · '
+             + 'doble clic para volver. El corte en cuarto gira con la cámara: el terreno que se '
              + 'retira es siempre el de delante.'
              + (recortado ? '  * El dibujo no llega al pie: la hinca sigue por debajo.' : ''),
              '#66716B', 9);
