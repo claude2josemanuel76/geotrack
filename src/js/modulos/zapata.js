@@ -171,8 +171,7 @@ function pasoMaterial(c) {
   const r = rejilla(c);
   campo(r, 'Hormigón', M, 'hormigon', { opciones: HORMIGONES.map(h => [h, h]) });
   campo(r, 'Acero de armar', M, 'acero', { opciones: ACEROS_ARMAR.map(a => [a.id, a.id]) });
-  campo(r, 'Clase de exposición', M, 'ambiente', { ancho: true, opciones: AMBIENTES.map(a => [a.id, a.nom]) });
-  campo(r, 'Recubrimiento (mm)', M, 'rec', { tipo: 'number', paso: '5' });
+  ayuda(c, 'Recubrimiento fijo de 50 mm en todas las caras. La clase de exposición no interviene en el cálculo; la fisura se limita a wmáx = 0,3 mm.');
   campo(r, 'Peso del hormigón armado (kN/m³)', M, 'peso', { tipo: 'number', paso: '0.5' });
   subtitulo(c, 'Diámetros que se pueden emplear');
   const fila = document.createElement('div');

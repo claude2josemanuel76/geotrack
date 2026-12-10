@@ -178,7 +178,7 @@ function datosMuro(R, m) {
   s += lista([
     ['Hormigón', `${mat.H.nom} · fck ${f0(mat.H.fck)} MPa · fcd ${f1(mat.H.fcd)} MPa · fctm ${f2(mat.H.fctm)} MPa`],
     ['Acero de armar', `${mat.A.id} · fyk ${f0(mat.A.fyk)} MPa · fyd ${f1(mat.A.fyd)} MPa`],
-    ['Clase de exposición', mat.amb.nom],
+    ['Durabilidad', mat.amb.nom],
     ['Recubrimientos nominales', `alzado ${f0(mat.rec)} mm · zapata ${f0(mat.recZ)} mm`],
     ['Abertura de fisura máxima', `${f1(mat.amb.wmax)} mm en combinación casi permanente`],
     ['Diámetros admitidos', (mat.diametros && mat.diametros.length ? mat.diametros : [10, 12, 16, 20, 25])

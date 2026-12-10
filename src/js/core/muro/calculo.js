@@ -7,7 +7,7 @@
    automático, antes se buscan las dimensiones (dimensionado.js).
    ============================================================ */
 import { lector, avisosSustitucion } from '../valores.js';
-import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
+import { RECUBRIMIENTO_FIJO } from '../durabilidad.js';
 import { coeficientesMuro } from '../coeficientes.js';
 import { hormigon, acero, ambiente } from './materiales.js';
 import { geometria } from './modelo.js';
@@ -47,7 +47,7 @@ export function contextoMuro(m, G) {
   return {
     G, estratos: m.estratos, agua: { nfT: nfDe(m, 'nfT'), nfI: nfDe(m, 'nfI') },
     cargas: m.cargas, hip: m.hip,
-    mat: { H, A, amb, rec: lee(m.material.rec, amb.rec, 'material.rec'), recZ: lee(m.material.recZ, 50, 'material.recZ'),
+    mat: { H, A, amb, rec: RECUBRIMIENTO_FIJO, recZ: RECUBRIMIENTO_FIJO,   // R27: 50 mm siempre
            diametros: m.material.diametros, peso: lee(m.material.peso, 25, 'material.peso'), sustituciones: sustM },
   };
 }
@@ -142,9 +142,6 @@ export function calcularMuro(m, opciones = {}) {
   const med = medirMuro(G, arm, ctx.mat);
 
   const comp = [];
-  /* GT-16: durabilidad de la clase de exposición */
-  comp.push(...comprobarDurabilidad(m.material.ambiente, ctx.mat.H.fck,
-    [{ nom: 'del alzado', rec: ctx.mat.rec }, { nom: 'de la zapata', rec: ctx.mat.recZ }]));
   const [vuF, vuE] = minimo(V.vuelco.FS, EX.vuelco, V.vuelco.ok);
   comp.push({ g: 'estabilidad', c: 'Vuelco alrededor de la puntera', ok: V.vuelco.ok,
     v: `FS = ${vuF} · Mest ${f1(V.vuelco.Mstb)} / Mvol ${f1(V.vuelco.Mdst)} kN·m/m`, e: '≥ ' + vuE });

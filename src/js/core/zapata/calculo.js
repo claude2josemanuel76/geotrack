@@ -34,7 +34,7 @@
    ============================================================ */
 import { erroresCargasZapata } from './modelo.js';
 import { lector, avisosSustitucion } from '../valores.js';
-import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
+import { RECUBRIMIENTO_FIJO } from '../durabilidad.js';
 import { coeficientesZapata } from '../coeficientes.js';
 import { hormigon, acero, ambiente, areaPorMetro, anclajeConPatilla, cuantiasMinimas, masaBarra,
          SEPARACIONES } from '../muro/materiales.js';
@@ -570,7 +570,7 @@ export function armarZapata(m, dims, EX) {
 
 export function materialDe(m) {
   const M = m.material, sust = [], v = lector(sust);                 // GT-17
-  return { H: hormigon(M.hormigon), A: acero(M.acero), amb: ambiente(M.ambiente), rec: v(M.rec, 50, 'material.rec'),
+  return { H: hormigon(M.hormigon), A: acero(M.acero), amb: ambiente(M.ambiente), rec: RECUBRIMIENTO_FIJO,   // R27: 50 mm siempre
            diametros: M.diametros, peso: v(M.peso, 25, 'material.peso'), sustituciones: sust };
 }
 
@@ -696,8 +696,6 @@ export function calcularZapata(m) {
   const lim = V.lim;
 
   const comp = [];
-  /* GT-16: durabilidad de la clase de exposición */
-  { const md = materialDe(m); comp.push(...comprobarDurabilidad(m.material.ambiente, md.H.fck, [{ nom: '', rec: md.rec }])); }
   V.casos.forEach((c, i) => {
     const nom = (m.cargas.casos.length > 1 ? `${c.caso.n || 'Caso ' + (i + 1)} · ` : '');
     const H = c.peorH, T = H.T;

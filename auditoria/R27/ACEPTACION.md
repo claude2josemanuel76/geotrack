@@ -1,0 +1,27 @@
+# R27 · Decisión del redactor sobre R18: recubrimiento fijo de 50 mm, sin clase de exposición
+
+- **Petición del usuario (2026-12-10):** «que cumpla r18 el recubrimiento será siempre 5 cm y saca de la ecuación el tipo de exposición».
+- **Cambio:**
+  - **Recubrimiento:** siempre `RECUBRIMIENTO_FIJO = 50` mm.
+    - Muro: alzado y zapata.
+    - Zapata.
+    - Losa: inferior y superior.
+    - Lo que diga el proyecto no cuenta.
+  - **Clase de exposición:** `ambiente()` devuelve siempre `AMBIENTE_FIJO`, así que la clase ya no interviene.
+    - La fisura queda en wmáx = 0,3 mm. Era el valor de la clase por defecto (XC2); también deja de depender de la clase.
+    - Se retiran las líneas «Durabilidad…» de R18 y el bloqueo de las clases no soportadas.
+    - La matriz de clases queda en `durabilidad.js` solo como referencia.
+  - **Interfaz:** en muro, zapata y losa desaparecen el selector de clase y los campos de recubrimiento. En su lugar sale el texto «Recubrimiento fijo de 50 mm…».
+  - **Memorias y dibujos:** dicen «Recubrimiento fijo de 50 mm (sin clase de exposición)».
+- **Pruebas:**
+  - **gt16 reescrita para el nuevo criterio:** rojo.log 3/20, verde.log 20/20.
+    - Cualquier clase, también una desconocida o no soportada, da el mismo resultado y no bloquea.
+    - Los recubrimientos escritos se ignoran.
+    - wmáx es 0,3 mm.
+    - No hay líneas de durabilidad.
+  - **gt17 y gt20:** cambian los ejemplos que usaban el recubrimiento o la clase. gt17 usa ahora el peso y el φ de los cercos; gt20 usa una línea no resuelta sintética.
+- **Baterías:** solo cambia muro 13, porque el alzado pasa de 35 a 50 mm.
+  - Por defecto: trasdós de Ø12 c/12,5 a Ø16 c/15; acero de 92 a 93 kg/m.
+  - Con 6 m: de 372 a 376 kg/m.
+  - Con 8 m: de 722 a 726 kg/m.
+  - Las demás, idénticas a R26.

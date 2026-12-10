@@ -8,7 +8,7 @@
    Unidades: MPa, mm.
    ============================================================ */
 
-import { CLASES_EXPOSICION } from '../durabilidad.js';
+import { CLASES_EXPOSICION, AMBIENTE_FIJO } from '../durabilidad.js';
 export const GAMMA_C = 1.5;     // hormigón, situación persistente
 export const GAMMA_S = 1.15;    // acero de armar
 export const ES = 200000;       // módulo del acero (MPa)
@@ -46,7 +46,8 @@ export function acero(id) {
    combinación casi permanente. */
 /* GT-16: las clases soportadas y sus requisitos salen de la matriz de durabilidad.js */
 export const AMBIENTES = CLASES_EXPOSICION;
-export const ambiente = id => AMBIENTES.find(a => a.id === id) || AMBIENTES[1];
+/* R27: la clase de exposición no interviene: recubrimiento 50 mm y wmáx 0,3 mm siempre */
+export const ambiente = () => AMBIENTE_FIJO;
 
 export const DIAMETROS = [8, 10, 12, 16, 20, 25, 32];
 export const SEPARACIONES = [10, 12.5, 15, 17.5, 20, 25, 30];      // cm

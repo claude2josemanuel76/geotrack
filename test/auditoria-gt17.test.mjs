@@ -48,13 +48,13 @@ if (V.lector) {
   const l = Lo.modeloPorDefecto(); l.material.nu = 0;
   const R = calcularLosa(l);
   ok(R.mat ? R.mat.nu === 0 : !R.avisos.some(a => /material\.nu/.test(a)), 'losa: ν = 0 se conserva');
-  const l2 = Lo.modeloPorDefecto(); l2.material.recInf = '';
-  ok(calcularLosa(l2).avisos.some(a => /material\.recInf/.test(a)), 'losa: recubrimiento vacío avisado');
+  const l2 = Lo.modeloPorDefecto(); l2.material.phiPunz = '';
+  ok(calcularLosa(l2).avisos.some(a => /material\.phiPunz/.test(a)), 'losa: diámetro de los cercos vacío avisado');
 }
 /* muro: recubrimiento texto */
 {
-  const m = Mu.modeloPorDefecto(); m.geom.modo = 'manual'; m.material.rec = 'x';
-  ok(calcularMuro(m).avisos.some(a => /material\.rec = "x"/.test(a)), 'muro: recubrimiento «x» avisado');
+  const m = Mu.modeloPorDefecto(); m.geom.modo = 'manual'; m.material.peso = 'x';
+  ok(calcularMuro(m).avisos.some(a => /material\.peso = "x"/.test(a)), 'muro: peso «x» avisado');
   const m0 = Mu.modeloPorDefecto(); m0.geom.modo = 'manual';
   ok(!calcularMuro(m0).avisos.some(a => /sustituidos/.test(a)), 'modelo por defecto: ninguna sustitución');
 }

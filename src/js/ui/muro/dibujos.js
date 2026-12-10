@@ -475,7 +475,7 @@ export function planoArmado(m, R, o = {}) {
   });
   s += texto(xl, yl + 8, `Recubrimientos: alzado ${f1(c * 1000)} mm · zapata ${f1(cz * 1000)} mm`, { tam: 9.5, color: '#5d6a7a' });
   s += texto(xl, yl + 22, `Solape de las esperas: ${f1(Az.solape)} mm · anclaje ${f1(Az.anclaje.necesario)} mm`, { tam: 9.5, color: '#5d6a7a' });
-  s += texto(xl, yl + 36, `${R.V.ctx.mat.H.nom} · ${R.V.ctx.mat.A.id} · ambiente ${R.V.ctx.mat.amb.id}`, { tam: 9.5, color: '#5d6a7a' });
+  s += texto(xl, yl + 36, `${R.V.ctx.mat.H.nom} · ${R.V.ctx.mat.A.id} · recubrimiento ${R.V.ctx.mat.rec} mm`, { tam: 9.5, color: '#5d6a7a' });
   s += '</svg>';
   return s;
 }

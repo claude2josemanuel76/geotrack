@@ -18,7 +18,6 @@
    bajo ella.
    ============================================================ */
 import { validarProyecto } from '../esquema.js';
-import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { validarEstratos } from '../estratos.js';
 import { coeficientesLosa } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
@@ -165,7 +164,6 @@ const finito = v => v !== null && v !== '' && isFinite(+v);
 
 export function validar(m) {
   const err = [];
-  err.push(...validarAmbiente(m.material && m.material.ambiente));   // GT-16
   const g = m.geom;
   if (g.forma === 'rectangulos') {
     /* la planta de un proyecto anterior: rectángulos y polígono por sus esquinas */

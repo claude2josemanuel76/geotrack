@@ -14,7 +14,7 @@
    3 · Comprobaciones, plano de armado y mediciones.
    ============================================================ */
 import { lector, avisosSustitucion } from '../valores.js';
-import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
+import { RECUBRIMIENTO_FIJO } from '../durabilidad.js';
 import { hormigon, acero, ambiente, cuantiasMinimas } from '../muro/materiales.js';
 import { cortanteSinArmadura } from '../muro/seccion.js';
 import { ARMADO_CTE } from '../muro/calculo.js';
@@ -280,7 +280,7 @@ function calcularConCanto(m, op = {}) {
   const sustM = [], v = lector(sustM);                                // GT-17
   const mat = {
     H: hormigon(m.material.hormigon), A: acero(m.material.acero), amb: ambiente(m.material.ambiente),
-    recInf: v(m.material.recInf, 50, 'material.recInf'), recSup: v(m.material.recSup, 35, 'material.recSup'),
+    recInf: RECUBRIMIENTO_FIJO, recSup: RECUBRIMIENTO_FIJO,   // R27: 50 mm siempre
     diametros: m.material.diametros, peso: v(m.material.peso, 25, 'material.peso', { cero: true }),
     /* el coeficiente de Poisson 0 es legítimo: antes se cambiaba en silencio por 0,2 */
     nu: v(m.material.nu, 0.2, 'material.nu', { cero: true, max: 0.5 }),
@@ -713,9 +713,7 @@ function calcularConCanto(m, op = {}) {
 
   /* --- comprobaciones --- */
   const comp = [];
-  /* GT-16: durabilidad de la clase de exposición */
-  comp.push(...comprobarDurabilidad(m.material.ambiente, mat.H.fck,
-    [{ nom: 'inferior', rec: mat.recInf }, { nom: 'superior', rec: mat.recSup }]));
+
   /* GT-07: el contacto con el terreno tiene que haber convergido y equilibrar la carga (1 %)
      en las tres combinaciones; si no, ningún resultado de la losa es fiable */
   {

@@ -106,7 +106,7 @@ function entradaDatos(R, m) {
   s += `<h3>Material</h3>` + lista([
     ['Hormigón', `${mat.H.nom} · fck ${f0(mat.H.fck)} MPa · Ecm ${f0(mat.H.Ecm)} MPa · ν ${f2(mat.nu)}`],
     ['Acero de armar', `${mat.A.id} · fyk ${f0(mat.A.fyk)} MPa · cercos de punzonamiento Ø${mat.phiPunz}`],
-    ['Clase de exposición', mat.amb.nom],
+    ['Durabilidad', mat.amb.nom],
     ['Recubrimientos', `inferior ${f0(mat.recInf)} mm · superior ${f0(mat.recSup)} mm`],
   ]);
   return s;

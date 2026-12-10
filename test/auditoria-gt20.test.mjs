@@ -37,10 +37,12 @@ const compara = (nombre, lineas, html) => {
 ok(typeof T.trazar === 'function' && typeof T.tablaTrazabilidad === 'function', 'falta la trazabilidad');
 if (T.trazar) {
   /* muro con una clase no soportada: aparece la línea no resuelta */
-  const mm = Mu.modeloPorDefecto(); mm.geom.modo = 'manual'; mm.material.ambiente = 'XF3';
+  const mm = Mu.modeloPorDefecto(); mm.geom.modo = 'manual';
   const RM = calcularMuro(mm), hM = informeMuro(RM, mm, 'x');
   compara('muro', RM.comp, hM);
-  ok(RM.comp.some(l => l.traza.estado === 'no resuelto') && /traza-no-resuelto/.test(hM), 'muro: la no resuelta va en la memoria');
+  /* una línea no resuelta (R27 quitó el ejemplo de la clase no soportada): se marca y se imprime */
+  const nr = [{ c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true, v: 'No resuelta', e: '≥ 1,80' }];
+  ok(/traza-no-resuelto/.test(T.tablaTrazabilidad(nr)) && nr[0].traza.estado === 'no resuelto', 'la no resuelta va en la memoria');
   ok(RM.comp.find(l => /Vuelco/.test(l.c)).traza.formula.includes('ΣM'), 'muro: el vuelco con su fórmula');
   const Rz = calcularZapata(Za.modeloPorDefecto()); compara('zapata', Rz.comp, informeZapata(Rz, Za.modeloPorDefecto(), 'x'));
   ok(Rz.comp.find(l => /Asiento/.test(l.c)).traza.comb.includes('servicio'), 'zapata: el asiento en servicio');

@@ -18,6 +18,12 @@
    (ataque químico fuerte: protección adicional). Hay que justificarlas
    fuera del programa.
    ============================================================ */
+/* R27 (decisión del redactor, 2026-12-10): el recubrimiento es SIEMPRE 50 mm en todas las caras
+   y la clase de exposición no interviene en el cálculo. La fisura se limita a wmáx = 0,3 mm.
+   La matriz de abajo queda solo como referencia; el cálculo no la usa. */
+export const RECUBRIMIENTO_FIJO = 50;     // mm
+export const WMAX_FIJO = 0.3;             // mm
+export const AMBIENTE_FIJO = Object.freeze({ id: 'rec. 50 mm', nom: 'Recubrimiento fijo de 50 mm (sin clase de exposición)', rec: RECUBRIMIENTO_FIJO, wmax: WMAX_FIJO });
 export const EDICION_DURABILIDAD = 'EN 1992-1-1:2004 (tabla 4.4N, S4, 50 años) + EN 206:2013 anexo F · wmáx EHE-08/CE 5.1.1.2';
 
 export const CLASES_EXPOSICION = [

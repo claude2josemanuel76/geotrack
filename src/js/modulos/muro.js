@@ -292,14 +292,9 @@ function pasoMaterial(c) {
     .addEventListener('input', () => pintarPaso());
   campo(r, 'Acero de armar', M, 'acero', { opciones: ACEROS_ARMAR.map(a => [a.id, a.id]) })
     .addEventListener('input', () => pintarPaso());
-  /* el recubrimiento sigue a la clase de exposición; luego se puede retocar */
-  campo(r, 'Clase de exposición', M, 'ambiente', { ancho: true, opciones: AMBIENTES.map(a => [a.id, a.nom]) })
-    .addEventListener('input', () => { M.rec = ambiente(M.ambiente).rec; pintarPaso(); });
-  campo(r, 'Recubrimiento del alzado (mm)', M, 'rec', { tipo: 'number', paso: '5' });
-  campo(r, 'Recubrimiento de la zapata (mm)', M, 'recZ', { tipo: 'number', paso: '5' });
+  /* R27: recubrimiento fijo de 50 mm */
+  ayuda(c, 'Recubrimiento fijo de 50 mm en todas las caras. La clase de exposición no interviene en el cálculo; la fisura se limita a wmáx = 0,3 mm.');
   campo(r, 'Peso del hormigón armado (kN/m³)', M, 'peso', { tipo: 'number', paso: '0.5' });
-  ayuda(c, 'La zapata hormigonada sobre hormigón de limpieza necesita 40 mm de recubrimiento o más; '
-    + 'contra el terreno, 75 mm.').style.marginTop = '10px';
 
   subtitulo(c, 'Diámetros que se pueden emplear');
   const fila = document.createElement('div');
@@ -327,7 +322,7 @@ function pasoMaterial(c) {
     ['Hormigón', `fck ${f0(H.fck)} · fcd ${f1(H.fcd)} · fctm ${f2(H.fctm)} MPa (γc ${f2(GAMMA_C)})`],
     ['Acero', `fyk ${f0(A.fyk)} · fyd ${f1(A.fyd)} MPa (γs ${f2(GAMMA_S)})`],
     ['Fisura máxima', `wk ≤ ${f1(amb.wmax)} mm en combinación casi permanente`],
-    ['Recubrimiento', `${f0(amb.rec)} mm recomendados para ${amb.id} (50 años)`],
+    ['Recubrimiento', `${f0(amb.rec)} mm fijo en todas las caras`],
   ]);
 }
 

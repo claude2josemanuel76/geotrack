@@ -1,0 +1,11 @@
+== muro.log
+16,19c16,19
+< 13 unificado por defecto → trasdós Ø12 c/12.5 · vista Ø10 c/25 · zapata Ø10/Ø10 c/12.5 · hz 0.3 · 92 kg/m
+< 13 unificado 6 m → trasdós Ø25 c/15 · vista Ø10 c/30 · zapata Ø12/Ø20 c/15 · hz 0.5 · 372 kg/m
+< 13 unificado 8 m → trasdós Ø25 c/10 · vista Ø10 c/20 · zapata Ø12/Ø20 c/10 · hz 0.7 · 722 kg/m
+< 13 unificado 6 m, cara vista igual → trasdós Ø20 c/12.5 · vista Ø20 c/25 · zapata Ø16/Ø25 c/25 · hz 0.55 · 419 kg/m
+---
+> 13 unificado por defecto → trasdós Ø16 c/15 · vista Ø10 c/30 · zapata Ø10/Ø10 c/15 · hz 0.3 · 93 kg/m
+> 13 unificado 6 m → trasdós Ø20 c/10 · vista Ø10 c/20 · zapata Ø10/Ø16 c/10 · hz 0.5 · 376 kg/m
+> 13 unificado 8 m → trasdós Ø25 c/10 · vista Ø10 c/20 · zapata Ø12/Ø20 c/10 · hz 0.7 · 726 kg/m
+> 13 unificado 6 m, cara vista igual → trasdós Ø20 c/12.5 · vista Ø20 c/25 · zapata Ø16/Ø25 c/25 · hz 0.55 · 420 kg/m

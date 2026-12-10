@@ -12,7 +12,6 @@
    es la del muro).
    ============================================================ */
 import { validarProyecto } from '../esquema.js';
-import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { validarEstratos } from '../estratos.js';
 import { coeficientesMuro } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
@@ -111,7 +110,6 @@ export function migrar(p) {
 
 export function validar(m) {
   const err = [];
-  err.push(...validarAmbiente(m.material && m.material.ambiente));   // GT-16
   const g = m.geom;
   if (!(g.H > 0)) err.push('La altura del alzado H debe ser mayor que cero.');
   if (!(g.tc >= 0.15)) err.push('El espesor en coronación debe ser de 15 cm o más.');

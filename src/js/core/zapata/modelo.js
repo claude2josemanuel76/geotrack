@@ -15,7 +15,6 @@
    Hx, por metro de muro.
    ============================================================ */
 import { validarProyecto } from '../esquema.js';
-import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { validarEstratos } from '../estratos.js';
 import { coeficientesZapata } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
@@ -119,7 +118,6 @@ export function erroresCargasZapata(m) {
 
 export function validar(m) {
   const err = [];
-  err.push(...validarAmbiente(m.material && m.material.ambiente));   // GT-16
   const g = m.geom, corrida = g.tipo === 'corrida';
   if (g.modo === 'manual') {
     if (!(+g.B > 0)) err.push('Falta el ancho B de la zapata.');
