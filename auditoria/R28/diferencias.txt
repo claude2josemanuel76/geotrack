@@ -1,0 +1,5 @@
+== foso.log
+15c15
+< 13 varios niveles → hinca del equilibrio 4,02 → 3,31 m, por sifonamiento 9,25 m · q 16,61 / 180,84 kN/m
+---
+> 13 varios niveles → hinca del equilibrio 4,02 → 3,31 m, por sifonamiento 4,65 m · q 16,61 / 183,68 kN/m

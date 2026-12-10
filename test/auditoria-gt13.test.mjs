@@ -1,6 +1,6 @@
 /* Auditoría · GT-13 · Filtración simplificada.
    Solución analítica 1D y caso estratificado calculados aquí aparte, con su gradiente y la
-   subpresión; el foso estrecho, con la cota h_a ≤ Δh; y las hipótesis, escritas. */
+   subpresión; el foso estrecho, con el modelo plano (R28: sin la cota h_a ≤ Δh); y las hipótesis, escritas. */
 import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();
 const F = await import('../src/js/core/filtracion.js').catch(() => ({}));
@@ -36,9 +36,9 @@ if (F.filtracion) {
   /* subpresión bajo la arcilla (base a 7 m): U = 9,81·(7 − 1); G = 20·1 + 19·1 */
   ok(s.upl && cerca(s.upl.U, GW * 6) && cerca(s.upl.G, 20 + 19) && cerca(s.upl.FS, 39 / (GW * 6)),
     `subpresión: G ${s.upl && s.upl.G} frente a U ${s.upl && s.upl.U} → FS ${s.upl && s.upl.FS}`);
-  /* 3 · foso estrecho (6 × 8 con D 4 > 6/2): cota h_a ≤ Δh, la mitad de Terzaghi */
+  /* 3 · foso estrecho (6 × 8 con D 4 > 6/2): R28, el mismo FS que la pantalla aislada y la limitación dicha */
   const fz = F.filtracion(inp, [arena(30)], 4, { foso: { B: 6, L: 8 } });
-  ok(fz.estrecho && cerca(fz.FSsif, FSref / 2), `foso estrecho: FS ${fz.FSsif} = la mitad de ${FSref}`);
+  ok(fz.estrecho && cerca(fz.FSsif, FSref) && fz.hipotesis.some(h => /confluencia/.test(h)), `foso estrecho: FS ${fz.FSsif} = Terzaghi ${FSref}, con la limitación dicha`);
   const fa = F.filtracion(inp, [arena(30)], 2, { foso: { B: 6, L: 8 } });
   ok(!fa.estrecho && fa.hipotesis.some(h => /esquinas/.test(h)), 'foso ancho: Terzaghi y la limitación de las esquinas dicha');
 }

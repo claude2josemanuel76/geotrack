@@ -19,14 +19,12 @@
        fondo, con otra permeable debajo, recibe por abajo la presión del
        agua del trasdós (sin pérdida de carga, del lado de la seguridad) y
        la tiene que equilibrar su peso: 0,9·G ≥ U (como CTE DB SE-C 7.4.3).
-   4 · Recinto cerrado estrecho (foso con el lado menor < 2·D): los flujos
-       de las paredes opuestas se juntan bajo el fondo y el prisma de
-       Terzaghi deja de valer. Se usa la cota rigurosa h_a ≤ Δh (en la
-       punta no puede haber más carga que la del trasdós):
-           FS = γ′·D / (γw·Δh)
-       que es la mitad del de Terzaghi. En los fosos anchos, la
-       concentración en las esquinas no la recoge un modelo plano: se dice
-       en las hipótesis.
+   4 · Recinto cerrado (foso): se calcula igual que la pantalla aislada,
+       con el modelo plano. R28 (decisión del redactor, 2026-12-10): en el
+       foso estrecho (lado menor < 2·D) NO se aplica la cota h_a ≤ Δh de
+       R15, que partía el FS por la mitad y llegaba a duplicar la hinca.
+       La confluencia de los flujos de las paredes opuestas no se recoge:
+       se dice en las hipótesis.
    La permeabilidad: la del estrato si se da (k, m/s); si no, 1e-5 en
    granulares y 1e-9 en cohesivos.
    ============================================================ */
@@ -85,10 +83,7 @@ export function filtracion(inp, estratos, D, o = {}) {
   const iSal = hToe / Math.max(D, 1e-9);
 
   let FSsif, metodo;
-  if (estrecho) {
-    FSsif = (D * gSum) / (GW * dh); metodo = 'cota rigurosa h_a ≤ Δh, foso estrecho';
-    hipotesis.push(`Foso con el lado menor (${lado.toFixed(2).replace('.', ',')} m) menor que 2·D: los flujos de las paredes se juntan y se toma toda la carga en la punta`);
-  } else if (homogeneo) {
+  if (homogeneo) {
     FSsif = FSter; metodo = 'Terzaghi, medio homogéneo';
     hipotesis.push('Permeabilidad del mismo orden en todo el recorrido (kmáx/kmín ≤ 10)', 'Pantalla aislada en medio indefinido: h_a = Δh/2 en la punta');
   } else {
@@ -115,6 +110,7 @@ export function filtracion(inp, estratos, D, o = {}) {
     }
     if (upl) hipotesis.push('Subpresión bajo ' + upl.capa + ' con la carga del trasdós sin pérdida (lado de la seguridad)');
   }
-  if (o.foso && !estrecho) hipotesis.push('Modelo plano: la concentración del flujo en las esquinas del foso no se recoge');
+  if (o.foso && estrecho) hipotesis.push(`Foso con el lado menor (${lado.toFixed(2).replace('.', ',')} m) menor que 2·D: modelo plano, la confluencia de los flujos de las paredes opuestas no se recoge`);
+  else if (o.foso) hipotesis.push('Modelo plano: la concentración del flujo en las esquinas del foso no se recoge');
   return { dh, FSsif, FSter, FS1d, hToe, iSal, gSum, homogeneo, estrecho, metodo, hipotesis, upl, alcance: true };
 }
