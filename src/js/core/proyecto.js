@@ -6,6 +6,7 @@
    que los archivos guardados con versiones antiguas se siguen
    abriendo en las nuevas.
    ============================================================ */
+import { validarProyecto } from './esquema.js';
 import { validarEstratos } from './estratos.js';
 import { coeficientesPantalla } from './coeficientes.js';
 import { SUELOS } from './catalogos.js';
@@ -161,7 +162,8 @@ const MIGRACIONES = {
 };
 
 export function migrar(p) {
-  if (!p || typeof p !== 'object') throw new Error('Archivo de proyecto no válido');
+  /* GT-25: forma, módulo, versión y secciones antes de migrar */
+  validarProyecto(p, { modulo: 'hinca', ESQUEMA, secciones: ['obra', 'geom', 'agua', 'cargas', 'acero', 'hip', 'foso', 'anclaje', 'codal', 'atado', 'normativa', 'verif', 'material', 'cimiento', 'subsuelo'], listas: ['estratos'] });
   let v = p.esquema || 1;
   if (v > ESQUEMA) throw new Error(
     `El proyecto se guardó con un esquema más nuevo (${v}) que el que entiende esta versión `

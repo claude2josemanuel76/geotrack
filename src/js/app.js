@@ -7,6 +7,7 @@
    ningún módulo: la pantalla de inicio, los archivos, los
    catálogos y el menú.
    ============================================================ */
+import { leerProyecto } from './core/esquema.js';
 import { cargarCatalogos, ORIGENES, SUELOS } from './core/catalogos.js';
 import { abrirImportador } from './ui/importador.js';
 import { S, $, hacerCalculo, calcularConAviso, ajustarModo, exportarPDF, avisoLectura, importarGeotecnico,
@@ -122,8 +123,8 @@ async function guardar(comoNuevo) {
 
 function cargarTexto(texto, ruta) {
   try {
-    const datos = JSON.parse(texto);
-    const mod = moduloPorId(datos.modulo || 'hinca');
+    const { datos, modulo } = leerProyecto(texto);                 // GT-25: forma comprobada antes de migrar
+    const mod = moduloPorId(modulo);
     if (!mod || mod.proximamente) {
       throw new Error(`es de un módulo que esta versión no tiene («${datos.modulo}»). Actualiza GeoTrack.`);
     }

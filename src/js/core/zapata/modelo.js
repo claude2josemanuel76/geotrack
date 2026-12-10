@@ -14,6 +14,7 @@
    sentido de los ejes. En la zapata corrida solo cuentan N, Mx y
    Hx, por metro de muro.
    ============================================================ */
+import { validarProyecto } from '../esquema.js';
 import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { validarEstratos } from '../estratos.js';
 import { coeficientesZapata } from '../coeficientes.js';
@@ -78,6 +79,7 @@ export function modeloPorDefecto() {
 const MIGRACIONES = {};
 
 export function migrar(p) {
+  validarProyecto(p, { modulo: 'zapata', ESQUEMA, secciones: ['obra', 'geom', 'agua', 'cargas', 'acero', 'hip', 'foso', 'anclaje', 'codal', 'atado', 'normativa', 'verif', 'material', 'cimiento', 'subsuelo'], listas: ['estratos'] });   // GT-25
   let v = p.esquema || 1;
   if (v > ESQUEMA) throw new Error(
     `El proyecto es de una versión más moderna del módulo de zapatas (esquema ${v}, esta lee hasta el `

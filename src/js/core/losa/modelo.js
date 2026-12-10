@@ -17,6 +17,7 @@
    superficie del terreno, y la cara inferior de la losa queda a D
    bajo ella.
    ============================================================ */
+import { validarProyecto } from '../esquema.js';
 import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { validarEstratos } from '../estratos.js';
 import { coeficientesLosa } from '../coeficientes.js';
@@ -137,6 +138,7 @@ const MIGRACIONES = {
 };
 
 export function migrar(p) {
+  validarProyecto(p, { modulo: 'losa', ESQUEMA, secciones: ['obra', 'geom', 'agua', 'cargas', 'acero', 'hip', 'foso', 'anclaje', 'codal', 'atado', 'normativa', 'verif', 'material', 'cimiento', 'subsuelo'], listas: ['estratos'] });   // GT-25
   let v = p.esquema || 1;
   if (v > ESQUEMA) throw new Error(
     `El proyecto es de una versión más moderna del módulo de losas (esquema ${v}, esta lee hasta el `
