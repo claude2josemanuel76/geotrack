@@ -1,7 +1,7 @@
 {
   "name": "hinca-suite",
-  "productName": "HINCA Suite",
-  "version": "3.13.0",
+  "productName": "GeoTrack 3.13",
+  "version": "3.13.1",
   "description": "GeoTrack · cálculo geotécnico de muros pantalla hincados y muros de hormigón",
   "author": "José Manuel Arnaiz Clemente",
   "license": "UNLICENSED",
@@ -22,8 +22,8 @@
     "pdfjs-dist": "^6.4.299"
   },
   "build": {
-    "appId": "es.alpesa.hinca",
-    "productName": "HINCA Suite",
+    "appId": "es.alpesa.geotrack.auditoria",
+    "productName": "GeoTrack 3.13",
     "copyright": "© 2026 José Manuel Arnaiz Clemente",
     "directories": {
       "output": "dist",
@@ -46,7 +46,7 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "HINCA-Suite-${version}-Instalador.${ext}"
+      "artifactName": "GeoTrack-${version}-auditoria-Instalador.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -54,22 +54,14 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "GeoTrack",
+      "shortcutName": "GeoTrack 3.13",
       "installerLanguages": [
         "es_ES"
       ],
       "language": "1034",
       "deleteAppDataOnUninstall": false,
-      "uninstallDisplayName": "GeoTrack ${version}"
+      "uninstallDisplayName": "GeoTrack 3.13 (auditoría) ${version}"
     },
-    "fileAssociations": [
-      {
-        "ext": "hinca",
-        "name": "Proyecto HINCA",
-        "description": "Proyecto de GeoTrack",
-        "role": "Editor"
-      }
-    ],
     "asarUnpack": [
       "node_modules/pdfjs-dist/**"
     ]
