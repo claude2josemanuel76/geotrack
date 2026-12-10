@@ -280,7 +280,7 @@ async function exportarTexto(win, filas, nombre) {
   if (win && !win.isDestroyed()) win.webContents.focus();
   if (r.canceled || !r.filePath) return null;
   const texto = (filas || []).map(f => f.join('\t')).join('\n');
-  await fs.writeFile(r.filePath, PLANTILLA_HGEO + texto, 'utf8');
+  await require('./archivo.cjs').escribirAtomico(r.filePath, PLANTILLA_HGEO + texto, { respaldo: false });   // GT-23
   return { ruta: r.filePath, lineas: (filas || []).length };
 }
 
@@ -320,7 +320,7 @@ async function aprender(nuevos) {
   }
   const recorte = lista.slice(-MAX_EJEMPLOS);
   await fs.mkdir(path.dirname(rutaAprendido()), { recursive: true });
-  await fs.writeFile(rutaAprendido(), JSON.stringify(recorte), 'utf8');
+  await require('./archivo.cjs').escribirAtomico(rutaAprendido(), JSON.stringify(recorte));   // GT-23
   return { total: recorte.length };
 }
 

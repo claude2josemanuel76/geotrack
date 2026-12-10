@@ -8,6 +8,7 @@
    mismo nombre sustituye al de fábrica.
    ============================================================ */
 const { erroresCatalogo, LIMITES } = require('./seguridad.cjs');
+const { escribirAtomico } = require('./archivo.cjs');   // GT-23
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
@@ -149,7 +150,7 @@ function cargar() {
 }
 
 /* Catálogo propio de suelos: el que se va llenando desde la ficha del suelo. */
-function guardarSuelo(suelo) {
+async function guardarSuelo(suelo) {
   const dir = prepararCarpetaUsuario();
   const ruta = path.join(dir, 'suelos-propios.json');
   let cat = { id: 'suelos-propios', nombre: 'Suelos propios', tipo: 'suelos',
@@ -160,12 +161,12 @@ function guardarSuelo(suelo) {
   if (!limpio.n) throw new Error('El suelo necesita un nombre.');
   const i = cat.suelos.findIndex(s => s.n === limpio.n);
   if (i >= 0) cat.suelos[i] = limpio; else cat.suelos.push(limpio);
-  fs.writeFileSync(ruta, JSON.stringify(cat, null, 2), 'utf8');
+  await escribirAtomico(ruta, JSON.stringify(cat, null, 2));
   return { ruta, total: cat.suelos.length };
 }
 
 /* Catálogo propio de vehículos: el que se va llenando desde el paso Tráfico de las losas. */
-function guardarVehiculo(v) {
+async function guardarVehiculo(v) {
   const dir = prepararCarpetaUsuario();
   const ruta = path.join(dir, 'vehiculos-propios.json');
   let cat = { id: 'vehiculos-propios', nombre: 'Vehículos propios', tipo: 'vehiculos',
@@ -178,7 +179,7 @@ function guardarVehiculo(v) {
   limpio.grupo = 'Propios';
   const i = cat.vehiculos.findIndex(x => x.id === limpio.id);
   if (i >= 0) cat.vehiculos[i] = limpio; else cat.vehiculos.push(limpio);
-  fs.writeFileSync(ruta, JSON.stringify(cat, null, 2), 'utf8');
+  await escribirAtomico(ruta, JSON.stringify(cat, null, 2));
   return { ruta, total: cat.vehiculos.length, id: limpio.id };
 }
 

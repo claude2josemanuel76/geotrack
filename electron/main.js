@@ -9,6 +9,7 @@ const catalogos = require('./catalogos.cjs');
 const actualizacion = require('./actualizacion.cjs');
 const geotecnico = require('./geotecnico.cjs');
 const S = require('./seguridad.cjs');
+const { escribirAtomico } = require('./archivo.cjs');   // GT-23
 const INDEX = S.urlIndex(path.join(__dirname, '..', 'src'));
 /* GT-19: rutas que el usuario ha elegido en un cuadro de abrir: solo esas se pueden pasar al OCR */
 const rutasElegidas = new Set();
@@ -117,11 +118,11 @@ const nada = () => [];
 
 /* ---------------- catálogos ---------------- */
 canal('catalogos', nada, () => catalogos.cargar());
-canal('sueloGuardar', x => [S.suelo(x)], (_e, suelo) => {
-  try { return { ok: true, ...catalogos.guardarSuelo(suelo) }; } catch (e) { return { ok: false, error: e.message }; }
+canal('sueloGuardar', x => [S.suelo(x)], async (_e, suelo) => {
+  try { return { ok: true, ...await catalogos.guardarSuelo(suelo) }; } catch (e) { return { ok: false, error: e.message }; }
 });
-canal('vehiculoGuardar', x => [S.vehiculo(x)], (_e, v) => {
-  try { return { ok: true, ...catalogos.guardarVehiculo(v) }; } catch (e) { return { ok: false, error: e.message }; }
+canal('vehiculoGuardar', x => [S.vehiculo(x)], async (_e, v) => {
+  try { return { ok: true, ...await catalogos.guardarVehiculo(v) }; } catch (e) { return { ok: false, error: e.message }; }
 });
 canal('geotecnico', nada, async () => {
   const r = await geotecnico.abrir(win);
@@ -175,7 +176,7 @@ canal('guardar', (d, n) => [S.texto(d, S.LIMITES.proyecto, 'proyecto'), S.logico
     if (r.canceled || !r.filePath) return null;
     destino = r.filePath;
   }
-  await fs.writeFile(destino, datos, 'utf8');
+  await escribirAtomico(destino, datos);                // GT-23: temporal + fsync + rename, con respaldo .bak
   rutaActual = destino; tituloVentana();
   return { ruta: destino };
 });
@@ -189,7 +190,7 @@ canal('fichaExportar', (t, n) => [S.texto(t, S.LIMITES.ficha, 'ficha'), S.textoO
   });
   if (win && !win.isDestroyed()) win.webContents.focus();
   if (r.canceled || !r.filePath) return null;
-  await fs.writeFile(r.filePath, texto, 'utf8');
+  await escribirAtomico(r.filePath, texto, { respaldo: false });   // GT-23
   return { ruta: r.filePath };
 });
 
@@ -229,7 +230,7 @@ canal('pdf', n => [S.textoOpcional(n, S.LIMITES.nombre, 'nombre')], async (_e, n
       pageSize: 'A4', printBackground: true, preferCSSPageSize: true,
       margins: { marginType: 'none' },
     });
-    await fs.writeFile(r.filePath, pdf);
+    await escribirAtomico(r.filePath, pdf, { respaldo: false });   // GT-23
     return { ruta: r.filePath };
   } catch (e) {
     dialog.showErrorBox('No se ha podido exportar', String(e.message || e));
