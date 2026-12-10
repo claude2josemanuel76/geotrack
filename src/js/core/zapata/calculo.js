@@ -58,11 +58,26 @@ export const ARMADO_ZAPATA = {
 /* Precios de referencia, solo para comparar soluciones (los del módulo de muros). */
 export const PRECIOS_ZAPATA = { hormigon: 110, limpieza: 75, acero: 1.3, encofrado: 25, excavacion: 12 };
 
+/* GT-15 · CTE DB SE-C, tabla 2.2: distorsión angular límite según la estructura */
+export const DISTORSION_CTE = {
+  isostatica: { n: 300, nom: 'Estructuras isostáticas y muros de contención' },
+  reticulada: { n: 500, nom: 'Estructuras reticuladas con tabiquería de separación' },
+  paneles: { n: 700, nom: 'Estructuras de paneles prefabricados' },
+  cargaArriba: { n: 1000, nom: 'Muros de carga sin armar, flexión hacia arriba' },
+  cargaAbajo: { n: 2000, nom: 'Muros de carga sin armar, flexión hacia abajo' },
+};
+/** Distorsión angular entre dos apoyos: diferencia de asientos (mm) dividida por la luz (m). */
+export const distorsionAngular = (s1, s2, luz) => Math.abs(s1 - s2) / 1000 / luz;
 export function exigenciasZapata(n = {}) {
   const A = ARMADO_ZAPATA[n.armado] || ARMADO_ZAPATA.ce;
   return { ref: 'CTE DB SE-C, tabla 2.1 · situación persistente', hund: +n.hund || 3, desliz: +n.desliz || 1.5,
            vuelco: +n.vuelco || 2, excentricidad: [3, 4, 6].includes(+n.excentricidad) ? +n.excentricidad : 6,
            psi2: isFinite(+n.psi2) ? +n.psi2 : 0.3, asiento: +n.asiento || 25, giro: +n.giro > 0 ? +n.giro : 0,
+           giroRef: String(n.giroRef || '').trim(),
+           estructura: DISTORSION_CTE[n.estructura] ? n.estructura : 'reticulada',
+           distorsion: +n.distorsion > 0 ? +n.distorsion : (DISTORSION_CTE[n.estructura] || DISTORSION_CTE.reticulada).n,
+           distorsionRef: +n.distorsion > 0 ? 'límite propio del proyecto' : 'CTE DB SE-C, tabla 2.2 · ' + (DISTORSION_CTE[n.estructura] || DISTORSION_CTE.reticulada).nom,
+           vecino: { luz: Math.max(0, +(n.vecino && n.vecino.luz) || 0), asiento: +(n.vecino && n.vecino.asiento) || 0 },
            m: +n.m > 0 && +n.m < 1 ? +n.m : 0.2, gG: A.gG, gQ: A.gQ, armado: A.nom };
 }
 
@@ -704,9 +719,19 @@ export function calcularZapata(m) {
       v: `${aT} mm en el punto característico (${f1(as.sCentro * 1000)} en el centro)`,
       e: `≤ ${aL} mm` });
     const giro = Math.max(as.giroX, as.giroY);
-    /* el giro, solo si se fija un límite: el 1/500 del CTE (tabla 2.2) es la distorsión entre apoyos */
-    if (EX.giro > 0) comp.push({ g: 'asiento', c: 'Giro de la zapata', ok: giro <= 1 / EX.giro + 1e-12, els: true,
-      v: giro > 1e-9 ? `1/${Math.floor(1 / giro + 1e-9)}` : 'sin giro', e: `≤ 1/${EX.giro}` });
+    /* GT-15: el giro es el de la propia zapata (asiento diferencial de sus bordes); solo si se fija un
+       límite, que no da el CTE y se justifica en el proyecto */
+    if (EX.giro > 0) comp.push({ g: 'asiento', c: 'Giro de la propia zapata', ok: giro <= 1 / EX.giro + 1e-12, els: true,
+      v: giro > 1e-9 ? `1/${Math.floor(1 / giro + 1e-9)}` : 'sin giro', e: `≤ 1/${EX.giro}`,
+      n: 'Diferencia de asiento entre bordes opuestos de esta zapata, dividida por su ancho. Límite: '
+        + (EX.giroRef || 'fijado en el proyecto (sin justificación escrita)') });
+    /* GT-15: la distorsión angular es entre apoyos: diferencia de asientos dividida por la luz */
+    if (EX.vecino.luz > 0) {
+      const dis = distorsionAngular(as.sChar * 1000, EX.vecino.asiento, EX.vecino.luz);
+      comp.push({ g: 'asiento', c: 'Distorsión angular con el apoyo vecino', ok: dis <= 1 / EX.distorsion + 1e-12, els: true,
+        v: dis > 1e-9 ? `1/${Math.floor(1 / dis + 1e-9)} · ${f1(as.sChar * 1000)} frente a ${f1(EX.vecino.asiento)} mm en ${f2(EX.vecino.luz)} m` : 'sin asiento diferencial',
+        e: `≤ 1/${EX.distorsion}`, n: EX.distorsionRef });
+    } else avisos.push('La distorsión angular entre apoyos (CTE DB SE-C, tabla 2.2) no se ha comprobado: falta la luz y el asiento del apoyo vecino (Criterios).');
   }
   (arm.comp || []).forEach(x => comp.push(x));
   if (!arm.comp) comp.push({ g: 'armado', c: 'Armado', ok: false, v: arm.motivo || 'sin armado', e: '—' });

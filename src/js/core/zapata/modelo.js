@@ -63,9 +63,14 @@ export function modeloPorDefecto() {
        asiento: el admitido (mm); giro: el admitido, como denominador (1/500;
        0 = solo se informa).
        m: coeficiente de la resistencia estructural para la profundidad de
-       influencia del asiento. */
+       influencia del asiento.
+       GT-15: el giro es el de la propia zapata (límite propio y su justificación,
+       giroRef); la distorsión angular es entre esta zapata y el apoyo vecino
+       (CTE DB SE-C, tabla 2.2, según el tipo de estructura), con la luz y el
+       asiento del vecino. */
     normativa: { armado: 'ce', hund: 3.0, desliz: 1.5, vuelco: 2.0, excentricidad: 6,
-                 psi2: 0.3, asiento: 25, giro: 0, m: 0.2 },
+                 psi2: 0.3, asiento: 25, giro: 0, giroRef: '', m: 0.2,
+                 estructura: 'reticulada', distorsion: 0, vecino: { luz: 0, asiento: 0 } },
   };
 }
 

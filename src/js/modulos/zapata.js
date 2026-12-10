@@ -227,7 +227,20 @@ function pasoNormativa(c) {
     [3, 'e ≤ B/3 · roca o terreno muy firme'],
   ]});
   campo(r2, 'Asiento admitido (mm)', n, 'asiento', { tipo: 'number', paso: '5' });
-  campo(r2, 'Giro admitido, 1/n (0 = solo informar)', n, 'giro', { tipo: 'number', paso: '50' });
+  campo(r2, 'Giro de la propia zapata admitido, 1/n (0 = solo informar)', n, 'giro', { tipo: 'number', paso: '50' });
+  campo(r2, 'Justificación del límite de giro', n, 'giroRef', { ancho: true });
+  /* GT-15: distorsión angular entre apoyos (CTE DB SE-C, tabla 2.2) */
+  if (!n.vecino) n.vecino = { luz: 0, asiento: 0 };
+  campo(r2, 'Tipo de estructura (distorsión angular)', n, 'estructura', { ancho: true, opciones: [
+    ['isostatica', 'Isostática o muro de contención · 1/300'],
+    ['reticulada', 'Reticulada con tabiquería · 1/500'],
+    ['paneles', 'Paneles prefabricados · 1/700'],
+    ['cargaArriba', 'Muros de carga sin armar, flexión hacia arriba · 1/1000'],
+    ['cargaAbajo', 'Muros de carga sin armar, flexión hacia abajo · 1/2000'],
+  ]});
+  campo(r2, 'Distorsión admitida propia, 1/n (0 = la del CTE)', n, 'distorsion', { tipo: 'number', paso: '50' });
+  campo(r2, 'Luz al apoyo vecino (m, 0 = no se comprueba)', n.vecino, 'luz', { tipo: 'number', paso: '0.5' });
+  campo(r2, 'Asiento del apoyo vecino (mm)', n.vecino, 'asiento', { tipo: 'number', paso: '1' });
   campo(r2, 'ψ2 de las cargas variables', n, 'psi2', { tipo: 'number', paso: '0.1' });
   campo(r2, 'Resistencia estructural m (asiento)', n, 'm', { tipo: 'number', paso: '0.05' });
   subtitulo(c, 'Armado');
