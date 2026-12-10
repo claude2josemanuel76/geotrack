@@ -99,6 +99,22 @@ export function migrar(p) {
   return p;
 }
 
+/** GT-21: las cargas, tal como las necesita el motor (lista de casos con N > 0 y esfuerzos finitos). */
+export function erroresCargasZapata(m) {
+  const cs = m && m.cargas && m.cargas.casos;
+  if (!m || !m.cargas || typeof m.cargas !== 'object') return ['Faltan las cargas de la zapata.'];
+  if (!Array.isArray(cs)) return ['Faltan los casos de carga (no hay lista de casos).'];
+  if (!cs.length) return ['Hace falta al menos un caso de carga.'];
+  const err = [];
+  cs.forEach((c, i) => {
+    if (!c || typeof c !== 'object') { err.push(`Caso ${i + 1}: no es un caso de carga.`); return; }
+    for (const k of ['NG', 'NQ', 'MxG', 'MxQ', 'MyG', 'MyQ', 'HxG', 'HxQ', 'HyG', 'HyQ'])
+      if (c[k] != null && c[k] !== '' && !Number.isFinite(+c[k])) err.push(`Caso ${i + 1}: ${k} no es un número.`);
+    if (!((+c.NG || 0) + (+c.NQ || 0) > 0)) err.push(`Caso ${i + 1}: la carga vertical debe ser mayor que cero.`);
+  });
+  return err;
+}
+
 export function validar(m) {
   const err = [];
   err.push(...validarAmbiente(m.material && m.material.ambiente));   // GT-16
@@ -117,10 +133,7 @@ export function validar(m) {
   if (g.modo === 'manual' && +g.D < +g.h - 1e-9) err.push('La base no puede quedar por encima de la cara superior: D ≥ h.');
   /* GT-22: esquema común de los estratos (la zapata usa φ′, c′ y cu para el hundimiento) */
   err.push(...validarEstratos(m.estratos, ['e', 'g'], { cuCoh: true }));
-  if (!(m.cargas.casos || []).length) err.push('Hace falta al menos un caso de carga.');
-  (m.cargas.casos || []).forEach((c, i) => {
-    if (!((+c.NG || 0) + (+c.NQ || 0) > 0)) err.push(`Caso ${i + 1}: la carga vertical debe ser mayor que cero.`);
-  });
+  err.push(...erroresCargasZapata(m));                              // GT-21
   if (m.cimiento.modo === 'admisible' && !(+m.cimiento.sadm > 0)) err.push('Falta la tensión admisible del terreno.');
   err.push(...coeficientesZapata(m.normativa).errores);           // GT-02
   return err;

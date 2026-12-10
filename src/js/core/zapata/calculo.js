@@ -32,6 +32,7 @@
 
    Unidades: m, kN, kPa, mm en las barras.
    ============================================================ */
+import { erroresCargasZapata } from './modelo.js';
 import { lector, avisosSustitucion } from '../valores.js';
 import { comprobarDurabilidad, validarAmbiente } from '../durabilidad.js';
 import { coeficientesZapata } from '../coeficientes.js';
@@ -665,6 +666,14 @@ export function dimensionarZapata(m, EX) {
 
 /* ---------------- cálculo completo ---------------- */
 export function calcularZapata(m) {
+  /* GT-21: en la frontera del motor, sin cargas válidas no se calcula: error estructurado,
+     nunca una excepción ni un «cumple» */
+  const errCargas = erroresCargasZapata(m);
+  if (errCargas.length) {
+    return { modelo: m, ok: false, error: { codigo: 'CARGAS', mensajes: errCargas }, avisos: errCargas,
+      comp: [{ g: 'terreno', c: 'Datos de las cargas', ok: false, noResuelto: true, v: errCargas.join(' '), e: 'casos de carga válidos' }],
+      okTerreno: false, okAsiento: false, okArmado: false };
+  }
   const EX = exigenciasZapata(m.normativa);
   const avisos = [...coeficientesZapata(m.normativa).avisos,   // GT-02: por debajo del CTE, se avisa
     ...avisosSustitucion(EX.sustituciones), ...avisosSustitucion(materialDe(m).sustituciones)];   // GT-17

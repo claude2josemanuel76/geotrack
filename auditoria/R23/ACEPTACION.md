@@ -1,0 +1,26 @@
+# R23 · GT-21 · Motor de zapatas con cargas vacías
+
+- **Defecto (rojo.log, 7/29):**
+  - Con una lista vacía o ausente, `calcularZapata` lanzaba «Reduce of empty array».
+  - Sin el objeto de cargas, `validar` lanzaba un TypeError.
+  - Un caso nulo, o con valores no numéricos, llegaba al motor.
+- **Cambio:**
+  - `erroresCargasZapata(m)` comprueba las cargas en la frontera del motor. Detecta:
+    - que falten las cargas;
+    - una lista ausente o vacía;
+    - casos que no son objetos;
+    - esfuerzos no numéricos;
+    - una N total que no sea mayor que 0.
+  - La usan `validar` y `calcularZapata`.
+  - Si la comprobación falla, `calcularZapata` devuelve un error estructurado y no lanza ninguna excepción:
+    - `{ ok: false, error: { codigo: 'CARGAS', mensajes } }`;
+    - una línea no resuelta;
+    - los mensajes como avisos, que la interfaz ya enseña cuando no hay resultado.
+- **Verde (verde.log, 29/29):**
+  - lista vacía, ausente o nula;
+  - cargas ausentes;
+  - caso nulo;
+  - N no numérico;
+  - momento NaN;
+  - el caso válido se calcula igual.
+- **15 baterías:** idénticas a R22.
