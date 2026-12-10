@@ -4,6 +4,7 @@
   "fuente": "Laminadas en caliente · valores orientativos",
   "tipo": "tablestacas",
   "propio": false,
+  "espesores": "tf y tw ESTIMADOS de W y h (W ≈ k·t·h por metro, k = 450 mm en las Z y 410 mm en las U; alma 0,95·tf en las Z y 0,75·tf en las U y Z «N»). Son plausibles y del lado seguro; para el proyecto conviene sustituirlos por los de la ficha del fabricante y quitar \"espesorEstimado\".",
   "perfiles": [
     {
       "serie": "GU",
@@ -14,7 +15,10 @@
       "I": 9270,
       "W": 600,
       "peso": 53,
-      "M": null
+      "M": null,
+      "tf": 5,
+      "tw": 3.8,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -25,7 +29,10 @@
       "I": 10850,
       "W": 700,
       "peso": 57,
-      "M": null
+      "M": null,
+      "tf": 5.5,
+      "tw": 4.1,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -36,7 +43,10 @@
       "I": 12440,
       "W": 800,
       "peso": 60,
-      "M": null
+      "M": null,
+      "tf": 6.3,
+      "tw": 4.7,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -47,7 +57,10 @@
       "I": 21600,
       "W": 1200,
       "peso": 75,
-      "M": null
+      "M": null,
+      "tf": 8.1,
+      "tw": 6.1,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -58,7 +71,10 @@
       "I": 23400,
       "W": 1300,
       "peso": 78,
-      "M": null
+      "M": null,
+      "tf": 8.8,
+      "tw": 6.6,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -69,7 +85,10 @@
       "I": 25200,
       "W": 1400,
       "peso": 82,
-      "M": null
+      "M": null,
+      "tf": 9.5,
+      "tw": 7.1,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -80,7 +99,10 @@
       "I": 27000,
       "W": 1500,
       "peso": 85,
-      "M": null
+      "M": null,
+      "tf": 10.2,
+      "tw": 7.6,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -91,7 +113,10 @@
       "I": 23200,
       "W": 1600,
       "peso": 89,
-      "M": null
+      "M": null,
+      "tf": 13.5,
+      "tw": 10.1,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -102,7 +127,10 @@
       "I": 38700,
       "W": 1800,
       "peso": 96,
-      "M": null
+      "M": null,
+      "tf": 10.2,
+      "tw": 7.7,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -113,7 +141,10 @@
       "I": 43000,
       "W": 2000,
       "peso": 103,
-      "M": null
+      "M": null,
+      "tf": 11.3,
+      "tw": 8.5,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -124,7 +155,10 @@
       "I": 47300,
       "W": 2200,
       "peso": 110,
-      "M": null
+      "M": null,
+      "tf": 12.5,
+      "tw": 9.4,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -135,7 +169,10 @@
       "I": 52200,
       "W": 2320,
       "peso": 114,
-      "M": null
+      "M": null,
+      "tf": 12.6,
+      "tw": 9.4,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -146,7 +183,10 @@
       "I": 61020,
       "W": 2700,
       "peso": 128,
-      "M": null
+      "M": null,
+      "tf": 14.6,
+      "tw": 10.9,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -157,7 +197,10 @@
       "I": 68400,
       "W": 3000,
       "peso": 139,
-      "M": null
+      "M": null,
+      "tf": 16.0,
+      "tw": 12.0,
+      "espesorEstimado": true
     },
     {
       "serie": "GU",
@@ -168,7 +211,10 @@
       "I": 72320,
       "W": 3200,
       "peso": 146,
-      "M": null
+      "M": null,
+      "tf": 17.3,
+      "tw": 13.0,
+      "espesorEstimado": true
     },
     {
       "serie": "PU",
@@ -179,7 +225,10 @@
       "I": 21600,
       "W": 1200,
       "peso": 75,
-      "M": null
+      "M": null,
+      "tf": 8.1,
+      "tw": 6.1,
+      "espesorEstimado": true
     },
     {
       "serie": "PU",
@@ -190,7 +239,10 @@
       "I": 38700,
       "W": 1800,
       "peso": 96,
-      "M": null
+      "M": null,
+      "tf": 10.2,
+      "tw": 7.7,
+      "espesorEstimado": true
     },
     {
       "serie": "PU",
@@ -201,7 +253,10 @@
       "I": 49500,
       "W": 2200,
       "peso": 110,
-      "M": null
+      "M": null,
+      "tf": 11.9,
+      "tw": 8.9,
+      "espesorEstimado": true
     },
     {
       "serie": "PU",
@@ -212,7 +267,10 @@
       "I": 64014,
       "W": 2820,
       "peso": 132,
-      "M": null
+      "M": null,
+      "tf": 15.1,
+      "tw": 11.4,
+      "espesorEstimado": true
     },
     {
       "serie": "PU",
@@ -223,7 +281,10 @@
       "I": 72320,
       "W": 3200,
       "peso": 146,
-      "M": null
+      "M": null,
+      "tf": 17.3,
+      "tw": 13.0,
+      "espesorEstimado": true
     },
     {
       "serie": "AZ",
@@ -234,7 +295,10 @@
       "I": 20640,
       "W": 1200,
       "peso": 75,
-      "M": null
+      "M": null,
+      "tf": 7.8,
+      "tw": 7.4,
+      "espesorEstimado": true
     },
     {
       "serie": "AZ",
@@ -245,7 +309,10 @@
       "I": 24080,
       "W": 1400,
       "peso": 82,
-      "M": null
+      "M": null,
+      "tf": 9.0,
+      "tw": 8.6,
+      "espesorEstimado": true
     },
     {
       "serie": "AZ",
@@ -256,7 +323,10 @@
       "I": 40410,
       "W": 1800,
       "peso": 96,
-      "M": null
+      "M": null,
+      "tf": 8.9,
+      "tw": 8.5,
+      "espesorEstimado": true
     },
     {
       "serie": "AZ",
@@ -267,7 +337,10 @@
       "I": 45200,
       "W": 2000,
       "peso": 103,
-      "M": null
+      "M": null,
+      "tf": 9.8,
+      "tw": 9.3,
+      "espesorEstimado": true
     },
     {
       "serie": "AZ",
@@ -278,7 +351,10 @@
       "I": 59800,
       "W": 2600,
       "peso": 124,
-      "M": null
+      "M": null,
+      "tf": 12.6,
+      "tw": 11.9,
+      "espesorEstimado": true
     },
     {
       "serie": "AZ",
@@ -289,7 +365,10 @@
       "I": 63503,
       "W": 2755,
       "peso": 130,
-      "M": null
+      "M": null,
+      "tf": 13.3,
+      "tw": 12.6,
+      "espesorEstimado": true
     },
     {
       "serie": "AZ",
@@ -300,7 +379,10 @@
       "I": 89820,
       "W": 3600,
       "peso": 160,
-      "M": null
+      "M": null,
+      "tf": 16.0,
+      "tw": 12.0,
+      "espesorEstimado": true
     },
     {
       "serie": "AZ",
@@ -311,7 +393,10 @@
       "I": 115564,
       "W": 4595,
       "peso": 195,
-      "M": null
+      "M": null,
+      "tf": 20.3,
+      "tw": 15.2,
+      "espesorEstimado": true
     },
     {
       "serie": "AZ",
@@ -322,7 +407,10 @@
       "I": 120720,
       "W": 4800,
       "peso": 202,
-      "M": null
+      "M": null,
+      "tf": 21.2,
+      "tw": 20.1,
+      "espesorEstimado": true
     },
     {
       "serie": "Larssen",
@@ -333,7 +421,10 @@
       "I": 18600,
       "W": 1200,
       "peso": 75,
-      "M": null
+      "M": null,
+      "tf": 9.4,
+      "tw": 7.1,
+      "espesorEstimado": true
     },
     {
       "serie": "Larssen",
@@ -344,7 +435,10 @@
       "I": 52500,
       "W": 2500,
       "peso": 121,
-      "M": null
+      "M": null,
+      "tf": 14.5,
+      "tw": 10.9,
+      "espesorEstimado": true
     },
     {
       "serie": "Larssen",
@@ -355,7 +449,10 @@
       "I": 76840,
       "W": 3400,
       "peso": 153,
-      "M": null
+      "M": null,
+      "tf": 18.3,
+      "tw": 13.8,
+      "espesorEstimado": true
     },
     {
       "serie": "Larssen",
@@ -366,7 +463,10 @@
       "I": 20800,
       "W": 1300,
       "peso": 78,
-      "M": null
+      "M": null,
+      "tf": 9.9,
+      "tw": 7.4,
+      "espesorEstimado": true
     },
     {
       "serie": "Larssen",
@@ -377,7 +477,10 @@
       "I": 52500,
       "W": 2500,
       "peso": 121,
-      "M": null
+      "M": null,
+      "tf": 14.5,
+      "tw": 10.9,
+      "espesorEstimado": true
     }
   ]
 }

@@ -685,8 +685,11 @@ function recintoVariosNiveles(F, m) {
         + ' · alma horizontal, contra la cara interior del perfil hincado'],
       ...(v.punto ? [['Punto más desfavorable', describirPunto(v.punto, x.escuadra)
         + ' · M ' + f1(v.punto.M) + ' kN·m · N ' + f1(v.punto.N) + ' kN · pandeo con ' + f2(v.punto.tramo) + ' m']] : []),
-      ['Tensiones M/Wy + N/(χ·A)', f1(v.sM) + ' + ' + f1(v.sN) + ' = ' + pareja(v.s, v.sadm, v.cumple, 1).join(' MPa frente a ')
+      ['Tensiones M/Wy + N/(χ·A)', f1(v.sM) + ' + ' + f1(v.sN) + ' = ' + pareja(v.s, v.sadm, v.s <= v.sadm * 1.001, 1).join(' MPa frente a ')
         + ' MPa · χ = ' + f2(v.chi)],
+      ...((v.cortante) ? [['Cortante VEd / Vb,Rd', pareja(v.cortante.VEd, v.cortante.VRd, v.cortante.usoV <= 1.001, 1).join(' kN frente a ')
+        + ' kN (' + f0(100 * v.cortante.usoV) + ' %) · Av = ' + (v.viga.almas > 1 ? v.viga.almas + '·' : '') + '(h − 2·tf)·tw = ' + f0(v.cortante.Av) + ' mm²'
+        + (v.cortante.rho > 0 ? ' · ρ = ' + f2(v.cortante.rho) + ', momento resistente reducido' : ' · sin reducción del momento (VEd ≤ 0,5·Vb,Rd)')]] : []),
       ['Aprovechamiento', f0(100 * v.aprov) + ' % · ' + (v.cumple ? 'CUMPLE' : 'NO CUMPLE')],
       ['Acero del anillo', f2(x.acero) + ' t'],
     ]);
@@ -771,6 +774,9 @@ function recintoUnNivel(F, m) {
     ['Tensión por axil con su pandeo N/(χ·A)', f1(v.sN) + ' MPa · χ = ' + f2(v.chi)
       + ', en el plano del anillo con el tramo de ' + f2(v.peor.luz) + ' m entre apoyos'],
     ['Tensión total', f1(v.s) + ' MPa frente a ' + f1(v.sadm) + ' MPa admisibles'],
+    ...((v.cortante) ? [['Cortante VEd / Vb,Rd', pareja(v.cortante.VEd, v.cortante.VRd, v.cortante.usoV <= 1.001, 1).join(' kN frente a ')
+        + ' kN (' + f0(100 * v.cortante.usoV) + ' %) · Av = ' + (v.viga.almas > 1 ? v.viga.almas + '·' : '') + '(h − 2·tf)·tw = ' + f0(v.cortante.Av) + ' mm²'
+        + (v.cortante.rho > 0 ? ' · ρ = ' + f2(v.cortante.rho) + ', momento resistente reducido' : ' · sin reducción del momento (VEd ≤ 0,5·Vb,Rd)')]] : []),
     ['Aprovechamiento', f0(100 * v.aprov) + ' %'],
     ['Veredicto', v.cumple ? 'CUMPLE' : 'NO CUMPLE'],
     ['Acero del anillo', f2(F.acero) + ' t'],
@@ -942,10 +948,11 @@ function verificaciones(R) {
   s += `<h3>Alcance</h3>`;
   s += `<p class="nota">Herramienta de predimensionamiento. No sustituye al proyecto ni al `
      + `estudio geotécnico. Se comprueban la pared, los codales, las vigas de reparto y `
-     + `los anclajes, con el pandeo de los elementos comprimidos. No se comprueban los `
-     + `movimientos inducidos en estructuras vecinas, la clase de sección del perfil ni el `
-     + `estado límite de cortante. Los datos de catálogo deben contrastarse con la ficha del `
-     + `suministrador.</p>`;
+     + `los anclajes, con el pandeo de los elementos comprimidos, y el cortante de la pared `
+     + `y de las vigas de reparto con su interacción con la flexión. No se comprueban los `
+     + `movimientos inducidos en estructuras vecinas, la clase de sección del perfil ni la `
+     + `carga concentrada del codal sobre el alma de la viga. Los datos de catálogo deben `
+     + `contrastarse con la ficha del suministrador.</p>`;
   return s;
 }
 

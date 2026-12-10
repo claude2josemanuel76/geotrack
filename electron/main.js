@@ -2,6 +2,8 @@
    HINCA Suite · Proceso principal
    ============================================================ */
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+/* la versión de pruebas (compilada con productName «GeoTrack Pruebas») se distingue en el título */
+const TITULO = /pruebas/i.test(app.getName()) ? 'GeoTrack · PRUEBAS' : 'GeoTrack';
 const path = require('node:path');
 const fs = require('node:fs/promises');
 
@@ -28,7 +30,7 @@ function crearVentana() {
   win = new BrowserWindow({
     width: 1500, height: 960, minWidth: 1180, minHeight: 720,
     backgroundColor: '#eceff3',
-    title: 'GeoTrack',
+    title: TITULO,
     show: false,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
@@ -48,6 +50,7 @@ function crearVentana() {
   wc.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   wc.session.setPermissionCheckHandler(() => false);
   win.once('ready-to-show', () => win.show());
+  win.on('page-title-updated', e => e.preventDefault());   // el título lo pone TITULO
   win.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
   /* GT-18: fuera solo se abren https: y mailto:; nunca una ventana nueva dentro de la aplicación */
   win.webContents.setWindowOpenHandler(({ url }) => { if (S.urlExternaPermitida(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -57,7 +60,7 @@ function crearVentana() {
 const enviar = acc => win && win.webContents.send('menu', acc);
 
 function tituloVentana() {
-  win.setTitle(rutaActual ? path.basename(rutaActual) + ' — GeoTrack' : 'GeoTrack');
+  win.setTitle(rutaActual ? path.basename(rutaActual) + ' — ' + TITULO : TITULO);
 }
 
 function construirMenu() {

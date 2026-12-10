@@ -43,6 +43,8 @@ function normalizarPerfil(p, origen, avisos) {
   return {
     serie: p.serie || origen, nom, fam: p.fam || p.serie || origen,
     b, h, e: num(p.e),
+    /* espesores de ala y alma, para el cortante (3.13.7); si faltan, cortante.js los estima */
+    tf: num(p.tf), tw: num(p.tw), espesorEstimado: !!p.espesorEstimado,
     W, I: num(p.I) > 0 ? num(p.I) : Math.round(W * h / 20),
     kgm: num(p.kgm), peso: num(p.peso) > 0 ? num(p.peso) : Math.round(0.0355 * W + 32),
     M: p.M || null,
@@ -101,6 +103,7 @@ function normalizarViga(v, origen, avisos) {
     avisos.push(`${origen} · ${nom}: faltan Wy o A; se omite.`); return null;
   }
   return { nom, serie: v.serie || origen, h: num(v.h), b: num(v.b),
+           tw: num(v.tw), tf: num(v.tf), almas: num(v.almas) || 1,     // para el cortante (3.13.7)
            A: num(v.A), Iy: num(v.Iy), Wy: num(v.Wy),
            Iz: num(v.Iz), Wz: num(v.Wz), kg: num(v.kg), origen };
 }

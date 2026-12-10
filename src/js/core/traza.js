@@ -41,6 +41,7 @@ const REGLAS = [
   [/Durabilidad/i, EDICIONES.ec2 + ', 4.4 · ' + EDICIONES.en206 + ', anejo F', 'c ≥ cnom; fck ≥ fck,mín'],
   [/Fisuración/i, EDICIONES.ce + ', 49.2.4 · ' + EDICIONES.ec2 + ', 7.3', 'wk ≤ wmáx'],
   [/Punzonamiento|Compresión en la cara/i, EDICIONES.ec2 + ', 6.4', 'vEd ≤ vRd,c (vRd,máx)'],
+  [/Cortante (de la tablestaca|del carril|del perfil|de la viga)/i, 'UNE-EN 1993-5:2008, 5.2.2 · UNE-EN 1993-1-1, 6.2.6 y 6.2.8 · UNE-EN 1993-1-3, 6.1.5', 'VEd ≤ Vb,Rd; si VEd > 0,5·Vb,Rd, MEd ≤ (1 − ρ)·Mc,Rd'],
   [/Cortante/i, EDICIONES.ec2 + ', 6.2', 'VEd ≤ VRd'],
   [/Armadura|Flexión/i, EDICIONES.ec2 + ', 6.1 y 9 (cuantías)', 'MEd ≤ MRd; As ≥ As,mín'],
   [/Anclaje|Solape/i, EDICIONES.ec2 + ', 8.4 y 8.7', 'lb,disp ≥ lb,nec'],

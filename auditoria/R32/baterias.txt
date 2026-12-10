@@ -1,0 +1,16 @@
+{ name: 'agua', status: 0, signal: null, ms: 3955 }
+{ name: 'anclaje', status: 0, signal: null, ms: 52299 }
+{ name: 'auditoria', status: 0, signal: null, ms: 2200 }
+{ name: 'celosia', status: 0, signal: null, ms: 74202 }
+{ name: 'coherencia', status: 0, signal: null, ms: 240176 }
+{ name: 'foso', status: 0, signal: null, ms: 73816 }
+{ name: 'geomodelo', status: 0, signal: null, ms: 136 }
+{ name: 'losa', status: 0, signal: null, ms: 18787 }
+{ name: 'medicion', status: 0, signal: null, ms: 7341 }
+{ name: 'muro', status: 0, signal: null, ms: 8802 }
+{ name: 'nucleo', status: 0, signal: null, ms: 88521 }
+{ name: 'suelos', status: 0, signal: null, ms: 324 }
+{ name: 'terreno', status: 0, signal: null, ms: 2326 }
+{ name: 'vistas3d', status: 0, signal: null, ms: 868 }
+{ name: 'zapata', status: 0, signal: null, ms: 308 }
+EXIT 0

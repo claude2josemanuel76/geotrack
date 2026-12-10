@@ -18,6 +18,7 @@ import { calcularAtado } from './atado.js';
 import { abajo, arriba, pareja, minimo } from './formato.js';
 import { SIN_AGUA } from './agua.js';
 import { medicion } from './medicion.js';
+import { vRdTablestaca, vRdElemento, comprobarLey } from './cortante.js';
 export { SIN_AGUA };
 
 export const GW = 9.81;      // peso específico del agua (kN/m³)
@@ -624,6 +625,17 @@ export function capacidad(t, grado, sadmT, gM) {
   return { M: m * f, catalogo: true, Mcat: m, gMcat: t.gMcat || 1.5, reescalado: Math.abs(f - 1) > 1e-9 };
 }
 
+/**
+ * La tablestaca aguanta la ley de cálculo E: flexión y, desde 3.13.7, cortante con
+ * su interacción (cortante.js). Así el dimensionado automático no elige un perfil
+ * que luego no pase el cortante.
+ */
+export function aguantaTablestaca(t, E, inp, sadmT) {
+  const cap = capacidad(t, inp.grado, sadmT, inp.gM);
+  if (cap.M < E.Mmax) return false;
+  return comprobarLey(E, vRdTablestaca(t, inp.fyT, sadmT).VRd, cap.M).cumple;
+}
+
 /* ============================================================
    7 · Análisis de una fase completa
    ============================================================ */
@@ -654,7 +666,7 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
     Wreq: 1000 * E.Mmax / sadmT,
     hin: hincabilidad(inp, estratos, P, L, 2.4, 0.015),
   };
-  tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT, inp.gM).M >= E.Mmax)
+  tab.cand = PERFILES.filter(t => aguantaTablestaca(t, E, inp, sadmT))
                      .sort((a, b) => a.peso - b.peso);
 
   /* Elementos hincados discretos: carriles o perfiles metálicos. Los dos se
@@ -705,13 +717,14 @@ export function fDiscreto(inp, c, s) {
  */
 export function separacionDiscreto(c, inp, sadmC, analiza, fDe) {
   const cap = c.W * sadmC / 1000;
+  const VRd = vRdElemento(c, inp.fyC, sadmC).VRd;          // kN por elemento (3.13.7)
   const ev = s => {
     const A = analiza(s);
     if (!A) return null;
     const E = aValorDeCalculo(A.E, inp.gAccion);
     return { s, D: A.D, L: inp.H + A.D, M: E.Mmax * s, Mm: E.Mmax, f: fDe(s), E };
   };
-  const aguanta = r => !!r && r.M <= cap * 1.0005;
+  const aguanta = r => !!r && r.M <= cap * 1.0005 && comprobarLey(r.E, VRd, cap, r.s).cumple;
   const sMin = 0.30, sMax = Math.max(+inp.sMaxAdm || sMin, sMin);
   let lo = ev(sMin);
   if (!lo || !aguanta(lo)) return lo;
@@ -1080,6 +1093,27 @@ export function chequeos(R) {
   return { dh, FSsif, FSlev, Lfondo, zlev, gmed, sv, filt };
 }
 
+/**
+ * Línea de verificación del cortante (3.13.7): el mayor VEd de la ley de cálculo frente
+ * a Vb,Rd, y la interacción con el momento cuando VEd > 0,5·Vb,Rd (cortante.js).
+ */
+function lineaCortante(nombre, E, V, MRd, escala, u, EX, detalle) {
+  const C = comprobarLey(E, V.VRd, MRd, escala);
+  const f1 = x => x.toFixed(1).replace('.', ',');
+  const [tV, tR] = pareja(C.VEd, C.VRd, C.usoV <= 1.001, 1);
+  const pct = Math.round(100 * C.usoV);
+  const inter = C.interaccion
+    ? '; con VEd > 0,5·Vb,Rd el momento resistente baja un ' + Math.round(100 * C.interaccion.rho) + ' % (ρ) y queda al '
+      + Math.round(100 * C.interaccion.uso) + ' % a ' + f1(C.interaccion.z).replace('.', ',') + ' m'
+    : '; VEd ≤ 0,5·Vb,Rd, el momento resistente no se reduce';
+  return { g: 'elemento', c: nombre,
+    v: 'VEd = ' + tV + u + ' frente a Vb,Rd = ' + tR + u + ' (' + pct + ' %)' + inter,
+    e: 'VEd ≤ Vb,Rd' + (C.interaccion ? '; MEd ≤ (1 − ρ)·Mc,Rd' : ''), ok: C.cumple,
+    n: 'UNE-EN 1993-5:2008, 5.2.2 · UNE-EN 1993-1-1, 6.2.6 y 6.2.8'
+      + (V.abolla ? ' · alma esbelta: abolladura por cortante, UNE-EN 1993-1-3, 6.1.5' : '')
+      + ' · VEd, la pendiente de la ley de momentos de cálculo, en ' + f1(C.zV).replace('.', ',') + ' m · ' + detalle };
+}
+
 export function dictamen(R) {
   const { inp, gob, EX, glob } = R, tab = gob.tab, C = chequeos(R);
   const carril = R.elemento === 'carril' ? R.mejorCarril : null;
@@ -1134,6 +1168,9 @@ export function dictamen(R) {
       e: EX.gM0 ? 'MEd ≤ Mc,Rd' : 'M ≤ M admisible', ok: okC,
       n: EX.gM0 ? 'Sección del ' + nEl + ' con W·fy/γM0, γM0 = ' + f2(EX.gM0) + ' (UNE-EN 1993-1-1), frente a los esfuerzos de cálculo del enfoque'
         : 'Sección del ' + nEl + ' con la tensión admisible fy/γM' });
+    L.push(lineaCortante('Cortante del ' + nEl, carril.E,
+      vRdElemento(carril.c, inp.fyC, inp.fyC / inp.gM), Madm, carril.s, ' kN', EX,
+      'por elemento, a ' + f2(carril.s) + ' m · Av = ' + (carril.c.familia === 'carril' ? 'ea·(h − ep)' : 'almas·(h − 2·tf)·tw')));
     L.push({ g: 'elemento', c: 'Separación entre ' + nPl,
       v: f2(carril.s) + ' m', e: '≤ ' + f2(inp.sMaxAdm) + ' m',
       ok: carril.s <= inp.sMaxAdm + 0.005,
@@ -1154,6 +1191,12 @@ export function dictamen(R) {
           : 'Momento admisible de catálogo · UNE-EN 1993-5')
         : 'Código Estructural (RD 470/2021) · UNE-EN 1993-5')
         + (EX.gM0 ? ' · Mc,Rd = W·fy/γM0 con γM0 = ' + f2(EX.gM0) + ', frente a los esfuerzos de cálculo del enfoque' : '') });
+    if (tab.perfil) {
+      const VT = vRdTablestaca(tab.perfil, inp.fyT, inp.fyT / inp.gM);
+      L.push(lineaCortante('Cortante de la tablestaca', tab.E, VT, tab.cap.M, 1, ' kN/m', EX,
+        'Av = tw·(h − tf)·1000/b con tw = ' + f1(VT.tw) + ' mm y tf = ' + f1(VT.tf) + ' mm'
+        + (VT.estimado ? ' ESTIMADOS (el catálogo no da los espesores: conviene la ficha del fabricante)' : '')));
+    }
   }
 
   /* ---------- lo que afecta al conjunto tablestaca/carril + terreno ---------- */
@@ -1585,7 +1628,7 @@ function calcularUna(m, opciones = {}) {
     if (inp.apoyos.length > 0 && !inp.geo5) {
       gob.tab.E = aValorDeCalculo(winkler(inp, estratos, gob.P, Dv, 2.1 * 20000, inp.FS), inp.gAccion);
       gob.tab.Wreq = 1000 * gob.tab.E.Mmax / sadmT;
-      gob.tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT, inp.gM).M >= gob.tab.E.Mmax)
+      gob.tab.cand = PERFILES.filter(t => aguantaTablestaca(t, gob.tab.E, inp, sadmT))
                              .sort((a, b) => a.peso - b.peso);
     }
   }
@@ -1618,7 +1661,7 @@ function calcularUna(m, opciones = {}) {
     for (let it = 0; it < 3; it++) {
       gob.tab.E = aValorDeCalculo(winkler(inp, estratos, gob.P, gob.tab.D, R.EIt, inp.FS), inp.gAccion);
       gob.tab.Wreq = 1000 * gob.tab.E.Mmax / sadmT;
-      gob.tab.cand = PERFILES.filter(t => capacidad(t, inp.grado, sadmT, inp.gM).M >= gob.tab.E.Mmax)
+      gob.tab.cand = PERFILES.filter(t => aguantaTablestaca(t, gob.tab.E, inp, sadmT))
                              .sort((a, b) => a.peso - b.peso);
       /* La referencia es el NOMBRE del perfil. Aquí quedaba la búsqueda por
          índice de la versión antigua, que con un nombre daba undefined y
@@ -1646,7 +1689,7 @@ function calcularUna(m, opciones = {}) {
           const EI = EIde(t), rel = relDe(EI);
           if (rel > EX.des) continue;
           const E = conApoyos ? aValorDeCalculo(winkler(inp, estratos, gob.P, gob.tab.D, EI, inp.FS), inp.gAccion) : gob.tab.E;
-          if (capacidad(t, inp.grado, sadmT, inp.gM).M < E.Mmax) continue;
+          if (!aguantaTablestaca(t, E, inp, sadmT)) continue;
           return { t, E, rel };
         }
         return null;

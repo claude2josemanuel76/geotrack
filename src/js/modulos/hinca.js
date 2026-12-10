@@ -1133,7 +1133,9 @@ function bloqueFoso(p, F) {
       if (vg.punto) dato(b, 'Punto más desfavorable', describirPunto(vg.punto, x.escuadra), true);
       dato(b, 'Momento de cálculo', f1(vg.peor.M) + ' kN·m');
       dato(b, 'Axil de cálculo', f1(vg.peor.N) + ' kN · pandeo con ' + f2(vg.peor.luz) + ' m, χ ' + f2(vg.chi));
-      dato(b, 'σ = M/Wy + N/(χ·A)', pareja(vg.s, vg.sadm, vg.cumple, 1).join(' de ') + ' MPa');
+      dato(b, 'σ = M/Wy + N/(χ·A)', pareja(vg.s, vg.sadm, vg.s <= vg.sadm * 1.001, 1).join(' de ') + ' MPa');
+      if (vg.cortante) dato(b, 'Cortante VEd / Vb,Rd', pareja(vg.cortante.VEd, vg.cortante.VRd, vg.cortante.usoV <= 1.001, 1).join(' de ')
+        + ' kN (' + Math.round(100 * vg.cortante.usoV) + ' %)' + (vg.cortante.rho > 0 ? ' · ρ ' + f2(vg.cortante.rho) : ''));
       dato(b, 'Aprovechamiento', Math.round(100 * vg.aprov) + ' %');
       dato(b, 'Acero del anillo', f2(x.acero) + ' t');
     }
