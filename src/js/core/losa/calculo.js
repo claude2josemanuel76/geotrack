@@ -26,7 +26,7 @@ import { woodArmer, armarLosa, punzonamiento, cantoUtil, CAPAS, ESQUEMAS } from 
 import { consolidacion } from './consolidacion.js';
 import { planoArmado } from './plano.js';
 import { plantaDe } from './planta.js';
-import { envolventeTrafico, punzonamientoTrafico } from './trafico.js';
+import { envolventeTrafico, punzonamientoTrafico, wa4 } from './trafico.js';
 import { abajo, arriba, pareja, minimo } from '../formato.js';
 import { nfDe } from '../agua.js';
 
@@ -416,6 +416,62 @@ function calcularConCanto(m, op = {}) {
   const T = envolventeTrafico({ m, g, malla, mat, EX, C, Del, h, cantoEn: (x, y) => cantoEn(g, x, y), dMedio,
                                 pilotes: pilConNodo, esquinas: esquinasSingulares(g) });
   if (T) avisos.push(...T.avisos);
+  /* GT2-35: donde el tráfico haría despegar la losa, la superposición con la zona apoyada sin
+     tráfico deja de valer. Se rehacen con el contacto completo, en las tres combinaciones, las
+     posiciones con despegue de cada vehículo: todas si son 30 o menos y, si no, las 12 de más
+     momento de la carga y las 4 de más momento positivo, negativo y presión en la superposición
+     (hasta 48 en total). La envolvente se queda con el mayor de los dos resultados: solo puede
+     crecer. Con _contactoTodas se rehacen todas */
+  if (T && T.despegues && T.despegues.length) {
+    const porV = new Map();
+    T.despegues.forEach(d => { if (!porV.has(d.vehiculo)) porV.set(d.vehiculo, []); porV.get(d.vehiculo).push(d); });
+    const sel = [];
+    porV.forEach(l => {
+      if (l.length <= 30) { sel.push(...l); return; }
+      const top = (f, n) => l.slice().sort((a, b) => f(b) - f(a)).slice(0, n);
+      const cr = clave => x => (x.crit && x.crit[clave]) || 0;
+      sel.push(...new Set([...top(x => x.M, 12), ...top(cr('abajo'), 4), ...top(cr('arriba'), 4), ...top(cr('p'), 4)]));
+    });
+    const elegidas = m.trafico && m.trafico._contactoTodas ? T.despegues : sel.slice(0, 48);
+    const ruedas = (d, f) => d.huellas.flatMap(hh => {
+      const pts = [];
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        const x = hh.x + (i - 1) * hh.sx / 3, y = hh.y + (j - 1) * hh.sy / 3;
+        if (dentroDeLosa(g, x, y)) pts.push({ x, y, P: f * hh.P / 9 });
+      }
+      return pts;
+    });
+    const resolverCon = (fG, fQ, extra) => {
+      const qe = cG.qe.map((v, i) => fG * v + fQ * cQ.qe[i]);
+      const puntos = [...cG.puntos.map(p => ({ ...p, P: fG * p.P })), ...cQ.puntos.map(p => ({ ...p, P: fQ * p.P })), ...extra];
+      return campos(malla, calcularPlaca(malla, { ...opPlaca, qElemento: (e, ie) => qe[ie], puntos, sistema })).nodo;
+    };
+    const env = T.env, tmp = new Float64Array(4), nn = malla.nodos.length;
+    const escE = Math.max(1e-9, ...env.E.map(a => Math.max(...a.map(Math.abs))));
+    let aumento = 0;
+    for (const d of elegidas) {
+      const E = resolverCon(EX.gG, EX.gQ, ruedas(d, EX.gQ)), K = resolverCon(1, 1, ruedas(d, 1));
+      const Q = d.psi2 > 0 ? resolverCon(1, EX.psi2, ruedas(d, d.psi2)) : null;
+      for (let j = 0; j < nn; j++) {
+        wa4(E.mx[j], E.my[j], E.mxy[j], tmp);
+        for (let r = 0; r < 4; r++) {
+          const peor = r < 2 ? tmp[r] > env.E[r][j] : tmp[r] < env.E[r][j];
+          if (peor) { aumento = Math.max(aumento, Math.abs(tmp[r] - env.E[r][j]) / escE); env.E[r][j] = tmp[r]; }
+        }
+        if (Q) {
+          wa4(Q.mx[j], Q.my[j], Q.mxy[j], tmp);
+          for (let r = 0; r < 4; r++) if (r < 2 ? tmp[r] > env.Q[r][j] : tmp[r] < env.Q[r][j]) env.Q[r][j] = tmp[r];
+        }
+        const pK = K.w[j] > 0 ? K.p[j] : 0;
+        if (pK > env.p[j]) env.p[j] = pK;
+      }
+    }
+    T.contacto = { despegues: T.despegues.length, revisadas: elegidas.length, aumento };
+    T.vehiculos.filter(v => v.despega).forEach(v => avisos.push(`Con «${v.nombre}» en alguna posición la losa despegaría en algún punto: `
+      + `se han rehecho con el contacto completo ${elegidas.filter(d => d.nombre === v.nombre).length} posiciones`
+      + (v.q > 0 ? ' (sin su carga repartida)' : '')
+      + (aumento > 0.005 ? `; la envolvente de momentos ha subido hasta un ${Math.round(100 * aumento)} % del máximo.` : '; la envolvente no cambia.')));
+  }
 
   /* --- capacidad portante: hundimiento de la losa como una cimentación B × L
      (CTE anejo F), con la excentricidad de la resultante de las cargas de

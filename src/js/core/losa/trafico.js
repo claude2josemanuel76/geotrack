@@ -41,7 +41,7 @@ import { normalizarVehiculo, orientaciones, cargaTotal } from './vehiculos.js';
 const INF = 1e20;
 
 /* ---------- Wood-Armer sin crear objetos (el mismo de armado.js) ---------- */
-function wa4(mx, my, mxy, o) {
+export function wa4(mx, my, mxy, o) {
   const a = Math.abs(mxy);
   let xb = mx + a, yb = my + a;
   if (xb < 0 && yb < 0) { xb = 0; yb = 0; }
@@ -335,7 +335,7 @@ export function envolventeTrafico(ctx) {
   const fijoN = Uint8Array.from(nodos, nd => (enEsquina(nd.x, nd.y) ? 1 : 0));
   const fijoE = Uint8Array.from(elems, (e, ie) => (enEsquina(xcE[ie], ycE[ie]) ? 1 : 0));
   const parecidos = (dt, ds) => (dt >= Dlejos && ds >= Dlejos) || Math.abs(dt - ds) <= 0.3 * Math.min(dt, ds) + tolT;
-  const salida = { vehiculos: [], env, pilotes, casos: [], reps: [], avisos, zonas, Azona, xgZona: Azona > 0 ? AxZ / Azona : 0,
+  const salida = { vehiculos: [], env, pilotes, casos: [], reps: [], despegues: [], avisos, zonas, Azona, xgZona: Azona > 0 ? AxZ / Azona : 0,
                    ygZona: Azona > 0 ? AyZ / Azona : 0, lc: Lc };
 
   vehs.forEach((v, vi) => {
@@ -687,8 +687,17 @@ export function envolventeTrafico(ctx) {
           pilotes.Rcar[i] = Math.max(pilotes.Rcar[i], rc); pilotes.RcarMin[i] = Math.min(pilotes.RcarMin[i], rc);
           pilotes.Relu[i] = Math.max(pilotes.Relu[i], re); pilotes.ReluMin[i] = Math.min(pilotes.ReluMin[i], re);
         });
-        if (m.subsuelo.sinTraccion !== false && !despega) {
-          for (let j = 0; j < nn; j++) if ((Kb.w[j] > 0 && Kb.w[j] + Ux.K.nodo.w[j] <= 0) || (Eb.w[j] > 0 && Eb.w[j] + gQ * Ux.E.nodo.w[j] <= 0)) { despega = true; break; }
+        /* GT2-35: las posiciones en que la losa despegaría se apuntan: la superposición con la
+           zona apoyada sin tráfico deja de valer y el cálculo las rehace con el contacto completo */
+        if (m.subsuelo.sinTraccion !== false) {
+          let aqui = false;
+          for (let j = 0; j < nn; j++) if ((Kb.w[j] > 0 && Kb.w[j] + Ux.K.nodo.w[j] <= 0) || (Eb.w[j] > 0 && Eb.w[j] + gQ * Ux.E.nodo.w[j] <= 0)) { aqui = true; break; }
+          if (aqui) {
+            despega = true;
+            salida.despegues.push({ vehiculo: vi, nombre: v.nombre, ang: o.ang, x: P0.x, y: P0.y, phi, psi2, q, crit,
+              M: Math.hypot(carga.Mx || 0, carga.My || 0), V: carga.total,
+              huellas: huellasEn(P0.ci, P0.cj).map(hh => ({ ...hh, P: hh.P * phi })) });
+          }
         }
         salida.casos.push({ vehiculo: vi, ang: o.ang, x: P0.x, y: P0.y, V: carga.total, Mx: carga.Mx, My: carga.My, q, crit });
         const rr = repDe.get(P0.k);
@@ -725,8 +734,8 @@ export function envolventeTrafico(ctx) {
       avisos.push(`El vehículo «${v.nombre}» no cabe en ninguna posición de la losa${zonas.length ? ' ni de sus zonas de circulación' : ''}`
         + (margen > 0 ? ` a ${String(margen).replace('.', ',')} m del borde` : '') + ': no se ha comprobado.');
     }
-    if (despega) avisos.push(`Con «${v.nombre}» en alguna posición la losa tendería a despegarse en algún punto: el tráfico se ha `
-      + 'sumado con la zona apoyada de la combinación sin tráfico, y ahí el resultado es aproximado.');
+    /* GT2-35: el aviso, con lo que haga el cálculo al rehacer esas posiciones (calculo.js) */
+    if (despega) infoV.despega = true;
   });
 
   /* el aviso de la malla: las huellas, ya repartidas, deben medir al menos lo que un elemento */
