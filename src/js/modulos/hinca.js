@@ -948,10 +948,10 @@ function pintarResultados(p) {
   const b1 = cuerpo(p);
   if (esCarril && car) {
     dato(b1, nEl === 'perfil' ? 'Perfil' : 'Carril', car.c.nom);
-    dato(b1, 'Profundidad de hinca D', f2(car.D) + ' m' + dada, true);
-    if (R.verif) dato(b1, nNec, isFinite(R.verif.Dnec) ? f2(R.verif.Dnec) + ' m' : 'no hay equilibrio');
-    dato(b1, 'Longitud por ' + nEl, f2(car.L) + ' m');
-    dato(b1, 'Separación', f2(car.s) + ' m' + (R.verif && !R.alargada && !R.porEnfoque1 ? ' (dada)' : ''));
+    dato(b1, 'Profundidad de hinca D', arriba(car.D) + ' m' + dada, true);
+    if (R.verif) dato(b1, nNec, isFinite(R.verif.Dnec) ? arriba(R.verif.Dnec) + ' m' : 'no hay equilibrio');
+    dato(b1, 'Longitud por ' + nEl, arriba(car.L) + ' m');
+    dato(b1, 'Separación', abajo(car.s) + ' m' + (R.verif && !R.alargada && !R.porEnfoque1 ? ' (dada)' : ''));
     const [tMc, tMa] = pareja(car.M, car.c.W * R.sadmC / 1000, car.M <= car.c.W * R.sadmC / 1000 * 1.001, 1);
     dato(b1, 'Momento por ' + nEl, tMc + ' kN·m');
     dato(b1, 'Admisible del ' + nEl, tMa + ' kN·m');
@@ -959,9 +959,9 @@ function pintarResultados(p) {
   } else if (R.gob.tab.perfil) {
     const t = R.gob.tab.perfil;
     dato(b1, 'Tablestaca', t.nom);
-    dato(b1, 'Profundidad de hinca D', f2(R.gob.tab.D) + ' m' + dada, true);
-    if (R.verif) dato(b1, nNec, f2(R.verif.Dnec) + ' m');
-    dato(b1, 'Longitud total', f2(H + R.gob.tab.D) + ' m');
+    dato(b1, 'Profundidad de hinca D', arriba(R.gob.tab.D) + ' m' + dada, true);
+    if (R.verif) dato(b1, nNec, arriba(R.verif.Dnec) + ' m');
+    dato(b1, 'Longitud total', arriba(H + R.gob.tab.D) + ' m');
     const [tMd, tMr] = pareja(R.gob.tab.E.Mmax, R.gob.tab.cap.M, R.gob.tab.cumple, 1);
     dato(b1, 'Momento de cálculo', tMd + ' kN·m/m');
     if (R.EX && R.EX.gM0) dato(b1, 'Momento resistente Mc,Rd', tMr + ' kN·m/m (UNE-EN 1993-5, γM0 = '

@@ -14,6 +14,7 @@ import { plantaTablestaca, seccionElemento, engrosar, envolvente,
          tono } from './formas.js';
 import { ACEROS } from '../core/catalogos.js';
 import { filasMedicion } from '../core/medicion.js';
+import { abajo, arriba } from '../core/formato.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -120,9 +121,9 @@ function panelCarril(R) {
     ['Momento admisible', f1(Madm) + ' kN·m por ' + nEl],
     ['Momento de cálculo', f1(mj.M) + ' kN·m por ' + nEl],
     ['Aprovechamiento', f0(100 * mj.M / Math.max(Madm, 1e-9)) + ' %'],
-    ['Separación adoptada', f2(mj.s) + ' m'],
+    ['Separación adoptada', abajo(mj.s) + ' m'],
     ['Ancho eficaz del pasivo', (R.EX && R.EX.geo5 ? '(1,5·b + 0,5 m)/s ≤ 1' : 'mín(3·b, s)') + ' → factor ' + f2(mj.f)],
-    ['Longitud por ' + nEl, f2(mj.L) + ' m'],
+    ['Longitud por ' + nEl, arriba(mj.L) + ' m'],
     ...filasMedicion(R.medicion).filter(([k]) => !/^Longitud de cada/.test(k)),
     ['Catálogo de origen', c.origen || '—'],
   ];

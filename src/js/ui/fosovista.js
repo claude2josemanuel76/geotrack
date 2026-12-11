@@ -19,6 +19,7 @@ import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe,
 import { prisma, extruir, barra, norma, cruz, esc3 } from './vista3d.js';
 import { montarOrbitaRaton, PICADO_LIBRE } from './escena3d.js';
 import { COLOR_GRAN, COLOR_COH } from './dibujo.js';
+import { abajo, arriba } from '../core/formato.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -905,9 +906,9 @@ export function seccionFoso(R, m) {
   const nEl = esCarril && P.mejorCarril.c.familia === 'perfil' ? 'perfil' : 'carril';
   s += texto(14, 22, 'SECCIÓN POR LA LUZ B', '#1E3A32', 13, 'start', 700);
   s += texto(14, 40, (nombre || '—')
-             + (esCarril ? ' · cada ' + f2(P.mejorCarril.s) + ' m' : '')
+             + (esCarril ? ' · cada ' + abajo(P.mejorCarril.s) + ' m' : '')
              + ' · ' + (esCarril ? 'longitud por ' + nEl + ' ' : 'longitud total ')
-             + f2(H + D) + ' m', '#2b3642', 10.5, 'start', 600);
+             + arriba(H + D) + ' m', '#2b3642', 10.5, 'start', 600);
   s += texto(14, A - 12, 'Recinto de ' + f2(R.B) + ' × ' + f2(R.L) + ' m. Los codales que '
              + 'cruzan L quedan perpendiculares al papel.', '#66716B', 9);
   return s + '</svg>';

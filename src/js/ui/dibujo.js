@@ -6,6 +6,7 @@
    ============================================================ */
 
 import { terrenoDe, alturaTerreno } from '../core/calculo.js';
+import { abajo } from '../core/formato.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -296,7 +297,7 @@ export function dibujarSeccion(svg, m, R) {
     const nombre = esCarril ? R.mejorCarril.c.nom
                             : (R.gob.tab.perfil && R.gob.tab.perfil.nom);
     const sep = esCarril
-      ? ' · cada ' + R.mejorCarril.s.toFixed(2).replace('.', ',') + ' m' : '';
+      ? ' · cada ' + abajo(R.mejorCarril.s) + ' m' : '';
     texto(svg, xMuro - 12, yPunta + 20, (nombre || '—') + sep,
           { tam: 11.5, peso: 700, color: '#2b3642', anc: 'end' });
     texto(svg, xMuro - 12, yPunta + 35,

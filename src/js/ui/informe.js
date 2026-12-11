@@ -171,7 +171,7 @@ function entradaDatos(R, m) {
 
   s += `<h3>Geometría de la estructura</h3>`;
   s += `<p>Longitud de estructura = <b>${f2(L)} m</b> · altura libre H = <b>${f2(R.inp.H)} m</b>`
-     + ` · empotramiento D = <b>${f2(R.D != null ? R.D : R.gob.tab.D)} m</b>`
+     + ` · empotramiento D = <b>${arriba(R.D != null ? R.D : R.gob.tab.D)} m</b>`
      + (R.medicion && R.medicion.cerrado ? ` · recinto cerrado de ${f2(R.medicion.longitudObra)} m de perímetro`
         : ` · longitud de pantalla = <b>${f2(R.inp.Lm)} m</b>`) + `</p>`;
   return s;
@@ -189,7 +189,7 @@ function materialEstructura(R) {
         ? 'Perfiles metálicos hincados, alma perpendicular al paramento'
         : 'Carriles hincados, patín contra el terreno'],
       ['Designación', el.nom],
-      ['Separación adoptada', f2(R.mejorCarril.s) + ' m'],
+      ['Separación adoptada', abajo(R.mejorCarril.s) + ' m'],
       ['Área de la sección', f1(el.A) + ' cm²'],
       ['Momento de inercia Ix', f0(el.Ix) + ' cm⁴'],
       ['Módulo resistente W', f0(el.W) + ' cm³'],
@@ -343,9 +343,9 @@ function resultados(R, m) {
     const nEl = c.c.familia === 'perfil' ? 'perfil' : 'carril';
     s += lista([
       [nEl === 'perfil' ? 'Perfil hincado' : 'Carril', c.c.nom],
-      ['Profundidad de hinca D', f2(c.D) + ' m'],
-      ['Longitud por ' + nEl, f2(c.L) + ' m'],
-      ['Separación entre ' + nEl + 'es', f2(c.s) + ' m'],
+      ['Profundidad de hinca D', arriba(c.D) + ' m'],
+      ['Longitud por ' + nEl, arriba(c.L) + ' m'],
+      ['Separación entre ' + nEl + 'es', abajo(c.s) + ' m'],
       [R.EX && R.EX.geo5 ? 'Reducción de las presiones bajo el fondo' : 'Ancho eficaz del pasivo',
         (R.EX && R.EX.geo5 ? '(1,5·b + 0,5 m)/s ≤ 1' : 'mín(3·b, s)') + ' → factor ' + f2(c.f)],
       ['Momento de cálculo', pareja(c.M, c.c.W * R.sadmC / 1000, c.M <= c.c.W * R.sadmC / 1000 * 1.001, 1)[0] + ' kN·m por ' + nEl],
@@ -356,8 +356,8 @@ function resultados(R, m) {
     const t = R.gob.tab;
     s += lista([
       ['Tablestaca', t.perfil ? t.perfil.nom : '—'],
-      ['Profundidad de hinca D', f2(D) + ' m'],
-      ['Longitud total', f2(R.inp.H + D) + ' m'],
+      ['Profundidad de hinca D', arriba(D) + ' m'],
+      ['Longitud total', arriba(R.inp.H + D) + ' m'],
       ['Momento de cálculo', pareja(t.E.Mmax, t.cap.M, t.cumple, 1)[0] + ' kN·m/m'],
       [R.EX && R.EX.gM0 ? 'Momento resistente Mc,Rd' : 'Momento admisible', pareja(t.E.Mmax, t.cap.M, t.cumple, 1)[1] + ' kN·m/m'],
       ['Aprovechamiento', f0(100 * t.E.Mmax / Math.max(t.cap.M, 1e-9)) + ' %'],
