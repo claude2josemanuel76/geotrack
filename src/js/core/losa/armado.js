@@ -71,15 +71,25 @@ const SEP_LOSA = [10, 15, 20, 25];
  * @returns {{esquema, base, mallas: {inf, sup}, AsMin, capas, ok}}  cada capa con su malla (base) y su refuerzo
  */
 export function armarLosa(nodosM, mat, h, rhoCara, esquema = 'capas') {
-  const P = necesidades(nodosM, mat, h, rhoCara);
-  if (esquema === 'unica' || esquema === 'caras') return armarConMallas(P, esquema);
-  if (esquema === 'refuerzo') return armarConRefuerzoPorCara(P);
-  return armarPorCapas(P);
+  /* GT2-36: el canto útil se supone con Ø16; si se disponen barras mayores, se rehace con el
+     mayor diámetro dispuesto (también para la capa de encima, en y) hasta que no crece. Antes
+     la armadura y la fisura se quedaban con el canto de Ø16 aunque se pusieran Ø20 o Ø25 */
+  let phiC = 16, R = null;
+  for (let it = 0; it < 4; it++) {
+    const P = necesidades(nodosM, mat, h, rhoCara, phiC);
+    R = esquema === 'unica' || esquema === 'caras' ? armarConMallas(P, esquema)
+      : esquema === 'refuerzo' ? armarConRefuerzoPorCara(P) : armarPorCapas(P);
+    const phiMax = Math.max(0, ...(R.capas || []).flatMap(c => [c.base && c.base.phi, c.refuerzo && c.refuerzo.phi]).filter(x => x > 0));
+    if (!(phiMax > phiC)) break;
+    phiC = phiMax;
+  }
+  R.phiCanto = phiC;
+  return R;
 }
 
 /* Lo que pide cada capa: armadura en cada nodo, la mayor, el momento casi
    permanente pésimo y una función que da la fisura con unas barras. */
-function necesidades(nodosM, mat, h, rhoCara) {
+function necesidades(nodosM, mat, h, rhoCara, phiC = 16) {
   const diam = (mat.diametros && mat.diametros.length ? mat.diametros : [12, 16, 20, 25]).slice().sort((a, b) => a - b);
   const AsMin = rhoCara * h * 1e6;                                     // mm²/m
   /* malla base: la cuantía mínima, igual en las cuatro capas */
@@ -94,7 +104,7 @@ function necesidades(nodosM, mat, h, rhoCara) {
       const AsMinN = hn > h + 1e-9 ? rhoCara * hn * 1e6 : 0;
       const M = sgn * nd.wa[capa.id];
       if (!(M > 0)) return AsMinN;
-      const fl = armaduraFlexion(M, cantoUtil(capa, hn, mat), mat.H, mat.A);
+      const fl = armaduraFlexion(M, cantoUtil(capa, hn, mat, phiC), mat.H, mat.A);
       if (!fl.ok) { ok = false; return Infinity; }
       const As = Math.max(fl.As, AsMinN);
       if (As > AsMax) { AsMax = As; peor = nd; }
@@ -102,7 +112,7 @@ function necesidades(nodosM, mat, h, rhoCara) {
       return As;
     });
     nodosM.forEach(nd => { const m = sgn * nd.wq[capa.id]; if (m > Mqp) { Mqp = m; hqp = nd.h || h; } });
-    const d0 = cantoUtil(capa, hqp, mat);
+    const d0 = cantoUtil(capa, hqp, mat, phiC);
     /* abertura de fisura con barras φ cada s (o una mezcla de As total con la barra mayor) */
     const fisura = (phiEq, As) => {
       if (!(Mqp > 0)) return 0;

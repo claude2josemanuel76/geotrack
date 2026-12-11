@@ -610,7 +610,7 @@ function calcularConCanto(m, op = {}) {
   };
   const rhoDe = (cara, hc) => {
     const [cx2, cy2] = arm.capas.filter(c => c.cara === cara);
-    const dx = cantoUtil(CAPAS[cara === 'inf' ? 0 : 2], hc, mat) / 1000, dy = cantoUtil(CAPAS[cara === 'inf' ? 1 : 3], hc, mat) / 1000;
+    const dx = cantoUtil(CAPAS[cara === 'inf' ? 0 : 2], hc, mat, arm.phiCanto) / 1000, dy = cantoUtil(CAPAS[cara === 'inf' ? 1 : 3], hc, mat, arm.phiCanto) / 1000;
     return Math.sqrt((cx2.AsTotal / (1e6 * dx)) * (cy2.AsTotal / (1e6 * dy)));
   };
   const pesoLosa = hc => EX.gG * (mat.peso * hc - GW * Math.max(D0 + (hc - h) - nf, 0));
@@ -670,10 +670,10 @@ function calcularConCanto(m, op = {}) {
     if (cercaMuro(xc, yc, 2 * dloc)) return;
     if (esquinas.some(s => Math.hypot(xc - s.x, yc - s.y) < Math.max(s.r || 0, dloc))) return;
     const v = Math.max(Math.abs(C.ELU.campos.centro.qx[ie]), Math.abs(C.ELU.campos.centro.qy[ie]), T ? T.env.v[ie] : 0);
-    const VRd = cortanteSinArmadura(Math.min(cantoUtil(CAPAS[0], hEl[ie], mat), cantoUtil(CAPAS[1], hEl[ie], mat)), arm.base.As, mat.H);
+    const VRd = cortanteSinArmadura(Math.min(cantoUtil(CAPAS[0], hEl[ie], mat, arm.phiCanto), cantoUtil(CAPAS[1], hEl[ie], mat, arm.phiCanto)), arm.base.As, mat.H);
     if (v / VRd > uMax) { uMax = v / VRd; vMax = v; vEn = { x: xc, y: yc }; VRdEn = VRd; }
   });
-  const cortante = { vMax, vEn, VRd: VRdEn || cortanteSinArmadura(Math.min(cantoUtil(CAPAS[0], h, mat), cantoUtil(CAPAS[1], h, mat)), arm.base.As, mat.H),
+  const cortante = { vMax, vEn, VRd: VRdEn || cortanteSinArmadura(Math.min(cantoUtil(CAPAS[0], h, mat, arm.phiCanto), cantoUtil(CAPAS[1], h, mat, arm.phiCanto)), arm.base.As, mat.H),
                      util: uMax, ok: uMax <= 1 + 1e-9 };
 
   /* --- pilotes: lo que lleva cada uno en servicio y en cálculo --- */
