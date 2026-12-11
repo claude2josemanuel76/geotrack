@@ -321,7 +321,9 @@ export function envolventeTrafico(ctx) {
     wa4(Q0.mx[j], Q0.my[j], Q0.mxy[j], tmp); for (let r = 0; r < 4; r++) env.Q[r][j] = tmp[r];
   }
   const pil = ctx.pilotes || [];
-  const pilotes = { Rcar: pil.map(p => C.CAR.sol.reaccionesApoyo[p.ap]), Relu: pil.map(p => C.ELU.sol.reaccionesApoyo[p.ap]) };
+  /* GT2-34: las dos reacciones extremas de cada pilote; la mínima, para ver si alguno tira */
+  const pilotes = { Rcar: pil.map(p => C.CAR.sol.reaccionesApoyo[p.ap]), Relu: pil.map(p => C.ELU.sol.reaccionesApoyo[p.ap]),
+                    RcarMin: pil.map(p => C.CAR.sol.reaccionesApoyo[p.ap]), ReluMin: pil.map(p => C.ELU.sol.reaccionesApoyo[p.ap]) };
   const kPil = pil.map(p => p.K * 1000);
 
   const lc = sub => { const D = mat.H.Ecm * 1000 * ctx.h ** 3 / (12 * (1 - mat.nu ** 2)); return sub > 0 ? Math.pow(D / sub, 0.25) : 3; };
@@ -350,8 +352,10 @@ export function envolventeTrafico(ctx) {
       const p = Kb.w[j] > 0 ? Kb.p[j] : 0; if (p > env.p[j]) env.p[j] = p;
     }
     if (q > 0 && Uz) pil.forEach((p, i) => {
-      pilotes.Rcar[i] = Math.max(pilotes.Rcar[i], C.CAR.sol.reaccionesApoyo[p.ap] + q * kPil[i] * Uz.K.nodo.w[p.nodo]);
-      pilotes.Relu[i] = Math.max(pilotes.Relu[i], C.ELU.sol.reaccionesApoyo[p.ap] + gQ * q * kPil[i] * Uz.E.nodo.w[p.nodo]);
+      const rc = C.CAR.sol.reaccionesApoyo[p.ap] + q * kPil[i] * Uz.K.nodo.w[p.nodo];
+      const re = C.ELU.sol.reaccionesApoyo[p.ap] + gQ * q * kPil[i] * Uz.E.nodo.w[p.nodo];
+      pilotes.Rcar[i] = Math.max(pilotes.Rcar[i], rc); pilotes.RcarMin[i] = Math.min(pilotes.RcarMin[i], rc);
+      pilotes.Relu[i] = Math.max(pilotes.Relu[i], re); pilotes.ReluMin[i] = Math.min(pilotes.ReluMin[i], re);
     });
 
     /* actualización de un nodo j con el campo unitario U en el nodo k */
@@ -678,8 +682,10 @@ export function envolventeTrafico(ctx) {
         const crit = acumular(P0, Ux, sop);
         /* los pilotes, el despegue y el caso para el hundimiento */
         pil.forEach((p, i) => {
-          pilotes.Rcar[i] = Math.max(pilotes.Rcar[i], C.CAR.sol.reaccionesApoyo[p.ap] + (q > 0 && Uz ? q * kPil[i] * Uz.K.nodo.w[p.nodo] : 0) + kPil[i] * Ux.K.nodo.w[p.nodo]);
-          pilotes.Relu[i] = Math.max(pilotes.Relu[i], C.ELU.sol.reaccionesApoyo[p.ap] + (q > 0 && Uz ? gQ * q * kPil[i] * Uz.E.nodo.w[p.nodo] : 0) + gQ * kPil[i] * Ux.E.nodo.w[p.nodo]);
+          const rc = C.CAR.sol.reaccionesApoyo[p.ap] + (q > 0 && Uz ? q * kPil[i] * Uz.K.nodo.w[p.nodo] : 0) + kPil[i] * Ux.K.nodo.w[p.nodo];
+          const re = C.ELU.sol.reaccionesApoyo[p.ap] + (q > 0 && Uz ? gQ * q * kPil[i] * Uz.E.nodo.w[p.nodo] : 0) + gQ * kPil[i] * Ux.E.nodo.w[p.nodo];
+          pilotes.Rcar[i] = Math.max(pilotes.Rcar[i], rc); pilotes.RcarMin[i] = Math.min(pilotes.RcarMin[i], rc);
+          pilotes.Relu[i] = Math.max(pilotes.Relu[i], re); pilotes.ReluMin[i] = Math.min(pilotes.ReluMin[i], re);
         });
         if (m.subsuelo.sinTraccion !== false && !despega) {
           for (let j = 0; j < nn; j++) if ((Kb.w[j] > 0 && Kb.w[j] + Ux.K.nodo.w[j] <= 0) || (Eb.w[j] > 0 && Eb.w[j] + gQ * Ux.E.nodo.w[j] <= 0)) { despega = true; break; }

@@ -205,7 +205,20 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
     });
   }
   const puntos = [];
-  let fuera = 0;
+  let fuera = 0, fueraM = 0;
+  /* GT2-33: la parte de una zona de carga que cae fuera de la losa (o en un hueco) */
+  for (const z of c.zonas || []) {
+    const v = +z[grupo] || 0;
+    if (!v) continue;
+    const Az = Math.abs(z.x1 - z.x0) * Math.abs(z.y1 - z.y0);
+    let dentroZ = 0;
+    malla.elementos.forEach(e => {
+      const ox = solape(e.x0, e.x0 + e.a, Math.min(z.x0, z.x1), Math.max(z.x0, z.x1));
+      const oy = solape(e.y0, e.y0 + e.b, Math.min(z.y0, z.y1), Math.max(z.y0, z.y1));
+      if (ox > 0 && oy > 0) dentroZ += ox * oy * (e.frac ?? 1);
+    });
+    if (Az - dentroZ > 1e-6) fuera += v * (Az - dentroZ);
+  }
   /* el pilar reparte en su sección el axil y, linealmente, los momentos */
   for (const p of c.pilares || []) {
     const F = fuerzasPilar(p, grupo, cantoEn(g, p.x, p.y));
@@ -218,7 +231,7 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
        centro) se reparte linealmente sobre la parte de la huella que queda dentro; solo se
        pierde, y bloquea, si su centro cae fuera de la losa */
     const dentro = pts.filter(q => dentroDeLosa(g, q.x, q.y));
-    if (!dentro.length || !dentroDeLosa(g, p.x, p.y)) { fuera += Math.abs(F.P); continue; }
+    if (!dentro.length || !dentroDeLosa(g, p.x, p.y)) { fuera += Math.abs(F.P); fueraM += Math.abs(F.Mx) + Math.abs(F.My); continue; }
     const k = dentro.length;
     const xm = dentro.reduce((t, q) => t + q.x, 0) / k, ym = dentro.reduce((t, q) => t + q.y, 0) / k;
     let Sxx = 0, Syy = 0, Sxy = 0;
@@ -242,7 +255,7 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
   }
   let total = puntos.reduce((s, p) => s + p.P, 0);
   malla.elementos.forEach((e, ie) => { total += qe[ie] * e.a * e.b * (e.frac ?? 1); });
-  return { qe, puntos, total, fuera };
+  return { qe, puntos, total, fuera, fueraM };
 }
 
 /* Campos en los nodos (promedio de los elementos que concurren) y en el
@@ -322,6 +335,9 @@ function calcularConCanto(m, op = {}) {
     cG.total -= U;
   }
   if (Math.abs(cG.fuera + cQ.fuera) > 0.5) avisos.push(`Hay ${f0(cG.fuera + cQ.fuera)} kN de cargas fuera de la losa: no se han tenido en cuenta.`);
+  /* GT2-33: una carga que no se ha podido aplicar (fuera de la losa, también un pilar solo
+     con momento) no deja aprobar la losa como si se hubiera aplicado */
+  const noRepresentadas = { P: Math.abs(cG.fuera) + Math.abs(cQ.fuera), M: (cG.fueraM || 0) + (cQ.fueraM || 0) };
 
   /* terreno */
   let sub;
@@ -665,11 +681,15 @@ function calcularConCanto(m, op = {}) {
     const it = pilConNodo.indexOf(p);
     const Rcar = T ? T.pilotes.Rcar[it] : C.CAR.sol.reaccionesApoyo[p.ap], Rcp = C.CP.sol.reaccionesApoyo[p.ap];
     const Relu = T ? T.pilotes.Relu[it] : C.ELU.sol.reaccionesApoyo[p.ap];
-    return { ...p, Rcar, Rcp, Relu, w: wEn(p.x, p.y), util: p.Radm > 0 ? Rcar / p.Radm : null,
-             ok: (!(p.Radm > 0) || Rcar <= p.Radm + 1e-9) && Rcar >= -1e-6 };
+    /* GT2-34: con tráfico, también la reacción mínima (un vehículo al otro lado puede levantarlo) */
+    const RcarMin = T && T.pilotes.RcarMin ? T.pilotes.RcarMin[it] : Rcar;
+    const ReluMin = T && T.pilotes.ReluMin ? T.pilotes.ReluMin[it] : Relu;
+    return { ...p, Rcar, Rcp, Relu, RcarMin, ReluMin, w: wEn(p.x, p.y), util: p.Radm > 0 ? Rcar / p.Radm : null,
+             ok: (!(p.Radm > 0) || Rcar <= p.Radm + 1e-9) && RcarMin >= -1e-6 };
   });
-  resPilotes.filter(p => p.Rcar < -1e-6).forEach(p => avisos.push(`El pilote ${p.i + 1} trabaja a tracción en servicio `
-    + `(${f0(p.Rcar)} kN): hay que comprobar su resistencia al arrancamiento.`));
+  resPilotes.filter(p => p.RcarMin < -1e-6).forEach(p => avisos.push(`El pilote ${p.i + 1} trabaja a tracción en servicio `
+    + `(${f0(p.RcarMin)} kN${p.RcarMin !== p.Rcar ? ', con el tráfico en la posición más desfavorable; a compresión llega a ' + f0(p.Rcar) + ' kN' : ''}): `
+    + `hay que comprobar su resistencia al arrancamiento.`));
   const repartoPilotes = pilotes.length ? (C.CAR.sol.reaccionApoyos || 0) / Math.max(C.CAR.total, 1e-9) : 0;
 
   /* --- equilibrio frente a la subpresión (CTE 7.4.3: 0,9·G ≥ U) --- */
@@ -729,6 +749,10 @@ function calcularConCanto(m, op = {}) {
   const deDonde = { estudio: 'del estudio', asiento: 'del ensayo de placa, por asiento', hundimiento: 'por hundimiento' }[origenSadm];
   const conT = T ? ', con el tráfico' : '';
   const [pmT, saT] = pareja(pmed, sadm, pmed <= sadm + 1e-9, 1), [pxT, sxT] = pareja(pmax, 1.25 * sadm, pmax <= 1.25 * sadm + 1e-9, 1);
+  if (noRepresentadas.P > 0.5 || noRepresentadas.M > 0.5) comp.push({ g: 'terreno', c: 'Cargas aplicadas en la losa', ok: false,
+    v: 'quedan fuera de la losa y no se han calculado: ' + [noRepresentadas.P > 0.5 ? f0(noRepresentadas.P) + ' kN' : '',
+      noRepresentadas.M > 0.5 ? f0(noRepresentadas.M) + ' kN·m de momento' : ''].filter(Boolean).join(' y '),
+    e: 'todas dentro', n: 'Una carga que no se representa no se comprueba: hay que corregir su posición o la planta de la losa' });
   comp.push({ g: 'terreno', c: 'Tensión media sobre el terreno', ok: pmed <= sadm + 1e-9,
     v: `σmed ${pmT} kPa${conT}`, e: `≤ σadm ${saT} kPa (${deDonde})` });
   comp.push({ g: 'terreno', c: 'Tensión máxima sobre el terreno', ok: pmax <= 1.25 * sadm + 1e-9,
@@ -778,6 +802,13 @@ function calcularConCanto(m, op = {}) {
 
   /* bajo las ruedas, la peor de cada vehículo: aquí no caben cercos, que tendrían que ir en toda
      la zona de paso, así que manda el hormigón */
+  /* GT2-32: un vehículo activo que no cabe en ninguna posición no se ha comprobado: no es
+     favorable (antes solo había un aviso y el dictamen no lo nombraba) */
+  if (T) T.vehiculos.forEach(vh => {
+    if (vh.sinSitio) comp.push({ g: 'punzonamiento', c: `Tráfico · ${vh.nombre}`, ok: false, trafico: true, noResuelto: true,
+      v: 'no cabe en ninguna posición de la losa' + ((T.zonas || []).length ? ' ni de sus zonas de circulación' : '') + ': no se ha comprobado',
+      e: 'vehículo comprobado', n: 'Si el vehículo no puede circular por la losa, quítalo del tráfico; si puede, revisa sus medidas o las zonas de circulación' });
+  });
   if (T) T.vehiculos.forEach((vh, vi) => {
     const zs = punzRuedas.filter(z => z.vehiculo === vi);
     if (!zs.length) return;
