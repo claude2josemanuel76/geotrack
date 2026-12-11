@@ -135,12 +135,16 @@ function buscarEn(ctx, fase, o, e) {
   const rMin = (xc, yc) => Math.max(Math.hypot(xc, yc - 0), Math.hypot(xc - G.B, yc - 0),
                                     Math.hypot(xc - G.B / 2, yc - yMin)) + 0.05;
   const D0 = DOMINIO_GLOBAL_MURO, i0 = D0.ix[0] * e, i1 = D0.ix[1] * e, j1 = D0.iy * e;
+  /* GT2-28: los radios también se amplían con el dominio, y el afinado no sale de él */
+  const p = Ht / 4, nR = D0.nr * e, xMin = G.B / 2 + i0 * p, xMax = G.B / 2 + i1 * p, yMax = G.hz + j1 * p;
+  const dentro = (xc, yc, R) => xc >= xMin - 1e-9 && xc <= xMax + 1e-9 && yc >= G.hz + p - 1e-9 && yc <= yMax + 1e-9
+    && R >= rMin(xc, yc) - 1e-9 && R <= rMin(xc, yc) + (nR - 1) * p + 1e-9;
   for (let ix = i0; ix <= i1; ix++) {
     const xc = G.B / 2 + ix * Ht / 4;
     for (let iy = 1; iy <= j1; iy++) {
       const yc = G.hz + iy * Ht / 4;
       const r0 = rMin(xc, yc);
-      for (let ir = 0; ir < 6; ir++) prueba(xc, yc, r0 + ir * Ht / 4, 30, 0.1);
+      for (let ir = 0; ir < nR; ir++) prueba(xc, yc, r0 + ir * Ht / 4, 30, 0.1);
     }
   }
   if (!best) return null;
@@ -149,7 +153,7 @@ function buscarEn(ctx, fase, o, e) {
     const b0 = best, d = Ht / (8 * (ronda + 1));
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) {
       const xc = b0.xc + i * d, yc = b0.yc + j * d, R = b0.R + k * d;
-      if (R < rMin(xc, yc)) continue;
+      if (!dentro(xc, yc, R)) continue;
       prueba(xc, yc, R, 40, 0.05);
     }
   }
@@ -157,8 +161,8 @@ function buscarEn(ctx, fase, o, e) {
   if (best) { best.noConv = noConv; best.minNoConv = isFinite(minNoConv) ? minNoConv : null; best.fiable = !(minNoConv < best.FS); }
   /* GT-14: ¿en el borde? (a menos de medio paso del último nudo) */
   if (best) {
-    const p = Ht / 4, xMin = G.B / 2 + i0 * p, xMax = G.B / 2 + i1 * p, yMax = G.hz + j1 * p;
-    best.enBorde = best.xc <= xMin + p / 2 || best.xc >= xMax - p / 2 || best.yc >= yMax - p / 2;
+    best.enBorde = best.xc <= xMin + p / 2 || best.xc >= xMax - p / 2 || best.yc >= yMax - p / 2
+      || best.R >= rMin(best.xc, best.yc) + (nR - 1) * p - p / 2;
     best.dominio = { xMin, xMax, yMin: G.hz + p, yMax, escala: e };
   }
   return best;

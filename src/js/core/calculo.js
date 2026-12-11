@@ -464,9 +464,9 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns, o = {}) {
     if (s2 <= 0) return null;
     const yb = yc - Math.sqrt(s2), ysup = x < 0 ? 0 : -H, zb = -yb;
     if (ysup - yb <= 0.01) continue;
-    const idx = Math.min(Math.max(Math.round(zb / DZ), 0), P.n - 1);
     /* detrás del muro, el terreno por encima de la coronación pesa sobre la
        rebanada (su resistencia no se cuenta: del lado de la seguridad) */
+    const idx = Math.min(Math.max(Math.round(zb / DZ), 0), P.n - 1);
     const W = bw * (x < 0 ? P.stR[idx] + (inp.gT || 0) * alturaTerreno(inp.terreno, -x) : P.stE[idx]);
     const Lz = estratoEn(estratos, zb);
     const und = (P.fase === 'CP' && Lz.dr === 'coh' && Lz.cu > 0);
@@ -531,7 +531,8 @@ export function estabilidadGlobal(inp, estratos, P, D, o = {}) {
 function buscarGlobal(inp, estratos, P, D, o, e) {
   const H = Math.max(inp.H, 1), toe = inp.H + D, Dm = DOMINIO_GLOBAL;
   const fino = o.resolucion || 1;
-  const NX = Math.round(Dm.nx * e * fino), NY = Math.round(Dm.ny * e * fino), NR = Math.round((Dm.nr - 1) * fino) + 1;
+  /* GT2-05: también los radios se amplían con el dominio */
+  const NX = Math.round(Dm.nx * e * fino), NY = Math.round(Dm.ny * e * fino), NR = Math.round((Dm.nr - 1) * e * fino) + 1;
   const dx0 = H / 4 / fino, dy0 = H / 5 / fino, dr0 = Dm.pasoR / fino;
   const xMax = NX * dx0, yMax = NY * dy0;
   let best = null; const todos = []; let noConv = 0, minNoConv = Infinity;
@@ -555,7 +556,10 @@ function buscarGlobal(inp, estratos, P, D, o, e) {
      un 3 % alto. Se afina alrededor de los tres mejores círculos con una búsqueda por
      patrones (el paso se divide por dos seis veces), sin salir de la zona explorada:
      centros por encima de H/5 y círculos que pasan por debajo de la punta. */
-  const ev = (xc, yc, f) => (yc < H / 5 - 1e-9 || f < 0 ? null
+  /* GT2-05: el afinado no sale del dominio explorado (antes solo se limitaba por abajo): si el
+     pésimo quiere salir, se queda en el borde y la búsqueda se amplía */
+  const yTop = H / 5 + (NY - 1) * dy0, fMax = dr0 * (NR - 1);
+  const ev = (xc, yc, f) => (yc < H / 5 - 1e-9 || yc > yTop + 1e-9 || Math.abs(xc) > xMax + 1e-9 || f < 0 || f > fMax + 1e-9 ? null
     : bishopFS(inp, estratos, P, xc, yc, Math.sqrt(xc * xc + (yc + toe) * (yc + toe)) * (1 + f) + 0.05, 40, o));
   const afinados = todos.slice(0, 3).map(c0 => {
     const Rm = Math.sqrt(c0.xc * c0.xc + (c0.yc + toe) * (c0.yc + toe));
@@ -587,7 +591,9 @@ function buscarGlobal(inp, estratos, P, D, o, e) {
   const fiable = !(minNoConv < distintos[0].FS);
   /* GT-14: ¿el pésimo afinado está en el borde del dominio? */
   const c = distintos[0];
-  const enBorde = Math.abs(c.xc) >= xMax - dx0 / 2 - 1e-9 || c.yc >= yMax + H / 5 - dy0 - dy0 / 2 - 1e-9;
+  const fC = (c.R - 0.05) / Math.sqrt(c.xc * c.xc + (c.yc + toe) * (c.yc + toe)) - 1;
+  const enBorde = Math.abs(c.xc) >= xMax - dx0 / 2 - 1e-9 || c.yc >= yMax + H / 5 - dy0 - dy0 / 2 - 1e-9
+    || fC >= fMax - dr0 / 2 - 1e-9;
   return { crit: distintos[0], otros: distintos.slice(1, 4), n: todos.length, noConv, fiable,
            minNoConv: isFinite(minNoConv) ? minNoConv : null, enBorde,
            dominio: { xMin: -xMax, xMax, yMin: H / 5, yMax: H / 5 + (NY - 1) * dy0, radio: `tangente a la punta a +${Math.round(100 * dr0 * (NR - 1))} %`, escala: e } };
