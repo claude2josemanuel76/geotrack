@@ -142,6 +142,7 @@ function divisiones(cortes, h, refs, hr, r) {
  * @param {object} o       {pilotes: [{x, y, D}], refino, radioRefino}
  * @returns {{nodos, elementos, bordes, xs, ys}}
  */
+export const TOL_CORTE = 0.005;                    // m: GT2-43
 export function generarMalla(geom, cargas = {}, o = {}) {
   const h = Math.max(+geom.malla || 0.5, 0.1);
   const pil = cargas.pilares || [], lin = cargas.lineas || [], zon = cargas.zonas || [];
@@ -150,7 +151,13 @@ export function generarMalla(geom, cargas = {}, o = {}) {
   const caja = cajaLosa(geom);
   const enCaja = (v, a, b) => v >= a - 1e-9 && v <= b + 1e-9;
   const cx = [caja.x0, caja.x1], cy = [caja.y0, caja.y1];
-  for (const r of [...(geom.partes || []), ...(geom.huecos || []), ...(geom.zonas || []), ...zon]) { cx.push(+r.x0, +r.x1); cy.push(+r.y0, +r.y1); }
+  for (const r of [...(geom.partes || []), ...(geom.huecos || []), ...(geom.zonas || [])]) { cx.push(+r.x0, +r.x1); cy.push(+r.y0, +r.y1); }
+  /* GT2-43: los bordes de las zonas de carga y del afinado son cortes «blandos»: la carga de zona
+     se integra por solape, así que no necesitan línea de malla. Si caen a menos de TOL_CORTE de
+     otro corte se omiten (un elemento de 0,1 mm mal condiciona el sistema); los de la geometría,
+     pilares, pilotes y muros se conservan exactos */
+  const bx = [], by = [];
+  for (const r of zon) { bx.push(+r.x0, +r.x1); by.push(+r.y0, +r.y1); }
   if (P) P.forEach(v => { cx.push(v.x); cy.push(v.y); });
   for (const p of pil) {
     cx.push(p.x, p.x - (+p.bx || 0) / 2, p.x + (+p.bx || 0) / 2);
@@ -164,10 +171,16 @@ export function generarMalla(geom, cargas = {}, o = {}) {
   /* afinado alrededor de pilares y pilotes: la mitad del tamaño dentro de 1,5 m */
   const hr = o.refino || h / 2, rr = o.radioRefino ?? 1.5;
   const centros = [...pil, ...pts.map(p => ({ x: +p.x, y: +p.y }))];
-  if (rr > 0) for (const p of centros) { cx.push(p.x - rr, p.x + rr); cy.push(p.y - rr, p.y + rr); }
+  if (rr > 0) for (const p of centros) { bx.push(p.x - rr, p.x + rr); by.push(p.y - rr, p.y + rr); }
   const limpia = (L, a, b) => [...new Set(L.filter(v => isFinite(v) && enCaja(v, a, b)).map(v => Math.round(v * 1e6) / 1e6))]
     .sort((p, q) => p - q);
-  const cortesX = limpia(cx, caja.x0, caja.x1), cortesY = limpia(cy, caja.y0, caja.y1);
+  const conBlandos = (duros, blandos) => {
+    const out = duros.slice();
+    for (const v of blandos) if (!out.some(u => Math.abs(u - v) < TOL_CORTE)) out.push(v);
+    return out.sort((p, q) => p - q);
+  };
+  const cortesX = conBlandos(limpia(cx, caja.x0, caja.x1), limpia(bx, caja.x0, caja.x1));
+  const cortesY = conBlandos(limpia(cy, caja.y0, caja.y1), limpia(by, caja.y0, caja.y1));
   const xs = divisiones(cortesX, h, centros.map(p => p.x), hr, rr);
   const ys = divisiones(cortesY, h, centros.map(p => p.y), hr, rr);
 
