@@ -335,6 +335,12 @@ export function pintarPestanas() {
 export function pintarVista() {
   const c = $('#lienzoContenido');
   if (!c || !S.mod) return;
+  /* GT2-40: la nota de cálculo nunca mezcla los datos de ahora con el resultado de antes */
+  if (S.caducado && S.vista === (S.mod.vistaInforme || 'informe')) {
+    c.innerHTML = '<div class="informe"><p class="ayuda perfil-aviso">Has cambiado datos desde el último cálculo. '
+      + 'Pulsa Calcular (F9) para ver la nota de cálculo: datos y resultados tienen que ser del mismo cálculo.</p></div>';
+    return;
+  }
   S.mod.pintarVista(c);
 }
 
@@ -387,12 +393,19 @@ export function marcarSucio() {
 export async function exportarPDF() {
   if (!S.mod) return;
   if (S.caducado || !S.R) hacerCalculo();
+  /* GT2-40: si el recálculo falla no se imprime nada (ni la nota anterior ni una a medias); un
+     resultado válido aunque no cumpla sí se exporta */
+  if (!S.R || S.caducado || (S.errores && S.errores.length)) {
+    const motivo = S.errores && S.errores.length ? S.errores.join('\n') : 'no hay resultado del cálculo';
+    (globalThis.alert || (() => {}))('No se ha exportado la nota de cálculo:\n' + motivo);
+    return false;
+  }
   const vistaPrevia = S.vista;
   S.vista = S.mod.vistaInforme || 'informe';
   pintarPestanas(); pintarVista();
   document.body.classList.add('imprimiendo');
   await new Promise(r => setTimeout(r, 350));
-  try { await window.hinca.pdf((S.m.obra.nnc || 'nota-de-calculo') + '.pdf'); }
+  try { await window.hinca.pdf((S.m.obra.nnc || 'nota-de-calculo') + '.pdf'); return true; }
   finally {
     document.body.classList.remove('imprimiendo');
     S.vista = vistaPrevia;
