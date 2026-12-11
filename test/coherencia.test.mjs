@@ -15,6 +15,7 @@ import { calcularZapata } from '../src/js/core/zapata/calculo.js';
 import { modeloPorDefecto as modeloLosa } from '../src/js/core/losa/modelo.js';
 import { calcularLosa } from '../src/js/core/losa/calculo.js';
 import { abajo, arriba, pareja, minimo } from '../src/js/core/formato.js';
+import { opciones } from '../src/js/core/variante.js';
 
 let fallos = 0, total = 0;
 const ok = (cond, msg) => { total++; if (!cond) { fallos++; console.log('  FALLO:', msg); } };
@@ -271,6 +272,11 @@ function contradice(lineas) {
   console.log('14 losa en arcilla blanda →', R.avisos.find(a => /no depende del canto/.test(a)).slice(0, 80));
 }
 
+/* 15 y 16 con el criterio de producción (sin cortante en las vigas): con el codal a 0,5 m y el
+   agua alta, en la variante de pruebas la viga de atado no cumple a cortante (M2-21, aceptado por
+   el usuario el 2026-12-11; lo comprueba test/a2/m2-21-cortante-atado.test.mjs), y lo que se
+   prueba aquí es el sifonamiento */
+opciones.cortanteVigas = false;
 /* 15 · A13: el sifonamiento alarga la hinca al dimensionar, y al verificar no */
 {
   const m = pantalla(5, 'granular', 'alto', [cod(0.5)]);
@@ -324,6 +330,8 @@ function contradice(lineas) {
   console.log('16 sifonamiento sin tener en cuenta → D', f2(R.D), 'frente a', f2(Rcon.D), '·', sif.v, '· todo', R.dic.todo);
 }
 
+
+opciones.cortanteVigas = true;
 
 /* 17 · «Sin nivel freático»: el agua queda fuera del cálculo */
 {
