@@ -12,7 +12,8 @@ contextBridge.exposeInMainWorld('hinca', {
   geoTexto:        (filas, nombre) => ipcRenderer.invoke('geoTexto', filas, nombre),
   proyectoInicial: () => ipcRenderer.invoke('proyectoInicial'),
   abrir:           () => ipcRenderer.invoke('abrir'),
-  guardar:         (datos, comoNuevo) => ipcRenderer.invoke('guardar', datos, !!comoNuevo),
+  guardar:         (datos, comoNuevo, ruta) => ipcRenderer.invoke('guardar', datos, !!comoNuevo, ruta == null ? null : String(ruta)),
+  rutaActiva:      ruta => ipcRenderer.invoke('rutaActiva', ruta == null ? null : String(ruta)),   // GT2-01
   version:         () => ipcRenderer.invoke('version'),
   variante:        () => ipcRenderer.invoke('variante'),
   reenfocar:       () => ipcRenderer.invoke('reenfocar'),

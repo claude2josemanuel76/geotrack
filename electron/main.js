@@ -18,6 +18,11 @@ const rutasElegidas = new Set();
 
 let win = null;
 let rutaActual = null;
+/* GT2-01: la ruta activa la confirma la interfaz cuando el proyecto se ha cargado de
+   verdad (rutaActiva). Abrir solo LEE: si el usuario cancela por cambios sin guardar o
+   el archivo no es válido, la ruta no cambia y «Guardar» no escribe en otro proyecto.
+   Solo se aceptan rutas que han salido de un cuadro de diálogo o de la línea de órdenes. */
+const rutasConocidas = new Set();
 
 /* Un .hinca pasado por línea de órdenes (doble clic sobre el archivo). */
 function proyectoDeArgv(argv) {
@@ -150,7 +155,7 @@ canal('proyectoInicial', nada, async () => {
   const ruta = proyectoInicial; proyectoInicial = null;
   try {
     const datos = await fs.readFile(ruta, 'utf8');
-    rutaActual = ruta; tituloVentana();
+    rutasConocidas.add(ruta);
     return { ruta, datos };
   } catch { return null; }
 });
@@ -164,15 +169,24 @@ canal('abrir', nada, async () => {
   if (win && !win.isDestroyed()) win.webContents.focus();
   if (r.canceled || !r.filePaths.length) return null;
   const datos = await fs.readFile(r.filePaths[0], 'utf8');
-  rutaActual = r.filePaths[0]; tituloVentana();
-  return { ruta: rutaActual, datos };
+  rutasConocidas.add(r.filePaths[0]);
+  return { ruta: r.filePaths[0], datos };
 });
 
-canal('guardar', (d, n) => [S.texto(d, S.LIMITES.proyecto, 'proyecto'), S.logico(n)], async (_e, datos, comoNuevo) => {
-  let destino = comoNuevo ? null : rutaActual;
+/* La interfaz confirma la ruta del proyecto que tiene cargado (null: proyecto nuevo). */
+canal('rutaActiva', r => [r == null ? null : S.texto(r, 4096, 'ruta')], (_e, ruta) => {
+  rutaActual = ruta && rutasConocidas.has(ruta) ? ruta : null;
+  tituloVentana();
+  return rutaActual;
+});
+
+canal('guardar', (d, n, r) => [S.texto(d, S.LIMITES.proyecto, 'proyecto'), S.logico(n), r == null ? null : S.texto(r, 4096, 'ruta')],
+  async (_e, datos, comoNuevo, ruta) => {
+  /* se guarda donde dice la interfaz (su proyecto), y solo si es una ruta conocida */
+  let destino = comoNuevo ? null : (ruta && rutasConocidas.has(ruta) ? ruta : null);
   if (!destino) {
     const r = await dialog.showSaveDialog(win, {
-      title: 'Guardar proyecto', defaultPath: rutaActual || 'proyecto.hinca',
+      title: 'Guardar proyecto', defaultPath: (ruta && rutasConocidas.has(ruta) ? ruta : null) || 'proyecto.hinca',
       filters: [{ name: 'Proyecto GeoTrack', extensions: ['hinca'] }],
     });
     if (win && !win.isDestroyed()) win.webContents.focus();
@@ -180,6 +194,7 @@ canal('guardar', (d, n) => [S.texto(d, S.LIMITES.proyecto, 'proyecto'), S.logico
     destino = r.filePath;
   }
   await escribirAtomico(destino, datos);                // GT-23: temporal + fsync + rename, con respaldo .bak
+  rutasConocidas.add(destino);
   rutaActual = destino; tituloVentana();
   return { ruta: destino };
 });
@@ -252,7 +267,7 @@ else {
     win.focus();
     const p = proyectoDeArgv(argv);
     if (p) fs.readFile(p, 'utf8').then(datos => {
-      rutaActual = p; tituloVentana();
+      rutasConocidas.add(p);                 // GT2-01: la confirma la interfaz al cargarlo
       win.webContents.send('abrirProyecto', { ruta: p, datos });
     }).catch(() => {});
   });

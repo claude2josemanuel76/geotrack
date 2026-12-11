@@ -90,6 +90,8 @@ function activarModulo(mod, modelo, ruta) {
   S.m = modelo;
   S.R = null; S.F = null; S.errores = [];
   S.ruta = ruta || null;
+  /* GT2-01: el proceso principal guarda en la ruta del proyecto que de verdad está cargado */
+  if (window.hinca.rutaActiva) window.hinca.rutaActiva(S.ruta).catch(() => {});
   S.sucio = false;
   S.caducado = true;
   S.paso = mod.pasos()[0].id;
@@ -116,7 +118,7 @@ const serializar = () => JSON.stringify({ ...S.m, modulo: S.mod.id, esquema: S.m
 
 async function guardar(comoNuevo) {
   if (!S.mod) return;
-  const r = await window.hinca.guardar(serializar(), comoNuevo);
+  const r = await window.hinca.guardar(serializar(), comoNuevo, comoNuevo ? null : S.ruta);   // GT2-01
   if (!r) return;
   S.ruta = r.ruta; S.sucio = false;
   $('#estadoArchivo').textContent = r.ruta;
