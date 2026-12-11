@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>GeoTrack 3.14.0 · Expediente de revisión técnica</title>
+<style>
+@page { size: A4; margin: 16mm 14mm; }
+body { font: 9.6pt/1.38 "Segoe UI", sans-serif; color: #1d2733; max-width: 182mm; margin: 0 auto; }
+h1 { font-size: 15pt; margin: 0 0 4px; } h2 { font-size: 11.5pt; margin: 16px 0 6px; border-bottom: 1.5px solid #1f4e79; color: #1f4e79; padding-bottom: 2px; }
+h3 { font-size: 10pt; margin: 10px 0 4px; }
+.sub { color: #5a6573; margin-bottom: 10px; }
+table { width: 100%; border-collapse: collapse; margin: 4px 0 10px; font-size: 8.4pt; }
+th { background: #eef2f7; text-align: left; border: .7px solid #9fb0c4; padding: 3px 4px; }
+td { border: .7px solid #c2ccd8; padding: 3px 4px; vertical-align: top; }
+td.c { width: 15mm; text-align: center; } td.id { width: 17mm; white-space: nowrap; font-weight: 600; }
+tr { break-inside: avoid; }
+.caja { border: 1px solid #9fb0c4; padding: 6px 8px; margin: 6px 0; background: #f8fafc; }
+.firma td { height: 16mm; }
+ul { margin: 3px 0 6px; padding-left: 16px; } li { margin: 1px 0; }
+</style></head><body>
+
+<h1>GeoTrack 3.14.0 · Expediente de revisión técnica</h1>
+<div class="sub">Auditoría II · protocolo de aceptación, puerta 8 (revisión por otro técnico) · preparado el 11-12-2026</div>
+
+<div class="caja">
+<b>Qué se revisa.</b> Las correcciones de la 3.14.0 sobre la 3.13.11, que es la versión en producción. Son 46 hallazgos GT2, más las mejoras M2-08 y M2-21.<br>
+<b>Con qué se revisa.</b>
+<ul>
+<li>«GeoTrack Pruebas» ya tiene instalada la 3.14.0. Comprueba además el cortante de las vigas de reparto y de atado.</li>
+<li>«GeoTrack 3.13» sigue en la 3.13.11 y sirve de referencia.</li>
+<li>Los archivos de producción de la 3.14.0 están preparados y sin instalar: dist/GeoTrack-3.14.0-auditoria-Instalador.exe y publicadas/GeoTrack-3.14.0.hiu.</li>
+</ul>
+<b>Documentación</b>, en C:\GeoTrack-3d\auditoria2:
+<ul>
+<li>RESULTADOS.md: cada hallazgo con su caso, el resultado antes y después, y su prueba.</li>
+<li>ACEPTACION-3.14.md: las puertas 1 a 7, la regresión y el rendimiento.</li>
+<li>plan/: la auditoría y el plan.</li>
+</ul>
+<b>Código:</b> rama auditoria2-314, commit 87d7868 (etiquetas v3.14.0 y v3.14.0-pruebas). Las pruebas de cada hallazgo están en test/a2. Se ejecutan con <code>node test/a2/&lt;prueba&gt;</code>; con <code>A2_RAIZ=C:/GeoTrack-base</code> se ejecutan sobre la 3.13.11 y deben fallar.<br>
+<b>Criterio de aprobación (protocolo):</b>
+<ul>
+<li>ningún P0 confirmado abierto;</li>
+<li>las pruebas requeridas pasan;</li>
+<li>los P1 que queden tienen una decisión documentada;</li>
+<li>el ELS no condiciona el ELU;</li>
+<li>no se afirma cumplimiento normativo integral.</li>
+</ul>
+</div>
+
+<h2>1 · Criterios nuevos o cambiados (validar uno a uno)</h2>
+<p>Son las decisiones de cálculo que no se deducen solo de corregir un error. El técnico marca si la acepta (Sí / No / Con reservas) y anota lo que vea.</p>
+<table>
+<thead><tr><th>ID</th><th>Criterio adoptado</th><th>Qué comprobar</th><th class="c">Acepta</th></tr></thead>
+<tbody>
+<tr><td class="id">GT2-07, 14, 45</td><td>La pantalla adoptada (perfil, hinca, separación) se comprueba en todas las situaciones (CP y LP): momento, cortante, equilibrio y global. Una situación sin solución deja el dictamen «no favorable».</td><td>Que, en arcillas, lo pésimo de cada situación sea lo que decide.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-13, 44</td><td>Cada apoyo toma su propia reacción, la mayor entre el modelo continuo y cada fase con el elemento adoptado. La flecha de servicio de perfiles discretos se calcula con el factor de ancho f y con la hinca definitiva.</td><td>Reacciones de proyecto en apoyos próximos. Flechas de servicio en carriles y perfiles: suben, por ejemplo de 13,95 a 41,09 mm.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-11</td><td>Un perfil o carril solo se adopta si cumple también a cortante, con su interacción.</td><td>La elección automática en voladizos cortos y cargados.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-15</td><td>El modelo de Winkler pone un nudo en la cota exacta de cada apoyo.</td><td>Que las reacciones varíen de forma continua al mover el apoyo.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-16, 26</td><td>Las capas finas se tienen en cuenta: en el levantamiento del fondo, el punto medio de cada estrato; en el bulbo, la intersección exacta de estratos con τ ponderada.</td><td>Una capa blanda de 10 cm bajo el fondo o en el bulbo.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-05, 28</td><td>En Bishop, el dominio de búsqueda y los radios se escalan con la geometría, y el afinado no sale del dominio.</td><td>FS global de pantallas y muros: igual en los casos normales.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-19</td><td>En el anillo del foso, los nudos casi coincidentes con un apoyo se funden. Si la matriz es singular, se avisa y la viga no cumple.</td><td>Fosos con escuadras y luces cerca de los apoyos.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-20, 21, 24</td><td>Un codal cuya comprobación de pandeo no es aplicable sale «no cumple» y, en la memoria, «NO VERIFICABLE». Si el peso propio solo ya agota la flexión, no cumple. Una separación impuesta mayor que la máxima se verifica tal cual y se señala.</td><td>Codales largos ligeros y celosías impuestas.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-22, 23</td><td>Sin codal posible o sin viga de atado, el dictamen es «no favorable» y se nombra el nivel.</td><td>H 8 m con codales a 0,5 y 6 m y luz de 12 m.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-25</td><td>Al alargar por Kranz se conserva la situación del anclaje. En permanente, F = 1,50 y FR = 1,65.</td><td>Anclajes permanentes alargados.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-29</td><td>El punzonamiento de la zapata se comprueba en todos los casos de carga y manda el peor.</td><td>Zapatas con un caso de momento y menos axil.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-30, 36</td><td>Zapata y losa se arman con el canto útil de las barras dispuestas, no con un Ø16 supuesto. En la losa se itera con el mayor Ø dispuesto, del lado de la seguridad.</td><td>As necesaria con Ø20 y Ø25: sube alrededor de un 3 %.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-31, 46</td><td>Punzonamiento con cercos: se exige la cuantía mínima de ramas y el límite vEd ≤ 1,5·vRd,c. Si no se cumple, el mensaje es «hace falta más canto».</td><td>Revisar la referencia normativa aplicada (EC2 6.4.5 y 9.4.3; Código Estructural).</td><td class="c"></td></tr>
+<tr><td class="id">GT2-32, 33, 34</td><td>Losa: un vehículo que no cabe, una carga fuera de la losa o un pilote en tracción salen como «no cumple», con nombre. No se quedan en aviso.</td><td>Losas con zonas de carga en el borde.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-35</td><td>Tráfico con despegue: se recalculan con el contacto completo, en las tres combinaciones, todas las posiciones si son 30 o menos. Si son más, se rehace una selección de hasta 48: las 12 de más momento y 4 por cada valor crítico. La envolvente solo puede crecer. El recálculo se hace sin la carga repartida del vehículo, y así se dice.</td><td>Losas finas sobre terreno rígido con ejes pesados. La selección queda a menos del 1 % de recalcularlas todas. El tiempo pasa de 0,07 a 0,7 s.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-42</td><td>La losa no se calcula si el sistema pide más de 1,5 GB. Se propone una malla que sí cabe.</td><td>Que el límite no rechace ninguna losa real: 100×60 m a 0,5 m pide 1,15 GB y pasa.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-43</td><td>Los bordes de las zonas de carga a menos de 5 mm de otro corte no generan línea de malla. La carga se integra por solape y no cambia. La geometría, los pilares, los pilotes y los muros conservan sus líneas exactas.</td><td>Zonas de carga contiguas.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-37, 39, 40</td><td>La memoria escribe el veredicto del dictamen, sin recalcularlo. Un valor no calculado se escribe «—» y nunca «∞». Con datos cambiados no se muestra la nota. Si el recálculo falla, no se exporta.</td><td>Coherencia entre la memoria y el dictamen.</td><td class="c"></td></tr>
+<tr><td class="id">GT2-38</td><td>La trazabilidad tiene referencias propias: para Kranz, la Guía de anclajes de Fomento; para el arrancamiento, Pd frente a bulbo, tendón y adherencia; para el anclaje de armaduras, EC2 8.4 y 8.7.</td><td>Las referencias normativas citadas.</td><td class="c"></td></tr>
+<tr><td class="id">M2-08</td><td>La altura máxima con la tablestaca elegida tiene en cuenta el momento, el cortante y el equilibrio. No incluye global, sifonamiento ni fondo, y lo dice. Es un dato interno: no se muestra.</td><td>—</td><td class="c"></td></tr>
+<tr><td class="id">M2-21</td><td><b>Solo en Pruebas:</b> la viga de atado se comprueba a cortante con VEd = 0,6·q·s, el del apoyo de una viga continua, coherente con M = q·s²/10. En producción no se comprueba, por decisión del usuario en la 3.13.10.</td><td>Pantalla de 5 m con un codal a 0,5 m y agua alta: en Pruebas, la HEB 400 no cumple (531 kN frente a 503 kN). Decidir si en el futuro pasa a producción.</td><td class="c"></td></tr>
+</tbody></table>
+
+<h2>2 · Casos para reproducir en GeoTrack Pruebas (3.14.0) frente a GeoTrack 3.13 (3.13.11)</h2>
+<p>Hay que meter el mismo proyecto en las dos aplicaciones y comparar el dictamen. Los valores son los de las pruebas automáticas.</p>
+<table>
+<thead><tr><th>ID</th><th>Proyecto</th><th>3.13.11</th><th>3.14.0 esperado</th><th class="c">OK</th></tr></thead>
+<tbody>
+<tr><td class="id">GT2-45</td><td>Pantalla H 2 m en voladizo. Arcilla única: γ 19, φ 22, c 5, cu 25 (todo el terreno).</td><td>Favorable (solo LP)</td><td>No favorable: CP sin equilibrio</td><td class="c"></td></tr>
+<tr><td class="id">GT2-13</td><td>Pantalla H 5 con codales a 0,2 m (k 20000) y a 0,4 m (k 80000).</td><td>Reacciones de proyecto 0 y 0 kN</td><td>0 y 66,2 kN</td><td class="c"></td></tr>
+<tr><td class="id">GT2-16</td><td>Pantalla H 5. Arcilla cu 80, con una capa cu 10 entre 5,15 y 5,25 m.</td><td>Levantamiento: FS 4,07</td><td>FS 0,51 a 5,20 m, no cumple</td><td class="c"></td></tr>
+<tr><td class="id">GT2-22</td><td>Foso H 8 con codales a 0,5 y 6 m, luz 12 m.</td><td>Favorable</td><td>No favorable: sin codal posible</td><td class="c"></td></tr>
+<tr><td class="id">GT2-24</td><td>Codales con separación impuesta de 8 m.</td><td>Separación reducida a 6 m y «cumple»</td><td>8 m, con la separación «no cumple»</td><td class="c"></td></tr>
+<tr><td class="id">GT2-29</td><td>Zapata 2,6×2,6×0,45 con pilar 0,4. Caso 1: 500 kN. Caso 2: 475 kN y M 475 kN·m.</td><td>Punzonamiento 0,27</td><td>0,56 (manda el caso 2)</td><td class="c"></td></tr>
+<tr><td class="id">GT2-46</td><td>Losa HA-25 con pilar 0,6, d 0,35, N 2600 kN y cercos.</td><td>Cumple</td><td>No cumple: hace falta más canto</td><td class="c"></td></tr>
+<tr><td class="id">GT2-35</td><td>Losa 8×6×0,25 sobre balasto 60000 sin tracciones, con un eje de 400 kN y 2 m de vía.</td><td>Mxb 127,2 kN·m/m</td><td>Mxb 166,1 kN·m/m, con aviso</td><td class="c"></td></tr>
+<tr><td class="id">GT2-43</td><td>Losa 4×4×0,4, k 20000. Dos zonas de 100 kPa separadas 0,1 mm (x 0–2 y 2,0001–4).</td><td>No cumple; no converge</td><td>Como una sola zona: cumple</td><td class="c"></td></tr>
+<tr><td class="id">GT2-42</td><td>Losa 50×50 m con malla de 0,10 m.</td><td>Se cuelga, sin memoria <b>(no probar en la 3.13.11)</b></td><td>Mensaje inmediato: «usa una malla de 0,35 m»</td><td class="c"></td></tr>
+<tr><td class="id">GT2-40</td><td>Calcular, cambiar un dato y abrir la nota. Después, exportar a PDF con un dato que haga fallar el cálculo.</td><td>Nota con datos nuevos y resultado viejo; se exporta igual</td><td>La nota pide Calcular; no se exporta y avisa del motivo</td><td class="c"></td></tr>
+</tbody></table>
+
+<h2>3 · Proyectos reales</h2>
+<p>Abrir al menos cinco proyectos reales de obra, de tipos distintos (pantalla, foso, muro, zapata, losa), en GeoTrack 3.13 y en GeoTrack Pruebas. Por cada proyecto, anotar si cambian el dictamen, el perfil o la longitud, y la razón según el ID GT2. <b>Los originales no se sobrescriben: se trabaja sobre copias.</b> En producción no habrá cortante en vigas: una diferencia que solo venga de las vigas de reparto o de atado no se trasladará a producción.</p>
+<table>
+<thead><tr><th style="width:42mm">Proyecto (copia)</th><th>Tipo</th><th>Cambia el dictamen o la solución</th><th>Causa (ID)</th><th class="c">Aceptable</th></tr></thead>
+<tbody><tr><td>&nbsp;</td><td></td><td></td><td></td><td class="c"></td></tr><tr><td>&nbsp;</td><td></td><td></td><td></td><td class="c"></td></tr><tr><td>&nbsp;</td><td></td><td></td><td></td><td class="c"></td></tr><tr><td>&nbsp;</td><td></td><td></td><td></td><td class="c"></td></tr><tr><td>&nbsp;</td><td></td><td></td><td></td><td class="c"></td></tr></tbody></table>
+
+<h2>4 · Archivos y exportación (puerta 6, pendiente a mano)</h2>
+<table>
+<thead><tr><th>Comprobación en GeoTrack Pruebas</th><th class="c">OK</th></tr></thead>
+<tbody>
+<tr><td>Abrir un proyecto de la 3.12.8 y otro de la 3.13: los datos se ven iguales (estratos, apoyos, agua, unidades).</td><td class="c"></td></tr>
+<tr><td>Con A abierto, abrir B y cancelar. Después Guardar: se guarda A, no B (GT2-01).</td><td class="c"></td></tr>
+<tr><td>Proyecto nuevo y Guardar: pide destino y no escribe encima del anterior (GT2-01).</td><td class="c"></td></tr>
+<tr><td>Guardar como, cerrar y reabrir: los valores son idénticos.</td><td class="c"></td></tr>
+<tr><td>Un archivo con datos no válidos (por ejemplo, editado a mano) da un mensaje claro y no se sustituye por datos de ejemplo (GT2-02).</td><td class="c"></td></tr>
+<tr><td>PDF de un caso que cumple y de uno que no cumple: las páginas largas salen enteras y la memoria coincide con el dictamen.</td><td class="c"></td></tr>
+</tbody></table>
+
+<h2>5 · Dictamen de la revisión</h2>
+<table class="firma">
+<tbody>
+<tr><td style="width:55mm"><b>Resultado</b></td><td>☐ Apta para producción &nbsp;&nbsp; ☐ Apta con reservas (indicar) &nbsp;&nbsp; ☐ No apta</td></tr>
+<tr><td><b>Reservas y observaciones</b></td><td style="height:34mm"></td></tr>
+<tr><td><b>Revisor (nombre y cargo)</b></td><td></td></tr>
+<tr><td><b>Fecha y firma</b></td><td></td></tr>
+</tbody></table>
+<p style="font-size:8pt;color:#5a6573">La aceptación del software no supone validar cada proyecto concreto. El técnico redactor sigue siendo responsable de revisar los resultados de cada obra. No se afirma cumplimiento normativo integral.</p>
+</body></html>
