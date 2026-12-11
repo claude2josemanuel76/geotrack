@@ -706,7 +706,7 @@ function recintoVariosNiveles(F, m) {
         f0(c.n), f2(c.longitud), c.pieza === 'escuadra' ? '—' : f2(c.trib),
         c.perfil ? c.perfil.nom : '—', c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[0] : f1(c.N),
         c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[1] : '—',
-        c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
+        c.pandeo && c.pandeo.cumple ? 'CUMPLE' : c.pandeo && c.pandeo.aplicable === false ? 'NO VERIFICABLE' : 'NO CUMPLE']));
     s += codalesCelosia(x.codales, x.nombre, x.perfilCodal);
     s += codalesCelosia(x.escuadras || [], x.nombre, x.perfilEscuadra);
   });
@@ -797,7 +797,7 @@ function recintoUnNivel(F, m) {
         f0(c.n), f2(c.longitud), c.pieza === 'escuadra' ? '—' : f2(c.trib),
         c.perfil ? c.perfil.nom : '—', c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[0] : f1(c.N),
         c.pandeo ? pareja(c.N, c.pandeo.NbRdEf, c.pandeo.cumple, 1)[1] : '—',
-        c.pandeo && c.pandeo.cumple ? 'CUMPLE' : 'NO CUMPLE']));
+        c.pandeo && c.pandeo.cumple ? 'CUMPLE' : c.pandeo && c.pandeo.aplicable === false ? 'NO VERIFICABLE' : 'NO CUMPLE']));
     s += `<p class="nota">El codal se comprueba a pandeo por su eje débil con la luz libre del
       recinto, sin descontar el canto de las vigas contra las que topa, lo que queda del lado
       seguro; curva c de EN 1993-1-1. Se dispone con el alma vertical, de modo que

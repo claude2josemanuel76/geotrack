@@ -1432,13 +1432,20 @@ export function dictamen(R) {
           n: 'Nivel a z = ' + f2(x.z) + ' m: hay que apear el codal a media luz, ir a celosía o cambiar de sistema' });
         return;
       }
-      const [tN, tNr] = pareja(x.N, x.NbRdEf, x.cumple, 1);
+      const okP = x.cumplePandeo !== undefined ? x.cumplePandeo : x.cumple;
+      const [tN, tNr] = pareja(x.N, x.NbRdEf, okP, 1);
       L.push({ g: 'elemento', c: 'Pandeo del codal del nivel ' + (i + 1),
-        v: x.perfil.nom + ' cada ' + f2(x.sep) + ' m · N = ' + tN
-         + ' kN frente a ' + tNr + ' kN',
-        e: 'N ≤ Nb,Rd·(1 − Mpp/MRd)', ok: x.cumple,
+        /* GT2-21: si el peso propio ya agota la flexión, se dice así (no «0 frente a 0») */
+        v: x.perfil.nom + ' cada ' + f2(x.sep) + ' m · ' + (x.usoM >= 1
+          ? 'el peso propio solo ya agota la flexión: Mpp/MRd = ' + f2(x.usoM)
+          : 'N = ' + tN + ' kN frente a ' + tNr + ' kN'),
+        e: 'N ≤ Nb,Rd·(1 − Mpp/MRd)', ok: okP,
         n: 'Eje débil con la luz libre de ' + f2(x.luz) + ' m, curva c de EN 1993-1-1, '
          + 'más la flexión del peso propio' });
+      /* GT2-24 */
+      if (x.sepExcede) L.push({ g: 'elemento', c: 'Separación de los codales del nivel ' + (i + 1), ok: false,
+        v: f2(x.sep) + ' m impuesta', e: '≤ ' + f2(x.sepMax) + ' m (máxima admitida)',
+        n: 'La separación impuesta se verifica tal cual; reducirla es decisión del redactor' });
     });
   }
   if (R.tirantes) {

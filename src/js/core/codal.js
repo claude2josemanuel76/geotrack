@@ -21,7 +21,7 @@
 import { VIGAS, vigaPorNombre } from './catalogos.js';
 /* Pandeo por el eje débil más la flexión del peso propio: la misma
    comprobación que los codales del foso. */
-import { pandeoBarra } from './foso.js';
+import { pandeoBarra, cumplePandeo } from './foso.js';
 export { pandeoBarra };
 
 /**
@@ -38,7 +38,10 @@ export function calcularCodales(R, cfg) {
   const gM = +((R.modelo && R.modelo.acero && R.modelo.acero.gM)) || 1.05;
   const sadm = fy / gM;
   const sepMax = Math.min(Math.max(+cfg.sepMax || 6, 1), 12);
-  const sepFija = +cfg.sep > 0 ? Math.min(+cfg.sep, sepMax) : 0;
+  /* GT2-24: la separación impuesta se verifica tal cual; si pasa de la máxima admitida, el
+     nivel no cumple y se dice (antes se reducía a la máxima sin avisar) */
+  const sepFija = +cfg.sep > 0 ? +cfg.sep : 0;
+  const sepExcede = sepFija > sepMax + 1e-9;
   /* Tope de esbeltez: una barra con λ de 200 y pico cumple en el papel pero
      no se monta en obra, que se pandea al mirarla. 150 es lo corriente en
      barras principales comprimidas. */
@@ -64,7 +67,7 @@ export function calcularCodales(R, cfg) {
       if (sep < 0.99) return null;                       // menos de un metro no es practicable
       if (!impuesto && p.lambda > lambdaMax) return null;  // demasiado esbelto para montarlo
       return { v, p, sep, N: Rh * sep,
-               cumple: Rh * sep <= p.NbRdEf * 1.001,
+               cumple: cumplePandeo(Rh * sep, p),
                kgm: v.kg * luz / sep };                  // kg de codal por metro de muro
     }).filter(Boolean);
 
@@ -76,8 +79,12 @@ export function calcularCodales(R, cfg) {
         + 'a media luz o ir a celosía.');
       return { z: a.z, Rh, luz, nula: true };
     }
-    if (!el.cumple) avisos.push('Nivel ' + (i + 1) + ': con la separación impuesta ningún '
-      + 'perfil aguanta; se muestra el mayor, que no cumple.');
+    if (!el.cumple) avisos.push('Nivel ' + (i + 1) + (el.p.usoM >= 1
+      ? ': el perfil no aguanta ni su peso propio con ' + luz.toFixed(2).replace('.', ',') + ' m de luz (Mpp/MRd = '
+        + el.p.usoM.toFixed(2).replace('.', ',') + ').'
+      : ': con la separación impuesta ningún perfil aguanta; se muestra el mayor, que no cumple.'));
+    if (sepExcede) avisos.push('Nivel ' + (i + 1) + ': la separación impuesta, ' + sepFija.toFixed(2).replace('.', ',')
+      + ' m, pasa de la máxima admitida, ' + sepMax.toFixed(2).replace('.', ',') + ' m.');
     if (impuesto && el.p.lambda > lambdaMax) avisos.push('Nivel ' + (i + 1) + ': el perfil '
       + 'impuesto queda con esbeltez ' + Math.round(el.p.lambda) + ', por encima de '
       + lambdaMax + '; en obra no es montable.');
@@ -85,7 +92,8 @@ export function calcularCodales(R, cfg) {
       z: a.z, Rh, luz, perfil: el.v, sep: el.sep, porMetro: 1 / el.sep,
       N: el.N, NbRd: el.p.NbRd, NbRdEf: el.p.NbRdEf, Mpp: el.p.Mpp, usoM: el.p.usoM,
       chi: el.p.chi, lambdaBarra: el.p.lambdaBarra,
-      i: el.p.i, aprov: el.N / Math.max(el.p.NbRdEf, 1e-9), cumple: el.cumple,
+      i: el.p.i, aprov: el.N / Math.max(el.p.NbRdEf, 1e-9), cumple: el.cumple && !sepExcede,
+      cumplePandeo: el.cumple, sepExcede, sepMax,
       kgm: el.kgm, n: Lm > 0 ? Math.floor(Lm / el.sep) + 1 : null,
       kgTot: Lm > 0 ? (Math.floor(Lm / el.sep) + 1) * luz * el.v.kg : null,
       automatica: !sepFija,

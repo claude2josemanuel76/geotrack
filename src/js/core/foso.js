@@ -55,6 +55,14 @@ export function chiPandeo(lambdaBarra) {
  * interacción lineal N/Nb,Rd + M/MRd ≤ 1 (del lado seguro respecto de EN
  * 1993-1-1, 6.3.3), de modo que el axil útil es NbRdEf = Nb,Rd·(1 − M/MRd).
  */
+/**
+ * GT2-21 · Una barra comprimida cumple si N ≤ Nb,Rd·(1 − Mpp/MRd) Y su peso propio no agota
+ * ya la flexión (Mpp/MRd < 1). Antes NbRdEf se acotaba en 0 y con N = 0 salía «cumple»
+ * aunque la barra no aguantara ni su peso.
+ * GT2-20 · Una celosía con menos de tres recuadros queda fuera del método de EN 1993-1-1, 6.4:
+ * no se afirma que cumpla (antes, impuesta, podía salir «cumple» con un aviso al lado).
+ */
+export const cumplePandeo = (N, p) => !!p && p.aplicable !== false && !(p.usoM >= 1) && N <= p.NbRdEf * 1.001;
 export function pandeoBarra(v, longitud, sadm, fy) {
   if (!v || !(v.Iz > 0) || !(v.A > 0)) return null;
   const i = Math.sqrt(v.Iz / v.A);                       // cm
@@ -299,7 +307,7 @@ function resolverNivel(m, B, L, q, cfg) {
   const resiste = (v, c) => (v.familia === 'celosia'
     ? pandeoCelosia(v, c.longitud, sadm, fy, c.N, cfg.posCelosia === 'pie')
     : pandeoBarra(v, c.longitud, sadm, fy));
-  const conVeredicto = (c, p) => p && { ...p, cumple: c.N <= p.NbRdEf * 1.001,
+  const conVeredicto = (c, p) => p && { ...p, cumple: cumplePandeo(c.N, p),
     aprov: c.N / Math.max(p.NbRdEf, 1e-9) };
   const largo = c => c.longitud.toFixed(2).replace('.', ',') + ' m';
 
@@ -331,7 +339,7 @@ function resolverNivel(m, B, L, q, cfg) {
       avisos.push(`${ElDe(c)} es demasiado corto para las celosías del catálogo `
         + '(menos de tres recuadros): va en perfil laminado.');
     const aptos = conCelosia ? [] : VIGAS.map(v => ({ v, p: resiste(v, c) }))
-      .filter(x => x.p && c.N <= x.p.NbRdEf * 1.001)
+      .filter(x => x.p && cumplePandeo(c.N, x.p))
       .sort((a, b) => a.v.kg - b.v.kg);
     if (aptos.length) {
       c.perfil = aptos[0].v;
@@ -341,7 +349,7 @@ function resolverNivel(m, B, L, q, cfg) {
     /* Ningún laminado lo resiste, o se fuerza: es el caso de la celosía.
        Primero la plana más ligera que cumple; la cuadrada, solo si no hay. */
     const ligera = forma => celosias
-      .filter(x => (x.v.forma === 'cuadrada') === (forma === 'cuadrada') && c.N <= x.p.NbRdEf * 1.001)
+      .filter(x => (x.v.forma === 'cuadrada') === (forma === 'cuadrada') && cumplePandeo(c.N, x.p))
       .sort((a, b) => a.v.kg - b.v.kg)[0];
     const plana = ligera('plana');
     const celosia = plana || ligera('cuadrada');
