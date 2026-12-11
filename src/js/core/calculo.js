@@ -835,7 +835,7 @@ export function comprobarFases(R, A, inp, estratos, conApoyos) {
       const eq = vd.verif.equilibrio && vd.verif.Dnec <= R.D + 0.005;
       const cV = comprobarLey(vd.E, VE.VRd, MRd, mj.s, VE.fAlma);
       const okM = vd.M <= MRd * 1.001;
-      return { fase: a.fase, ok: eq && okM && cV.cumple, eq, M: vd.M, MRd, V: cV.VEd, VRd: VE.VRd, okM, okV: cV.cumple,
+      return { fase: a.fase, ok: eq && okM && cV.cumple, eq, M: vd.M, MRd, V: cV.VEd, VRd: VE.VRd, okM, okV: cV.cumple, reacciones: vd.E.reacciones || [],
                motivo: !eq ? 'la hinca adoptada no da equilibrio' : !okM ? 'momento' : !cV.cumple ? 'cortante' : '' };
     }
     if (!t) return { fase: a.fase, ok: false, motivo: 'sin perfil' };
@@ -848,7 +848,7 @@ export function comprobarFases(R, A, inp, estratos, conApoyos) {
     const conv = E.conv !== false;
     const okM = cap.M >= E.Mmax * 0.9995;
     const cV = comprobarLey(E, VT.VRd, cap.M, 1, VT.fAlma);
-    return { fase: a.fase, ok: eq && conv && okM && cV.cumple, eq, M: E.Mmax, MRd: cap.M, V: cV.VEd, VRd: VT.VRd, okM, okV: cV.cumple,
+    return { fase: a.fase, ok: eq && conv && okM && cV.cumple, eq, M: E.Mmax, MRd: cap.M, V: cV.VEd, VRd: VT.VRd, okM, okV: cV.cumple, reacciones: E.reacciones || [],
              motivo: !eq ? 'la hinca adoptada no da equilibrio' : !conv ? 'el modelo no converge' : !okM ? 'momento' : !cV.cumple ? 'cortante' : '' };
   });
 }
@@ -1921,16 +1921,9 @@ function calcularUna(m, opciones = {}) {
         + 'hace falta apuntalar, reducir la altura o pasar a tablestaca.');
   }
   R.mejorCarril = mj || null;
-  if (mj) R.despC = winkler(inp, estratos, gob.P, mj.D, 2.1 * mj.c.Ix / mj.s, 1);
 
   R.tributario = repartoTributario(gob.P, inp, !!opciones.rotulaFondo)
     .map(t => ({ ...t, R: t.R * (inp.gAccion || 1) }));
-  R.apoyosProyecto = inp.apoyos.map((a, i) => {
-    const w = (gob.tab.E.reacciones || []).find(r => Math.abs(r.z - a.z) < 0.3);
-    const t = R.tributario[i];
-    return { z: a.z, tipo: a.tipo, Rw: w ? w.R : 0, Rt: t ? t.R : 0,
-             R: Math.max(w ? w.R : 0, t ? t.R : 0) };
-  });
   /* Elemento adoptado. De él dependen la profundidad de hinca y, con ella, todas
      las comprobaciones del conjunto: estabilidad global, sifonamiento y fondo. */
   /* R.elemento distingue pantalla continua de elemento discreto; R.familia
@@ -1954,9 +1947,26 @@ function calcularUna(m, opciones = {}) {
     }
   }
   R.D = R.elemento === 'carril' ? mj.D : gob.tab.D;
+  /* GT2-44: el Winkler de servicio del elemento discreto, con su ancho eficaz (antes iba con
+     el de la pantalla continua) y con la hinca definitiva */
+  if (mj) R.despC = winkler(inp, estratos, gob.P, mj.D, 2.1 * mj.c.Ix / mj.s, 1, mj.f);
   R.verif = R.modoVerif ? (R.elemento === 'carril' ? mj.verif : gob.tab.verif) : null;
   /* GT2-45 y GT2-07: la solución adoptada, en cada situación (CP y LP) */
   R.fases = comprobarFases(R, A, inp, estratos, conApoyos);
+  /* GT2-13: la reacción de cada apoyo, por su índice (antes se buscaba la primera a menos de
+     0,3 m: dos apoyos cercanos se quedaban con la misma), y la mayor entre el modelo de la
+     pantalla continua y el elemento adoptado en cada situación */
+  const reacDe = (lista, i, a) => {
+    if (!Array.isArray(lista) || !lista.length) return 0;
+    if (lista.length === inp.apoyos.length) return lista[i] ? lista[i].R || 0 : 0;
+    const w = lista.reduce((b, r) => (Math.abs(r.z - a.z) < Math.abs(b.z - a.z) ? r : b));
+    return Math.abs(w.z - a.z) < 0.3 ? w.R || 0 : 0;
+  };
+  R.apoyosProyecto = inp.apoyos.map((a, i) => {
+    const Rw = Math.max(reacDe(gob.tab.E.reacciones, i, a), ...R.fases.map(f => reacDe(f.reacciones, i, a)));
+    const t = R.tributario[i];
+    return { z: a.z, tipo: a.tipo, Rw, Rt: t ? t.R : 0, R: Math.max(Rw, t ? t.R : 0) };
+  });
   R.despElem = R.elemento === 'carril' ? R.despC : R.desp;
 
   /* Tirantes: con la hinca ya decidida se puede situar la cuña activa y, con
