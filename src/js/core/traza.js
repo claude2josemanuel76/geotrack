@@ -22,6 +22,13 @@ export const EDICIONES = {
 
 /* [patrón del nombre de la comprobación, apartado, fórmula] por módulo; el primero que casa */
 const REGLAS = [
+  /* GT2-38: las propias, antes de las genéricas que también casarían (Kranz y el arrancamiento con
+     «tirante»; el anclaje de una armadura con «Armadura» o con «anclaje» de los tirantes) */
+  [/bloque de Kranz/i, 'Guía para el diseño y la ejecución de anclajes al terreno en obras de carretera (Ministerio de Fomento, 2001) · método de Kranz',
+    'FS = A posible / A ≥ 1,3 (provisional) · 1,5 (permanente); bloque hasta el centro del bulbo'],
+  [/Arrancamiento del tirante/i, 'Guía de anclajes del Ministerio de Fomento (2001) · UNE-EN 1537 · ' + EDICIONES.ec2 + ', 8.10.2.3 (adherencia)',
+    'Pd = F·PN ≤ mín(Ra,d bulbo = π·D·L·τ/FR, R tendón = A·mín(fpk/1,30, fp0,1k/1,15), R adherencia)'],
+  [/^Anclaje\b/i, EDICIONES.ec2 + ', 8.4 y 8.7', 'lb,disp ≥ lb,nec (lb,rqd con α de la patilla)'],
   [/Vuelco/i, EDICIONES.cte + ', 4.2.2 y tabla 2.1', 'FS = ΣM estabilizadores / ΣM volcadores'],
   [/Deslizamiento/i, EDICIONES.cte + ', 4.2.2 (δ = ¾·φ′)', 'FS = (N·tan δ + a·B*) / H'],
   [/Hundimiento/i, EDICIONES.cte + ', 4.3 y anejo F (Brinch-Hansen)', 'FS = qh / σ con B* = B − 2e'],
