@@ -198,14 +198,16 @@ export function resolverD(P, inp, f) {
   if (g(inp.Dmax) < 0) return null;
   /* Con apoyos, g(D) puede cambiar de signo más de una vez: hay que quedarse con el
      ÚLTIMO cambio de signo, que es el equilibrio con sentido físico. */
-  const paso = inp.Dmax / 400;
-  let lo = null, hi = null, ant = g(0.02);
-  for (let D = 0.02 + paso; D <= inp.Dmax + 1e-9; D += paso) {
-    const v = g(D);
-    if (ant < 0 && v >= 0) { lo = D - paso; hi = D; }
+  /* GT2-12: 400 tramos exactos de 0,02 m a Dmax, con el último punto en Dmax (antes el
+     barrido empezaba en 0,02 y se quedaba un tramo corto: una raíz ahí daba 0,05 m) */
+  const D0 = 0.02, N = 400, paso = (inp.Dmax - D0) / N;
+  let lo = null, hi = null, ant = g(D0);
+  for (let k = 1; k <= N; k++) {
+    const D = k === N ? inp.Dmax : D0 + k * paso, v = g(D);
+    if (ant < 0 && v >= 0) { lo = D0 + (k - 1) * paso; hi = D; }
     ant = v;
   }
-  if (lo === null) return 0.05;               // estable sin empotramiento: rige el mínimo
+  if (lo === null) return 0.05;               // g ≥ 0 en todo el recorrido: estable sin empotramiento, rige el mínimo
   for (let k = 0; k < 45; k++) { const mid = (lo + hi) / 2; g(mid) < 0 ? lo = mid : hi = mid; }
   return hi;
 }
