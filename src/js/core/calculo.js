@@ -878,27 +878,40 @@ export function comprobarFases(R, A, inp, estratos, conApoyos) {
   });
 }
 
-/* ---------- altura libre máxima con una capacidad a flexión dada ---------- */
-export function alturaMax(inp, estratos, Mcap, hayCoh, EI = 2.1 * 20000) {
+/* ---------- altura libre máxima con la tablestaca elegida ----------
+   M2-08: con los mismos predicados resistentes del cálculo: el momento frente a MRd y el
+   cortante con su interacción (comprobarLey, cortante.js) si se da cortante = {VRd, fAlma}; una
+   altura sin equilibrio tampoco vale. Devuelve la altura, qué la limita y el alcance: la
+   estabilidad global, el sifonamiento y el fondo no se comprueban aquí y no se afirman. */
+export function alturaMaxima(inp, estratos, Mcap, hayCoh, EI = 2.1 * 20000, cortante = null) {
   const fases = hayCoh ? ['CP', 'LP'] : ['LP'];
-  const need = H => {
+  const falla = H => {
     const i2 = { ...inp, H, Dmax: Math.max(25, 5 * H),
       apoyos: inp.apoyos.filter(a => a.z < H * 0.95) };
-    let peor = 0;
     for (const f of fases) {
       const P = perfilEmpujes(i2, estratos, f), d0 = resolverD(P, i2, 1);
-      if (!d0) return 1e9;
+      if (!d0) return 'equilibrio';
       const E = i2.apoyos.length === 0
         ? esfuerzosVoladizo(P, i2, d0, 1)
         : winkler(i2, estratos, P, Math.max(factorSobreempotramiento(i2) * d0, Math.max(0.2 * H, 1)), EI, i2.FS);
-      peor = Math.max(peor, E.Mmax);
+      if (E.Mmax > Mcap) return 'momento';
+      if (cortante && !comprobarLey(E, cortante.VRd, Mcap, 1, cortante.fAlma).cumple) return 'cortante';
     }
-    return peor;
+    return '';
   };
+  const alcance = 'resistencia de la tablestaca (momento' + (cortante ? ' y cortante' : '') + ') y equilibrio; '
+    + 'sin estabilidad global, sifonamiento ni fondo';
   let lo = 0.3, hi = Math.max(inp.H * 2 + 3, 6);
-  if (need(lo) > Mcap) return null;
-  for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; need(m) <= Mcap ? lo = m : hi = m; }
-  return Math.floor(lo * 20) / 20;    // a múltiplos de 5 cm, del lado seguro
+  if (falla(lo)) return null;
+  let gobierna = falla(hi);
+  if (!gobierna) return { H: null, gobierna: '', alcance, mayorQue: hi };
+  for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; const g = falla(m); if (!g) lo = m; else { hi = m; gobierna = g; } }
+  return { H: Math.floor(lo * 20) / 20, gobierna, alcance };    // a múltiplos de 5 cm, del lado seguro
+}
+/** La altura sola (lo que había hasta 3.13): solo con el momento. */
+export function alturaMax(inp, estratos, Mcap, hayCoh, EI = 2.1 * 20000, cortante = null) {
+  const r = alturaMaxima(inp, estratos, Mcap, hayCoh, EI, cortante);
+  return r ? r.H : null;
 }
 
 /* ============================================================
@@ -1899,7 +1912,11 @@ function calcularUna(m, opciones = {}) {
           : 'Tampoco hay ninguno en los demás catálogos. ' + salida)
       : 'Ningún perfil de tablestaca de los catálogos cargados aguanta el momento de cálculo (' + Mtxt + ')' + muestra + salida);
   }
-  if (!opciones.rapido) gob.tab.Hmax = t0 ? alturaMax(inp, estratos, cap.M, hayCoh, R.EIt) : null;
+  if (!opciones.rapido && t0) {
+    const am = alturaMaxima(inp, estratos, cap.M, hayCoh, R.EIt, vRdTablestaca(t0, inp.fyT, inp.fyT / inp.gM));   // M2-08
+    gob.tab.Hmax = am ? am.H : null;
+    gob.tab.HmaxInfo = am;
+  } else if (!opciones.rapido) gob.tab.Hmax = null;
 
   /* equilibrio vertical */
   {
