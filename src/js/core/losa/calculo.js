@@ -27,12 +27,12 @@ import { consolidacion } from './consolidacion.js';
 import { planoArmado } from './plano.js';
 import { plantaDe } from './planta.js';
 import { envolventeTrafico, punzonamientoTrafico, wa4 } from './trafico.js';
-import { abajo, arriba, pareja, minimo } from '../formato.js';
+import { abajo, arriba, pareja, minimo, noFinito } from '../formato.js';
 import { nfDe } from '../agua.js';
 
-const f1 = x => (isFinite(x) ? x.toFixed(1).replace('.', ',') : '∞');
-const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : '∞');
-const f0 = x => (isFinite(x) ? String(Math.round(x)) : '∞');
+const f1 = x => (isFinite(x) ? x.toFixed(1).replace('.', ',') : noFinito(x));   // GT2-39
+const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : noFinito(x));   // GT2-39
+const f0 = x => (isFinite(x) ? String(Math.round(x)) : noFinito(x));   // GT2-39
 const rad = g => g * Math.PI / 180;
 
 /** Lo que se exige y los coeficientes de las acciones. */

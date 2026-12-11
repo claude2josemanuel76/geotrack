@@ -78,7 +78,9 @@ export function trazar(lineas, o = {}) {
   return lineas;
 }
 
-const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/* GT2-41: el mismo escape que ui/informe.js, con las comillas: el nombre va también en un atributo */
+const esc = s => String(s == null ? '' : s)
+  .replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** La tabla de la memoria: una fila por comprobación, con su estado y su referencia. */
 export function tablaTrazabilidad(lineas, o = {}) {
   const L = trazar(lineas, o);

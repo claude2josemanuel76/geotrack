@@ -15,7 +15,7 @@ import { estabilidadMuro } from './estabilidad.js';
 import { armarMuro, medirMuro } from './armado.js';
 import { estabilidadGlobalMuro } from './global.js';
 import { dimensionarMuro } from './dimensionado.js';
-import { abajo, arriba, pareja, minimo } from '../formato.js';
+import { abajo, arriba, pareja, minimo, noFinito } from '../formato.js';
 import { nfDe } from '../agua.js';
 
 /* Coeficientes de las acciones en el armado con el marco CTE: la tabla 2.1
@@ -87,8 +87,8 @@ export function verificarGeometria(m, G, EX, paso = 0.02) {
   };
 }
 
-const f1 = x => (isFinite(x) ? x.toFixed(1).replace('.', ',') : '∞');
-const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : '∞');
+const f1 = x => (isFinite(x) ? x.toFixed(1).replace('.', ',') : noFinito(x));   // GT2-39
+const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : noFinito(x));   // GT2-39
 
 /** Cálculo completo del muro. */
 /* Las dos alternativas a una zapata que crece por el deslizamiento. */

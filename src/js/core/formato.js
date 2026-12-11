@@ -11,21 +11,29 @@
 
 const txt = (x, d) => x.toFixed(d).replace('.', ',');
 
+/** GT2-39: un valor que no es un número finito se escribe por lo que es: «∞» solo el +∞ (una
+    seguridad ilimitada), «−∞» el −∞ y «—» lo que no se ha podido calcular (NaN, vacío). */
+export function noFinito(x) {
+  if (x === Infinity) return '∞';
+  if (x === -Infinity) return '−∞';
+  return '—';
+}
+
 /** Truncado a d decimales: para lo que se compara con «≥». */
 export function abajo(x, d = 2) {
-  if (!isFinite(x)) return '∞';
+  if (typeof x !== 'number' || !isFinite(x)) return noFinito(x);
   const k = 10 ** d;
   return txt(Math.floor(x * k + 1e-6) / k, d);
 }
 
 /** Redondeado hacia arriba a d decimales: para lo que se compara con «≤». */
 export function arriba(x, d = 2) {
-  if (!isFinite(x)) return '∞';
+  if (typeof x !== 'number' || !isFinite(x)) return noFinito(x);
   const k = 10 ** d;
   return txt(Math.ceil(x * k - 1e-6) / k, d);
 }
 
-const num = t => (t === '∞' ? Infinity : +t.replace(',', '.'));
+const num = t => (t === '∞' ? Infinity : t === '−∞' ? -Infinity : t === '—' ? NaN : +t.replace(',', '.'));
 
 /** Las dos cifras de una comprobación s ≤ r (esfuerzo frente a resistencia, valor frente a
     límite), escritas juntas. Primero con el criterio conservador: s hacia arriba y r hacia

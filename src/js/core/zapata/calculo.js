@@ -42,13 +42,13 @@ import { armaduraFlexion, minimaMecanica, cortanteSinArmadura } from '../muro/se
 import { estratoA, tensionPrevia, tensionEsquina, deformabilidad, profundidadInfluencia, GW } from '../losa/subsuelo.js';
 import { punzonamiento } from '../losa/armado.js';
 import { eoedSuelo } from '../suelos.js';
-import { abajo, arriba, pareja, minimo } from '../formato.js';
+import { abajo, arriba, pareja, minimo, noFinito } from '../formato.js';
 import { nfDe } from '../agua.js';
 
 const rad = g => g * Math.PI / 180;
 const r5 = x => Math.round(x * 20) / 20;
-const f1 = x => (isFinite(x) ? x.toFixed(1).replace('.', ',') : '∞');
-const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : '∞');
+const f1 = x => (isFinite(x) ? x.toFixed(1).replace('.', ',') : noFinito(x));   // GT2-39
+const f2 = x => (isFinite(x) ? x.toFixed(2).replace('.', ',') : noFinito(x));   // GT2-39
 
 /* Coeficientes del armado: las cargas de una zapata vienen de la estructura
    (Código Estructural); con la opción del CTE, γE de la tabla 2.1. */
