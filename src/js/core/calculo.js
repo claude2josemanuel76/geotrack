@@ -273,10 +273,20 @@ function gauss(K, F) {
 /* GT-08: iteraciones máximas del modelo de Winkler (se puede bajar en las pruebas para forzar el agotamiento) */
 export const OPC_WINKLER = { maxIt: 80 };
 export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
-  const L = inp.H + D, N1 = 30, N2 = 54, N = N1 + N2, nn = N + 1, nd = 2 * nn;
-  const zn = new Float64Array(nn), le = new Float64Array(N);
-  for (let i = 0; i <= N1; i++) zn[i] = inp.H * i / N1;
-  for (let i = 1; i <= N2; i++) zn[N1 + i] = inp.H + D * i / N2;
+  const L = inp.H + D, n1 = 30, n2 = 54;
+  /* GT2-15: cada apoyo, en su cota real: se añade como nudo de la malla (antes se llevaba al
+     nudo más próximo, a hasta H/60 de su sitio); si cae a menos de 5 mm de un nudo, ese nudo */
+  const zl = [];
+  for (let i = 0; i <= n1; i++) zl.push(inp.H * i / n1);
+  for (let i = 1; i <= n2; i++) zl.push(inp.H + D * i / n2);
+  for (const a of inp.apoyos || []) {
+    const z = +a.z;
+    if (Number.isFinite(z) && z > 0 && z < L && !zl.some(x => Math.abs(x - z) < 0.005)) zl.push(z);
+  }
+  zl.sort((p, q) => p - q);
+  const nn = zl.length, N = nn - 1, nd = 2 * nn;
+  const N1 = zl.findIndex(x => Math.abs(x - inp.H) < 1e-9);
+  const zn = Float64Array.from(zl), le = new Float64Array(N);
   for (let el = 0; el < N; el++) le[el] = zn[el + 1] - zn[el];
 
   const trib = new Float64Array(nn), tribK = new Float64Array(nn), p0 = new Float64Array(nn),
