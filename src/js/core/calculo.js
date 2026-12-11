@@ -1133,7 +1133,15 @@ export function chequeos(R) {
      punta, así que se explora hasta H + máx(D; 0,7·H; 2 m). */
   let FSlev = null, Lfondo = estratoEn(estratos, inp.H + 0.5), zlev = null;
   const zTope = inp.H + Math.max(D, 0.7 * inp.H, 2);
-  for (let z = inp.H + 0.05; z <= zTope; z += 0.25) {
+  /* GT2-16: además de cada 25 cm, el centro de cada estrato que cae en la zona; antes una
+     capa blanda más fina que el paso podía quedar entre dos muestras y no verse */
+  const zs = [];
+  for (let z = inp.H + 0.05; z <= zTope; z += 0.25) zs.push(z);
+  for (let i = 0, a = 0; i < estratos.length; a += estratos[i].e, i++) {
+    const z0 = Math.max(a, inp.H), z1 = Math.min(i === estratos.length - 1 ? Infinity : a + estratos[i].e, zTope);
+    if (z1 > z0) zs.push((z0 + z1) / 2);
+  }
+  for (const z of zs) {
     const L = estratoEn(estratos, z);
     if (L.dr !== 'coh' || !(L.cu > 0)) continue;
     const fs = 5.14 * L.cu / sv;
