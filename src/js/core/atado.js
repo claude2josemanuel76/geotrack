@@ -22,6 +22,8 @@
    es lo que aprovecha toda la inercia del perfil.
    ============================================================ */
 import { VIGAS, vigaPorNombre } from './catalogos.js';
+import { opciones } from './variante.js';
+import { comprobarViga } from './cortante.js';
 
 /**
  * @param {object} R    resultado, ya con R.codales y R.tirantes
@@ -64,10 +66,16 @@ export function calcularAtado(R, cfg) {
     const q = Math.max(a.R, 0);                       // kN por metro de muro
     const M = q * s * s / 10, Mvano = q * s * s / 14, V = q * s / 2;
 
+    /* M2-21: en la variante de pruebas, como las vigas del foso, el cortante frente a Vb,Rd con
+       la interacción con la flexión (cortante.js). El cortante del apoyo de una viga continua,
+       coherente con M = q·s²/10: 0,6·q·s (el V = q·s/2 de la tabla es el de un vano aislado) */
+    const Vapoyo = 0.6 * q * s;
     const comprueba = v => {
       if (!v || !(v.Wy > 0)) return null;
       const sig = M * 1000 / v.Wy;
-      return { v, sig, cumple: sig <= sadm * 1.001, aprov: sig / sadm };
+      const cortante = opciones.cortanteVigas ? comprobarViga(v, [{ V: Vapoyo, sM: sig, sN: 0 }], fy, sadm) : null;
+      return { v, sig, cortante, cumple: sig <= sadm * 1.001 && (!cortante || cortante.cumple),
+               aprov: cortante ? Math.max(sig / sadm, cortante.usoV, cortante.usoMV) : sig / sadm };
     };
     let el = impuesta ? comprueba(impuesta) : null;
     if (!impuesta) {
@@ -85,7 +93,7 @@ export function calcularAtado(R, cfg) {
 
     return {
       z: a.z, tipo: a.tipo, q, s, M, Mvano, V,
-      viga: el.v, sig: el.sig, sadm, cumple: el.cumple, aprov: el.aprov,
+      viga: el.v, sig: el.sig, sadm, cumple: el.cumple, aprov: el.aprov, cortante: el.cortante, Vapoyo,
       impuesta: !!impuesta,
       kgm: el.v.kg, kgTot: Lm > 0 ? el.v.kg * Lm : null,
     };
