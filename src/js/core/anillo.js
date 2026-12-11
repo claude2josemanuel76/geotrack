@@ -54,9 +54,16 @@ export function resolverAnillo({ B, L, q, nB = 0, nL = 0, esc = 0 }) {
   const nudos = [];
   lados.forEach((ld, il) => {
     const n = Math.max(2, Math.ceil(ld.largo / paso));
+    /* GT2-19: los puntos de reparto que caen a menos de un cuarto de paso de un apoyo se
+       quitan (el apoyo es el nudo): antes quedaban tramos de décimas de milímetro, la
+       rigidez 12·EI/l³ se disparaba y el sistema salía con momentos de 1e30 o más */
+    const apo = ld.apoyos.filter(s => s > 1e-6 && s < ld.largo - 1e-6), tol = paso / 4;
     let ss = [];
-    for (let i = 0; i < n; i++) ss.push(ld.largo * i / n);
-    ss.push(...ld.apoyos.filter(s => s > 1e-6 && s < ld.largo - 1e-6));
+    for (let i = 0; i < n; i++) {
+      const s = ld.largo * i / n;
+      if (i === 0 || !apo.some(p => Math.abs(p - s) < tol)) ss.push(s);
+    }
+    ss.push(...apo);
     ss = ss.sort((x, y) => x - y).filter((s, i, t) => !i || s - t[i - 1] > 1e-6);
     const apoyos = [0, ld.largo, ...ld.apoyos].sort((x, y) => x - y);
     ss.forEach(s => {
@@ -108,11 +115,15 @@ export function resolverAnillo({ B, L, q, nB = 0, nL = 0, esc = 0 }) {
   /* muelles despreciables que quitan el movimiento de sólido rígido: la carga está en equilibrio */
   for (let i = 0; i < nd; i++) K[i * nd + i] += 1e-3;
 
-  /* Cholesky */
+  /* Cholesky. GT2-19: un pivote que se anula frente a su diagonal (o no es finito) es un
+     sistema singular o mal condicionado: se señala, no se tapa con un mínimo */
+  let singular = false;
   for (let j = 0; j < nd; j++) {
     const fj = j * nd;
-    let sum = K[fj + j];
+    const d0 = K[fj + j];
+    let sum = d0;
     for (let k = 0; k < j; k++) sum -= K[fj + k] * K[fj + k];
+    if (!(sum > 1e-12 * Math.abs(d0))) singular = true;
     const djj = Math.sqrt(Math.max(sum, 1e-30));
     K[fj + j] = djj;
     for (let i = j + 1; i < nd; i++) {
@@ -145,5 +156,7 @@ export function resolverAnillo({ B, L, q, nB = 0, nL = 0, esc = 0 }) {
   });
   const bi = bielas.map(({ e, ...b }) => ({ ...b, N: fuerzas(e)[0], longitud: e.l }));
 
-  return { nudos, bielas: bi, paso, d };
+  /* y los resultados, finitos */
+  if (!x.every(Number.isFinite) || nudos.some(n => !Number.isFinite(n.M) || !Number.isFinite(n.N))) singular = true;
+  return { nudos, bielas: bi, paso, d, singular };
 }

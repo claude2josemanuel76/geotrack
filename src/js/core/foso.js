@@ -203,6 +203,9 @@ function resolverNivel(m, B, L, q, cfg) {
       + 'unos de otros: demasiado juntos para montarlos. Conviene quitar codales o acercar las escuadras a la esquina.');
   }
   const anillo = hayAnillo ? resolverAnillo({ B, L, q, nB, nL, esc }) : null;
+  if (anillo && anillo.singular) avisos.push('El anillo no se ha podido resolver: su sistema es singular o está mal '
+    + 'condicionado (codales o escuadras casi en el mismo punto). Mueve un poco los codales o las escuadras; '
+    + 'mientras tanto la viga no se da por buena.');
   const nudos = anillo ? anillo.nudos : [];
   const mx = (t, k) => t.reduce((a, x) => Math.max(a, x[k] || 0), 0);
   /* Lados: los dos de longitud L (1 y 3) reciben los codales que cruzan B, y al revés. */
@@ -279,8 +282,9 @@ function resolverNivel(m, B, L, q, cfg) {
           const chi = x.N > 0 ? chiPandeo((x.tramo * 100 / iy) / lambda1) : 1;
           return { V: Math.max(x.V || 0, x.Vfin || 0), sM: x.M * 1000 / v.Wy, sN: Math.abs(x.N) * 10 / (chi * v.A) };
         }), fy, sadm) : null;
-    return { viga: v, sM: p.sM, sN: p.sN, s: p.s, chi: p.chi, sadm,
-             cumple: p.s <= sadm * 1.001 && (!cortante || cortante.cumple),
+    return { viga: v, sM: p.sM, sN: p.sN, s: p.s, chi: p.chi, sadm, singular: !!(anillo && anillo.singular),
+             /* GT2-19: con el anillo singular no hay esfuerzos de los que fiarse */
+             cumple: !(anillo && anillo.singular) && p.s <= sadm * 1.001 && (!cortante || cortante.cumple),
              aprov: cortante ? Math.max(p.s / sadm, cortante.usoV, cortante.usoMV) : p.s / sadm, cortante,
              peor: { ...lado, M: p.x.M, N: p.x.N, luz: p.x.tramo }, punto };
   };
