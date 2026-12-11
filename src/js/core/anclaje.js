@@ -96,23 +96,34 @@ export function planoRotura(estratos, zPie) {
   return { theta: 45 + phi / 2, phi };
 }
 
-/** Media del rozamiento unitario entre dos profundidades. */
+/* GT2-26: los tramos de cada estrato entre dos profundidades, por intersección exacta (antes,
+   12 muestras: una capa más fina que el paso no se veía). El último estrato sigue hacia abajo. */
+function tramosEntre(estratos, z1, z2) {
+  const out = [];
+  if (!estratos || !estratos.length) return out;
+  let a = 0;
+  estratos.forEach((L, i) => {
+    const b = i === estratos.length - 1 ? Infinity : a + (+L.e || 0);
+    const lo = Math.max(a, z1), hi = Math.min(b, z2);
+    if (hi > lo + 1e-9) out.push({ L, l: hi - lo });
+    a = b;
+  });
+  return out;
+}
+
+/** Media del rozamiento unitario entre dos profundidades, ponderada por el espesor de cada capa. */
 function tauMedio(estratos, z1, z2) {
-  const n = 12, dz = (z2 - z1) / n;
-  if (!(dz > 0)) return tauLimite(estratoEn(estratos, z1));
-  let s = 0;
-  for (let i = 0; i < n; i++) s += tauLimite(estratoEn(estratos, z1 + (i + 0.5) * dz));
-  return s / n;
+  if (!(z2 - z1 > 0)) return tauLimite(estratoEn(estratos, z1));
+  const t = tramosEntre(estratos, z1, z2);
+  const l = t.reduce((s, x) => s + x.l, 0);
+  return l > 0 ? t.reduce((s, x) => s + tauLimite(x.L) * x.l, 0) / l : tauLimite(estratoEn(estratos, z1));
 }
 
 /** Estratos que atraviesa el bulbo, con su rozamiento. */
 function estratosDelBulbo(estratos, z1, z2) {
   const vistos = new Map();
-  const n = 12, dz = Math.max((z2 - z1) / n, 1e-6);
-  for (let i = 0; i < n; i++) {
-    const L = estratoEn(estratos, z1 + (i + 0.5) * dz);
-    if (L && !vistos.has(L.n)) vistos.set(L.n, L);
-  }
+  const t = z2 - z1 > 0 ? tramosEntre(estratos, z1, z2) : [{ L: estratoEn(estratos, z1) }];
+  for (const { L } of t) if (L && !vistos.has(L)) vistos.set(L, L);
   return [...vistos.values()];
 }
 
