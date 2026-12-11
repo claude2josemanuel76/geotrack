@@ -60,6 +60,16 @@ export function minimo(a, b, ok = a >= b, d = 2) {
 }
 
 /**
+ * GT2-37: el veredicto escrito de una comprobación, tomado de su línea del dictamen (nunca
+ * recalculado en el informe): «cumple», «NO CUMPLE» o «NO VERIFICABLE» si no está resuelta.
+ */
+export function veredictoLinea(l) {
+  if (!l) return 'NO VERIFICABLE';
+  if (l.noResuelto) return 'NO VERIFICABLE';
+  return l.ok ? 'cumple' : 'NO CUMPLE';
+}
+
+/**
  * FS de un círculo de Bishop para escribirlo (GT-26): fuera del intervalo de la
  * iteración no hay FS convergido y se escribe la cota, no una cifra.
  */

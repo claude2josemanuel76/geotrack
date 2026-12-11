@@ -24,7 +24,7 @@ import { vistaPlanta, seccionFoso, vistaFoso3D, CAMARA_FOSO0 } from './fosovista
 import { nivelesFoso } from '../core/foso.js';
 import { dibujarSeccion } from './dibujo.js';
 import { k0Suelo, gammaSumergido } from '../core/suelos.js';
-import { abajo, arriba, pareja, textoFS } from '../core/formato.js';
+import { abajo, arriba, pareja, textoFS, veredictoLinea } from '../core/formato.js';
 import { CODAL_CELOSIA, describirPunto } from '../core/foso.js';
 import { filasMedicion } from '../core/medicion.js';
 import { hojasPlanosCelosia } from './celosiaplano.js';
@@ -608,6 +608,7 @@ function graficos(R, m, F) {
    ============================================================ */
 function estabilidadGlobal(R, m, n) {
   const c = R.glob.crit;
+  const lg = R.dic && R.dic.R ? R.dic.R.find(x => x.c === 'Estabilidad global del conjunto') : null;
   let s = `<h2>Estabilidad global</h2>`;
   let fig = '';
   try { fig = circuloPantalla(m, R, { alto: 500 }); } catch { /* el informe sigue sin la figura */ }
@@ -617,8 +618,9 @@ function estabilidadGlobal(R, m, n) {
     ['Método', 'Bishop simplificado, con círculos que pasan por debajo de la punta de la pantalla'],
     ['Círculo pésimo', `centro x = ${f2(c.xc)} m, y = ${f2(c.yc)} m · radio ${f2(c.R)} m`],
     ['Círculos probados', f0(R.glob.n)],
-    ['Seguridad', `${textoFS(c)} · exigido ${f2(R.EX.glo)} · ${c.acotado !== 'colapso' && c.FS >= R.EX.glo ? 'cumple' : 'NO CUMPLE'}`],
+    ['Seguridad', `${textoFS(c)} · exigido ${f2(R.EX.glo)} · ${veredictoLinea(lg)}`],   // GT2-37: el del dictamen
   ]);
+  if (lg && lg.noResuelto) s += `<p class="nota">${esc(lg.v)}${lg.n ? '. ' + esc(lg.n) : ''}</p>`;
   s += `<p class="nota">Centro medido desde la pantalla hacia la excavación (x) y desde la coronación hacia `
      + `arriba (y). ${R.tirantes ? 'Los tirantes no se cuentan en el equilibrio del círculo, del lado de la '
      + 'seguridad; su bulbo debe quedar fuera de él.' : ''}</p>`;

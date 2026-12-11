@@ -24,7 +24,7 @@ import { textoBarras } from '../../core/muro/seccion.js';
 import { areaPorMetro, cuantiasMinimas, GAMMA_C, GAMMA_S } from '../../core/muro/materiales.js';
 import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida, momentoResistente,
          fuerzasMuroSVG, circuloMuroSVG } from './dibujos.js';
-import { abajo, textoFS } from '../../core/formato.js';
+import { abajo, textoFS, veredictoLinea } from '../../core/formato.js';
 import { nfDe } from '../../core/agua.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -377,13 +377,15 @@ function estabilidad(R, m) {
   }
 
   s += `<h3>Estabilidad global</h3>`;
+  const lg = (R.comp || []).find(x => x.g === 'global' && x.c === 'Estabilidad global (Bishop)');   // GT2-37
   if (R.glob) {
     s += lista([
       ['Método', 'Bishop simplificado; el muro desliza con el terreno como un cuerpo rígido'],
       ['Círculo pésimo', `centro x = ${f2(R.glob.xc)} m, y = ${f2(R.glob.yc)} m · radio ${f2(R.glob.R)} m`],
       ['Situación', FASE[R.glob.fase] || '—'],
-      ['Seguridad', `${textoFS(R.glob)} · exigido ${f2(EX.glo)} · ${cumple(R.glob.acotado !== 'colapso' && R.glob.FS >= EX.glo)}`],
+      ['Seguridad', `${textoFS(R.glob)} · exigido ${f2(EX.glo)} · ${veredictoLinea(lg)}`],   // GT2-37: el del dictamen
     ]);
+    if (lg && lg.noResuelto) s += `<p class="nota">${esc(lg.v)}${lg.n ? '. ' + esc(lg.n) : ''}</p>`;
     s += `<p class="nota">Centro medido desde la punta de la puntera hacia el trasdós (x) y desde la cara `
        + `inferior de la zapata hacia arriba (y).</p>`;
   } else {
