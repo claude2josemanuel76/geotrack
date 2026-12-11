@@ -35,10 +35,12 @@ const f0 = x => (x === null || x === undefined || !isFinite(x) ? '—' : String(
 export const esc = s => String(s === null || s === undefined ? '' : s)
   .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+/* GT2-03: texto llano (quien la escribe, lista(), ya escapa): solo una fecha AAAA-M-D se
+   reordena; lo demás se deja como está, sin escaparlo dos veces */
 export const fecha = s => {
   if (!s) return '—';
-  const p = String(s).split('-');
-  return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : esc(s);
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(s).trim());
+  return m ? `${m[3].padStart(2, '0')}.${m[2].padStart(2, '0')}.${m[1]}` : String(s);
 };
 
 /* ============================================================ */
