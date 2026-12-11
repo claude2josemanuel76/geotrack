@@ -19,16 +19,29 @@
    de abolladura solo actúa en almas delgadas (conformadas en frío).
 
    Áreas de cortante:
-     tablestaca   Av = tw·(h − tf) por alma, un alma por cada ancho b
-                  de pila (EN 1993-5 5.2.2(4)): Av/m = tw·(h − tf)·1000/b.
+     tablestaca   Av = tw·(h − tf) por alma (EN 1993-5 5.2.2(4)), y
+                  Av/m = nAlmas·tw·(h − tf)·1000/b: una U (PU, GU, Larssen,
+                  Omega) tiene dos almas por pila, las dos patas de la U; una
+                  Z (AZ, Zeta), una. Las chapas y perfiles de forma dudosa, una,
+                  del lado seguro. (3.13.11; hasta la 3.13.10, una en todas.)
                   El alma inclinada se toma a 60°: sw = (h − tf)/sen 60°.
      perfil I/H   Av = almas · (h − 2·tf) · tw  (η = 1, del lado seguro
                   frente a A − 2·b·tf + (tw + 2r)·tf de 6.2.6(3)).
      carril       Av = ea · (h − ep): el alma y la cabeza, sin el patín.
 
-   Interacción (EN 1993-1-1 6.2.8, EN 1993-5 5.2.2(9)): si VEd >
-   0,5·Vb,Rd, el momento resistente se reduce a (1 − ρ)·Mc,Rd con
-   ρ = (2·VEd/Vb,Rd − 1)². Se comprueba punto a punto a lo largo de
+   Interacción (EN 1993-1-1 6.2.8(3) y (5), EN 1993-5 5.2.2(9)): si
+   VEd > 0,5·Vb,Rd, el límite elástico se reduce a (1 − ρ)·fy SOLO EN
+   EL ÁREA DE CORTANTE (el alma), con ρ = (2·VEd/Vb,Rd − 1)²; las alas
+   siguen enteras. El momento resistente queda (1 − ρ·fAlma)·Mc,Rd,
+   con fAlma la parte del módulo que aporta el alma:
+     perfil I/H   almas·tw·hw³/(6·h) frente a Wy (módulo elástico del
+                  alma, coherente con σ = M/W)
+     tablestaca   tw·hw²/(4·sen α) por alma (el término ρ·Av²/(4·tw·sen α)
+                  de EN 1993-5 5.2.2(9)), por metro, frente a W
+     carril       ea·sw²/4 frente a W
+   3.13.11: hasta la 3.13.10 se reducía la sección entera, (1 − ρ)·Mc,Rd,
+   y un perfil mayor podía salir peor que uno menor (HEB 280 al 314 %
+   con la HEB 260 al 106 %). Se comprueba punto a punto a lo largo de
    la ley, porque el momento y el cortante máximos no coinciden.
    ============================================================ */
 
@@ -59,31 +72,47 @@ export function espesoresTablestaca(t) {
 }
 
 /** Resistencia a cortante de una tablestaca, en kN por metro de pantalla. */
+/** Almas por pila: 2 en las U, 1 en las Z y en lo demás (del lado seguro). */
+export function almasTablestaca(t) {
+  const txt = [t.fam, t.serie, t.nom].map(x => String(x || '')).join(' ');
+  if (/\bA?Z|Zeta/i.test(txt)) return 1;
+  return /\b(PU|GU|Larssen|Omega|U)\b|\bPU|\bGU/i.test(txt) ? 2 : 1;
+}
+
 export function vRdTablestaca(t, fy, sadm) {
   const { tf, tw, estimado } = espesoresTablestaca(t);
   const hw = Math.max(t.h - tf, 0.5 * t.h);
-  const Av = tw * hw * 1000 / t.b;                         // mm²/m
+  const nAlmas = almasTablestaca(t);
+  const Av = nAlmas * tw * hw * 1000 / t.b;                // mm²/m
   const k = factorAlma(hw / SEN_ALMA, tw, fy);
-  return { VRd: Av * k * sadm / 1000, Av, tf, tw, estimado,
+  /* módulo del alma por metro (mm³/m) frente a W (cm³/m) */
+  const fAlma = Math.min(1, nAlmas * (tw * hw * hw / (4 * SEN_ALMA)) * (1000 / t.b) / (t.W * 1000)) || 1;
+  return { VRd: Av * k * sadm / 1000, Av, tf, tw, estimado, fAlma, nAlmas,
            abolla: k < 1 / Math.sqrt(3) - 1e-9, k };
 }
 
 /** Resistencia a cortante de un elemento discreto (perfil I/H o carril), en kN por elemento. */
 export function vRdElemento(c, fy, sadm) {
-  let Av, estimado = false, sw, t;
+  let Av, estimado = false, sw, t, Walma;
   if (c.familia === 'carril') {
     const ea = c.ea > 0 ? c.ea : (estimado = true, 0.10 * c.h);
     const ep = c.ep > 0 ? c.ep : (estimado = true, 0.09 * c.h);
     Av = ea * (c.h - ep); sw = c.h - ep; t = ea;
+    Walma = ea * sw * sw / 4;
   } else {
     const tw = c.tw > 0 ? c.tw : (estimado = true, 0.03 * c.h + 2);
     const tf = c.tf > 0 ? c.tf : (estimado = true, 0.05 * c.h + 3);
     const almas = c.almas > 0 ? c.almas : 1;
     sw = c.h - 2 * tf; t = tw;
     Av = almas * sw * tw;
+    Walma = almas * tw * sw ** 3 / (6 * c.h);
   }
   const k = factorAlma(sw, t, fy);
-  return { VRd: Av * k * sadm / 1000, Av, estimado, abolla: k < 1 / Math.sqrt(3) - 1e-9, k };
+  const W = c.Wy > 0 ? c.Wy : c.W;                                    // cm³
+  const fAlma = W > 0 ? Math.min(1, Walma / (W * 1000)) : 1;
+  /* fracción del área que es alma, para el axil de la viga (cm² → mm²) */
+  const fArea = c.A > 0 ? Math.min(1, Av / (c.A * 100)) : 1;
+  return { VRd: Av * k * sadm / 1000, Av, estimado, abolla: k < 1 / Math.sqrt(3) - 1e-9, k, fAlma, fArea };
 }
 
 /**
@@ -99,7 +128,7 @@ export function vRdElemento(c, fy, sadm) {
  * @param MRd    momento resistente (misma unidad que escala·M)
  * @param escala 1 por metro; s (m) para un elemento discreto
  */
-export function comprobarLey(E, VRd, MRd, escala = 1) {
+export function comprobarLey(E, VRd, MRd, escala = 1, fAlma = 1) {
   const zs = (E && E.zs) || [], Ms = (E && E.Ms) || [];
   const Vs = E && Array.isArray(E.Vs) && E.Vs.length === Ms.length ? E.Vs : null;
   const n = Math.min(zs.length, Ms.length);
@@ -115,7 +144,7 @@ export function comprobarLey(E, VRd, MRd, escala = 1) {
     /* con VEd ≥ Vb,Rd la sección ya no cumple por cortante: ρ se acota en 1 y el uso de
        la interacción es el del cortante (sin esto, (1 − ρ) ≤ 0 daba usos absurdos) */
     const rho = V > 0.5 * VRd ? Math.min(1, (2 * V / VRd - 1) ** 2) : 0;
-    const uso = rho <= 0 ? 0 : V >= VRd ? V / VRd : M / ((1 - rho) * MRd);
+    const uso = rho <= 0 ? 0 : V >= VRd ? V / VRd : M / ((1 - rho * fAlma) * MRd);
     if (rho > 0 && (!peor || uso > peor.uso)) peor = { z: (zs[i] + zs[i - 1]) / 2, V, M, rho, uso };
   }
   const usoV = Vmax / VRd;
@@ -123,14 +152,27 @@ export function comprobarLey(E, VRd, MRd, escala = 1) {
   return { VEd: Vmax, zV, VRd, usoV, interaccion: peor, cumple, exacto: !!Vs };
 }
 
-/** Cortante en la viga de reparto del anillo: el mayor del pórtico frente a Vb,Rd. */
-export function comprobarViga(v, VEd, fy, sadm, s) {
+/**
+ * Cortante en la viga de reparto del anillo, punto a punto: en cada nudo su cortante
+ * (el mayor de las barras que llegan) y su tensión de flexión y de axil, con el límite
+ * elástico reducido solo en el alma (fAlma para la flexión, fArea para el axil).
+ * @param puntos [{V, sM, sN}] con V en kN y tensiones en MPa
+ */
+export function comprobarViga(v, puntos, fy, sadm) {
   const R = vRdElemento(v, fy, sadm);
-  const usoV = VEd / Math.max(R.VRd, 1e-9);
-  const rho = VEd > 0.5 * R.VRd ? Math.min(1, (2 * usoV - 1) ** 2) : 0;
-  /* del lado seguro: la reducción se aplica a la tensión pésima del anillo; con
-     VEd ≥ Vb,Rd manda el cortante (ρ acotado en 1, ver comprobarLey) */
-  const usoMV = rho <= 0 ? 0 : usoV >= 1 ? usoV : s / ((1 - rho) * sadm);
-  return { ...R, VEd, usoV, rho, usoMV,
+  const VRd = Math.max(R.VRd, 1e-9);
+  let VEd = 0, peor = null;
+  (puntos || []).forEach(p => {
+    const V = Math.abs(p.V || 0);
+    VEd = Math.max(VEd, V);
+    const rho = V > 0.5 * VRd ? Math.min(1, (2 * V / VRd - 1) ** 2) : 0;
+    if (rho <= 0) return;
+    const uso = V >= VRd ? V / VRd
+      : (p.sM / (1 - rho * R.fAlma) + p.sN / (1 - rho * R.fArea)) / sadm;
+    if (!peor || uso > peor.uso) peor = { ...p, V, rho, uso };
+  });
+  const usoV = VEd / VRd;
+  const usoMV = peor ? peor.uso : 0;
+  return { ...R, VEd, usoV, rho: peor ? peor.rho : 0, usoMV, punto: peor,
            cumple: VEd <= R.VRd * 1.001 && usoMV <= 1.001 };
 }

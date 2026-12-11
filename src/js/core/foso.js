@@ -267,7 +267,10 @@ function resolverNivel(m, B, L, q, cfg) {
     /* 3.13.10: solo en la variante de pruebas (variante.js); en producción, la viga se
        comprueba a flexión y axil como hasta la 3.13.6 */
     const cortante = opciones.cortanteVigas
-      ? comprobarViga(v, nudos.reduce((a, n) => Math.max(a, n.V || 0, n.Vfin || 0), 0), fy, sadm, p.s) : null;
+      ? comprobarViga(v, nudos.map(x => {
+          const chi = x.N > 0 ? chiPandeo((x.tramo * 100 / iy) / lambda1) : 1;
+          return { V: Math.max(x.V || 0, x.Vfin || 0), sM: x.M * 1000 / v.Wy, sN: Math.abs(x.N) * 10 / (chi * v.A) };
+        }), fy, sadm) : null;
     return { viga: v, sM: p.sM, sN: p.sN, s: p.s, chi: p.chi, sadm,
              cumple: p.s <= sadm * 1.001 && (!cortante || cortante.cumple),
              aprov: cortante ? Math.max(p.s / sadm, cortante.usoV, cortante.usoMV) : p.s / sadm, cortante,

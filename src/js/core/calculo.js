@@ -384,11 +384,13 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
   const zs = [], Ms = [], ps = [], v = [], Vs = [];
   for (let i = 0; i < nn; i++) {
     if (i > 0) M += V * le[i - 1];
+    /* Vs[i]: el cortante del tramo (i − 1) → i, el que da la pendiente entre Ms[i − 1] y
+       Ms[i]: así cortante y momento son del mismo tramo (3.13.11; antes iba un tramo
+       adelantado y en un apoyo se juntaba el cortante de un lado con el momento del otro) */
+    zs.push(zn[i]); Ms.push(M); ps.push(pe[i]); v.push(y[i] * 1000); Vs.push(i > 0 ? V : 0);
     V -= reac[i];
     V += pe[i] * trib[i];
     if (Math.abs(M) > Math.abs(Mmax)) { Mmax = M; zMmax = zn[i]; }
-    /* Vs[i]: el cortante del tramo i → i+1 del modelo (tras la reacción y la carga del nudo) */
-    zs.push(zn[i]); Ms.push(M); ps.push(pe[i]); v.push(y[i] * 1000); Vs.push(i < nn - 1 ? V : 0);
     if (i < nn - 1) VmaxW = Math.max(VmaxW, Math.abs(V));
   }
   let vMax = 0, zvMax = 0;
@@ -642,7 +644,8 @@ export function capacidad(t, grado, sadmT, gM) {
 export function aguantaTablestaca(t, E, inp, sadmT) {
   const cap = capacidad(t, inp.grado, sadmT, inp.gM);
   if (cap.M < E.Mmax) return false;
-  return comprobarLey(E, vRdTablestaca(t, inp.fyT, sadmT).VRd, cap.M).cumple;
+  const VT = vRdTablestaca(t, inp.fyT, sadmT);
+  return comprobarLey(E, VT.VRd, cap.M, 1, VT.fAlma).cumple;
 }
 
 /* ============================================================
@@ -726,14 +729,14 @@ export function fDiscreto(inp, c, s) {
  */
 export function separacionDiscreto(c, inp, sadmC, analiza, fDe) {
   const cap = c.W * sadmC / 1000;
-  const VRd = vRdElemento(c, inp.fyC, sadmC).VRd;          // kN por elemento (3.13.7)
+  const VE = vRdElemento(c, inp.fyC, sadmC), VRd = VE.VRd;   // kN por elemento (3.13.7)
   const ev = s => {
     const A = analiza(s);
     if (!A) return null;
     const E = aValorDeCalculo(A.E, inp.gAccion);
     return { s, D: A.D, L: inp.H + A.D, M: E.Mmax * s, Mm: E.Mmax, f: fDe(s), E };
   };
-  const aguanta = r => !!r && r.M <= cap * 1.0005 && comprobarLey(r.E, VRd, cap, r.s).cumple;
+  const aguanta = r => !!r && r.M <= cap * 1.0005 && comprobarLey(r.E, VRd, cap, r.s, VE.fAlma).cumple;
   const sMin = 0.30, sMax = Math.max(+inp.sMaxAdm || sMin, sMin);
   let lo = ev(sMin);
   if (!lo || !aguanta(lo)) return lo;
@@ -1107,7 +1110,7 @@ export function chequeos(R) {
  * a Vb,Rd, y la interacción con el momento cuando VEd > 0,5·Vb,Rd (cortante.js).
  */
 function lineaCortante(nombre, E, V, MRd, escala, u, EX, detalle) {
-  const C = comprobarLey(E, V.VRd, MRd, escala);
+  const C = comprobarLey(E, V.VRd, MRd, escala, V.fAlma);
   const f1 = x => x.toFixed(1).replace('.', ',');
   /* sin ley válida no hay resultado, y no se da por bueno */
   if (C.noResuelto) return { g: 'elemento', c: nombre, ok: false, noResuelto: true,
@@ -1118,12 +1121,12 @@ function lineaCortante(nombre, E, V, MRd, escala, u, EX, detalle) {
   const inter = C.usoV > 1.001
     ? '; el cortante supera la resistencia de la sección'
     : C.interaccion
-    ? '; con VEd > 0,5·Vb,Rd el momento resistente baja un ' + Math.round(100 * C.interaccion.rho) + ' % (ρ) y queda al '
+    ? '; con VEd > 0,5·Vb,Rd el alma pierde un ' + Math.round(100 * C.interaccion.rho) + ' % (ρ) de su límite elástico y la sección queda al '
       + Math.round(100 * C.interaccion.uso) + ' % a ' + f1(C.interaccion.z).replace('.', ',') + ' m'
     : '; VEd ≤ 0,5·Vb,Rd, el momento resistente no se reduce';
   return { g: 'elemento', c: nombre,
     v: 'VEd = ' + tV + u + ' frente a Vb,Rd = ' + tR + u + ' (' + pct + ' %)' + inter,
-    e: 'VEd ≤ Vb,Rd' + (C.interaccion ? '; MEd ≤ (1 − ρ)·Mc,Rd' : ''), ok: C.cumple,
+    e: 'VEd ≤ Vb,Rd' + (C.interaccion ? '; MEd ≤ Mv,Rd (alma con (1 − ρ)·fy)' : ''), ok: C.cumple,
     n: 'UNE-EN 1993-5:2008, 5.2.2 · UNE-EN 1993-1-1, 6.2.6 y 6.2.8'
       + (V.abolla ? ' · alma esbelta: abolladura por cortante, UNE-EN 1993-1-3, 6.1.5' : '')
       + ' · VEd, el mayor cortante de la ley de cálculo, en torno a ' + f1(C.zV) + ' m · ' + detalle };
@@ -1209,7 +1212,7 @@ export function dictamen(R) {
     if (tab.perfil) {
       const VT = vRdTablestaca(tab.perfil, inp.fyT, inp.fyT / inp.gM);
       L.push(lineaCortante('Cortante de la tablestaca', tab.E, VT, tab.cap.M, 1, ' kN/m', EX,
-        'Av = tw·(h − tf)·1000/b con tw = ' + f1(VT.tw) + ' mm y tf = ' + f1(VT.tf) + ' mm'
+        'Av = ' + (VT.nAlmas > 1 ? VT.nAlmas + '·' : '') + 'tw·(h − tf)·1000/b (' + (VT.nAlmas > 1 ? 'dos almas por pila, perfil en U' : 'un alma por pila') + ') con tw = ' + f1(VT.tw) + ' mm y tf = ' + f1(VT.tf) + ' mm'
         + (VT.estimado ? ' ESTIMADOS (el catálogo no da los espesores: conviene la ficha del fabricante)' : '')));
     }
   }

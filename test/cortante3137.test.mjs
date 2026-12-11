@@ -3,7 +3,7 @@
    largo de la ley, catálogos con espesores, línea de verificación y su referencia. */
 import { cargarFabrica } from './catalogos-prueba.mjs';
 cargarFabrica();
-import { factorAlma, espesoresTablestaca, vRdTablestaca, vRdElemento, comprobarLey, comprobarViga } from '../src/js/core/cortante.js';
+import { factorAlma, espesoresTablestaca, vRdTablestaca, vRdElemento, comprobarLey, comprobarViga, almasTablestaca } from '../src/js/core/cortante.js';
 import { PERFILES, VIGAS } from '../src/js/core/catalogos.js';
 import * as P from '../src/js/core/proyecto.js';
 import { calcular } from '../src/js/core/calculo.js';
@@ -42,9 +42,9 @@ const rho = (2 * 100 / 150 - 1) ** 2;
 ok(c2.interaccion && cerca(c2.interaccion.rho, rho) && c2.interaccion.uso > 1 && !c2.cumple, 'VEd > 0,5·VRd: M ≤ (1 − ρ)·MRd falla');
 ok(comprobarLey(E, 90, 1e9).cumple === false, 'VEd > VRd no cumple');
 ok(cerca(comprobarLey(E, 400, 1000, 2).VEd, 200), 'elemento discreto: por la separación');
-ok(comprobarViga(heb, 10, 275, sadm, 100).cumple && !comprobarViga(heb, 80, 275, sadm, 100).cumple, 'viga: cumple y no cumple');
+ok(comprobarViga(heb, [{ V: 10, sM: 80, sN: 20 }], 275, sadm).cumple && !comprobarViga(heb, [{ V: 80, sM: 80, sN: 20 }], 275, sadm).cumple, 'viga: cumple y no cumple');
 
-const cv = comprobarViga(heb, 80, 275, sadm, 247);
+const cv = comprobarViga(heb, [{ V: 80, sM: 200, sN: 47 }], 275, sadm);
 ok(cv.rho <= 1 && cerca(cv.usoMV, cv.usoV) && cv.usoMV < 2 && !cv.cumple, 'VEd > Vb,Rd: ρ acotado y uso finito (antes daba 10¹³ %)');
 const c3 = comprobarLey(E, 90, 320);
 ok(c3.interaccion.rho <= 1 && c3.interaccion.uso < 2 && !c3.cumple, 'ley con VEd > Vb,Rd: uso finito');
@@ -71,5 +71,25 @@ const Rv = calcular(P.modeloPorDefecto());
 const lv = Rv.dic.R.find(l => l.c === 'Cortante de la tablestaca');
 const vmod = Rv.gob.tab.E.Vmax;
 ok(vmod > 0 && lv.v.includes(String(Math.round(vmod * 10) / 10).replace('.', ',')), 'voladizo: el VEd de la nota es el máximo exacto del modelo (' + vmod.toFixed(1) + ' kN/m)');
+/* 3.13.11 · la interacción reduce solo el alma */
+const heb280 = { nom: 'HEB 280', h: 280, b: 280, tw: 10.5, tf: 18, A: 131.4, Wy: 1376 };
+const RH = vRdElemento(heb280, 275, 275 / 1.05);
+ok(RH.fAlma > 0.05 && RH.fAlma < 0.12, 'HEB 280: el alma aporta un ' + (100 * RH.fAlma).toFixed(1) + ' % del módulo');
+const Ei = { zs: [0, 1], Ms: [0, 100], Vs: [0, 0.875 * 400] };        // ρ = 0,5625
+const ci = comprobarLey(Ei, 400, 200, 1, 0.1);
+ok(cerca(ci.interaccion.uso, 100 / ((1 - 0.5625 * 0.1) * 200)), 'MEd/((1 − ρ·fAlma)·Mc,Rd) y no MEd/((1 − ρ)·Mc,Rd)');
+/* 3.13.11 · almas por pila: U dos, Z una, dudosas una */
+ok(almasTablestaca({ fam: 'PU', nom: 'PU 18' }) === 2 && almasTablestaca({ fam: 'GU', nom: 'GU 6N' }) === 2
+  && almasTablestaca({ fam: 'Larssen', nom: 'Larssen 603' }) === 2 && almasTablestaca({ fam: 'Omega', nom: 'Omega 2' }) === 2, 'U: dos almas por pila');
+ok(almasTablestaca({ fam: 'AZ', nom: 'AZ 18' }) === 1 && almasTablestaca({ fam: 'Zeta', nom: 'Z 1' }) === 1
+  && almasTablestaca({ fam: 'KL Ischebeck', nom: 'KL III' }) === 1 && almasTablestaca({ fam: 'Chapa KANALA', nom: 'KD VI/6' }) === 1, 'Z y dudosas: una');
+const pu = { fam: 'PU', nom: 'PU 18', h: 430, b: 600, W: 1800, tf: 11.2, tw: 9 };
+ok(cerca(vRdTablestaca(pu, 355, 355).Av, 2 * 9 * (430 - 11.2) * 1000 / 600), 'PU 18: Av = 2·tw·(h − tf)·1000/b');
+/* 3.13.11 · pared con apoyo (Winkler): el cortante de cada tramo es el de su pendiente */
+{ const m = P.modeloPorDefecto(); m.geom.H = 6; m.geom.apoyos = [{ z: 0.5, tipo: 'codal', k: 50000 }];
+  const Ew = calcular(m).gob.tab.E; let mal = 0;
+  for (let i = 1; i < Ew.zs.length; i++) { const d = (Ew.Ms[i] - Ew.Ms[i - 1]) / (Ew.zs[i] - Ew.zs[i - 1]);
+    if (Math.abs(Math.abs(d) - Math.abs(Ew.Vs[i])) > 0.05 * Math.max(1, Math.abs(d))) mal++; }
+  ok(mal === 0, 'Winkler: cortante y momento del mismo tramo (' + mal + ' tramos desfasados)'); }
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 if (fallos) process.exit(1);

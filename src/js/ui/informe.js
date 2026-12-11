@@ -690,7 +690,7 @@ function recintoVariosNiveles(F, m) {
         + ' MPa · χ = ' + f2(v.chi)],
       ...((v.cortante) ? [['Cortante VEd / Vb,Rd', pareja(v.cortante.VEd, v.cortante.VRd, v.cortante.usoV <= 1.001, 1).join(' kN frente a ')
         + ' kN (' + f0(100 * v.cortante.usoV) + ' %) · Av = ' + (v.viga.almas > 1 ? v.viga.almas + '·' : '') + '(h − 2·tf)·tw = ' + f0(v.cortante.Av) + ' mm²'
-        + (v.cortante.rho > 0 ? ' · ρ = ' + f2(v.cortante.rho) + ', momento resistente reducido' : ' · sin reducción del momento (VEd ≤ 0,5·Vb,Rd)')]] : []),
+        + (v.cortante.rho > 0 ? ' · ρ = ' + f2(v.cortante.rho) + ', límite elástico del alma reducido a (1 − ρ)·fy' : ' · sin reducción del momento (VEd ≤ 0,5·Vb,Rd)')]] : []),
       ['Aprovechamiento', f0(100 * v.aprov) + ' % · ' + (v.cumple ? 'CUMPLE' : 'NO CUMPLE')],
       ['Acero del anillo', f2(x.acero) + ' t'],
     ]);
@@ -777,7 +777,7 @@ function recintoUnNivel(F, m) {
     ['Tensión total', f1(v.s) + ' MPa frente a ' + f1(v.sadm) + ' MPa admisibles'],
     ...((v.cortante) ? [['Cortante VEd / Vb,Rd', pareja(v.cortante.VEd, v.cortante.VRd, v.cortante.usoV <= 1.001, 1).join(' kN frente a ')
         + ' kN (' + f0(100 * v.cortante.usoV) + ' %) · Av = ' + (v.viga.almas > 1 ? v.viga.almas + '·' : '') + '(h − 2·tf)·tw = ' + f0(v.cortante.Av) + ' mm²'
-        + (v.cortante.rho > 0 ? ' · ρ = ' + f2(v.cortante.rho) + ', momento resistente reducido' : ' · sin reducción del momento (VEd ≤ 0,5·Vb,Rd)')]] : []),
+        + (v.cortante.rho > 0 ? ' · ρ = ' + f2(v.cortante.rho) + ', límite elástico del alma reducido a (1 − ρ)·fy' : ' · sin reducción del momento (VEd ≤ 0,5·Vb,Rd)')]] : []),
     ['Aprovechamiento', f0(100 * v.aprov) + ' %'],
     ['Veredicto', v.cumple ? 'CUMPLE' : 'NO CUMPLE'],
     ['Acero del anillo', f2(F.acero) + ' t'],
