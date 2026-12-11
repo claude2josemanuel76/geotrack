@@ -450,6 +450,16 @@ export function repartoTributario(P, inp, rotula = false) {
  *   tolerancia |F(FS) − FS| (1e-4) y si se devuelven las rebanadas (para comprobarlo aparte)
  * @returns {object|null}  {FS, …, convergido, iteraciones, residuo}; null si el círculo no es válido
  */
+/* GT2-17: la tensión vertical a una profundidad; por debajo del perfil calculado se sigue con
+   el gradiente del último tramo (el peso de la capa más honda) en vez de quedarse constante,
+   para que el FS de un círculo no dependa de hasta dónde llega el perfil */
+export function tensionEn(st, n, z) {
+  const i = Math.round(z / DZ);
+  if (i <= 0) return st[0];
+  if (i < n) return st[i];
+  const g = n > 1 ? (st[n - 1] - st[n - 2]) / DZ : 0;
+  return st[n - 1] + g * (z - (n - 1) * DZ);
+}
 export function bishopFS(inp, estratos, P, xc, yc, R, ns, o = {}) {
   const maxIt = o.maxIt || 200, tol = o.tol || 1e-4;
   const H = inp.H;
@@ -466,8 +476,7 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns, o = {}) {
     if (ysup - yb <= 0.01) continue;
     /* detrás del muro, el terreno por encima de la coronación pesa sobre la
        rebanada (su resistencia no se cuenta: del lado de la seguridad) */
-    const idx = Math.min(Math.max(Math.round(zb / DZ), 0), P.n - 1);
-    const W = bw * (x < 0 ? P.stR[idx] + (inp.gT || 0) * alturaTerreno(inp.terreno, -x) : P.stE[idx]);
+    const W = bw * (x < 0 ? tensionEn(P.stR, P.n, zb) + (inp.gT || 0) * alturaTerreno(inp.terreno, -x) : tensionEn(P.stE, P.n, zb));
     const Lz = estratoEn(estratos, zb);
     const und = (P.fase === 'CP' && Lz.dr === 'coh' && Lz.cu > 0);
     const c = und ? Lz.cu : Lz.c, ph = und ? 0 : Lz.phi;
