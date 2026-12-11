@@ -1889,7 +1889,14 @@ function calcularUna(m, opciones = {}) {
   /* «Viable» solo quiere decir que se encontró equilibrio. Para elegir hay que
      exigir además que la sección del carril aguante el momento con la separación
      adoptada; si ninguno lo consigue se propone el más ligero y se avisa. */
-  const aguanta = x => x.viable && x.M <= x.c.W * sadmC / 1000 * 1.001;
+  /* GT2-11: aguantar es a flexión y a cortante (con su interacción); antes solo a flexión y se
+     adoptaba un elemento que no pasaba a cortante aunque hubiera otro que sí */
+  const cortaBien = x => {
+    if (!x.E) return true;
+    const VE = vRdElemento(x.c, inp.fyC, sadmC);
+    return comprobarLey(x.E, VE.VRd, x.c.W * sadmC / 1000, x.s, VE.fAlma).cumple;
+  };
+  const aguanta = x => x.viable && x.M <= x.c.W * sadmC / 1000 * 1.001 && cortaBien(x);
   const porPeso = (a, b) => a.kgTot - b.kgTot;
   const viables = gob.carriles.filter(x => x.viable).sort(porPeso);
   const aptos = gob.carriles.filter(aguanta).sort(porPeso);
@@ -1898,7 +1905,7 @@ function calcularUna(m, opciones = {}) {
     const sV = Math.max(+Vf.s || 0, 0.30), Dv = +Vf.L - inp.H;
     const cat = carrilSel ? [carrilSel] : discretosDe(inp.familia);
     const ev = cat.map(c => verificarDiscreto(c, A, inp, estratos, sV, Dv));
-    const pasa = x => x.verif.equilibrio && x.verif.Dnec <= Dv + 0.005 && x.M <= x.c.W * sadmC / 1000 * 1.001;
+    const pasa = x => x.verif.equilibrio && x.verif.Dnec <= Dv + 0.005 && x.M <= x.c.W * sadmC / 1000 * 1.001 && cortaBien(x);
     mj = carrilSel ? ev[0] : (ev.filter(pasa).sort(porPeso)[0] || ev.sort((a, b) => a.c.W - b.c.W)[ev.length - 1]);
     /* con los criterios de GEO5, el FS del voladizo con el perfil del elemento discreto;
        en las ancladas GEO5 no tiene FS */
