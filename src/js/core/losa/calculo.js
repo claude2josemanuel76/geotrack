@@ -19,7 +19,7 @@ import { hormigon, acero, ambiente, cuantiasMinimas } from '../muro/materiales.j
 import { cortanteSinArmadura } from '../muro/seccion.js';
 import { ARMADO_CTE } from '../muro/calculo.js';
 import { generarMalla, dentroDeLosa, areaLosa, cajaLosa, poligonoDe } from './malla.js';
-import { calcularPlaca, sistemaPlaca, camposPlaca, localizar, esfuerzosEn } from './placa.js';
+import { calcularPlaca, sistemaPlaca, camposPlaca, localizar, esfuerzosEn, memoriaPlaca, LIMITE_MEMORIA_LOSA } from './placa.js';
 import { parametrosDelPerfil, balastoDePlaca, categoriaExplanada, EXPLANADAS, estratoA,
          hundimientoLosa, GW } from './subsuelo.js';
 import { woodArmer, armarLosa, punzonamiento, cantoUtil, CAPAS, ESQUEMAS } from './armado.js';
@@ -304,7 +304,25 @@ function calcularConCanto(m, op = {}) {
   const pilotes = (S.pilotes || []).filter(p => isFinite(+p.x) && isFinite(+p.y) && +p.K > 0)
     .map((p, i) => ({ i, x: +p.x, y: +p.y, D: v(p.D, 0.6, `pilote ${i + 1}.D`), K: +p.K, Radm: v(p.Radm, 0, `pilote ${i + 1}.Radm`, { cero: true }) }));
   avisos.push(...avisosSustitucion(sustM.filter(r => r.campo.startsWith('pilote'))));
+  /* GT2-42: antes de mallar, una estimación con la rejilla regular de la caja (sin el afinado),
+     que solo frena mallas desorbitadas (más de 4 veces el límite: en una planta en L o con huecos
+     sobrestima); con la malla hecha, la de verdad decide. Si no cabe se dice, con la malla que cabría */
+  const mallaPedida = Math.max(+g.malla || 0.5, 0.1), cj = cajaLosa(g);
+  const rechazar = bytes => {
+    const prop = Math.ceil(mallaPedida * Math.cbrt(bytes / LIMITE_MEMORIA_LOSA) * 20) / 20;
+    const e = new Error(`La malla de ${f2(mallaPedida)} m en una losa de ${f2(cj.x1 - cj.x0)} × ${f2(cj.y1 - cj.y0)} m pediría unos `
+      + `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB de memoria y el límite es ${(LIMITE_MEMORIA_LOSA / 1e9).toFixed(1).replace('.', ',')} GB: `
+      + `usa una malla de ${f2(prop)} m o mayor.`);
+    e.codigo = 'MEMORIA'; e.mallaPropuesta = prop;
+    throw e;
+  };
+  {
+    const nx = Math.ceil((cj.x1 - cj.x0) / mallaPedida) + 1, ny = Math.ceil((cj.y1 - cj.y0) / mallaPedida) + 1;
+    const cota = 3 * 8 * 4 * nx * ny * (4 * (Math.min(nx, ny) + 1) + 4);
+    if (cota > 4 * LIMITE_MEMORIA_LOSA) rechazar(cota);
+  }
   const malla = generarMalla(g, m.cargas, { pilotes });
+  { const mem = memoriaPlaca(malla); if (mem.bytes > LIMITE_MEMORIA_LOSA) rechazar(mem.bytes); }
   const A = areaLosa(g), caja = cajaLosa(g);
   const pil = m.cargas.pilares || [];
 

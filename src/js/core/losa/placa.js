@@ -273,6 +273,18 @@ class Banda {
  * tres combinaciones de la losa y cada posición de un vehículo comparten el
  * mismo sistema: si la zona apoyada coincide, la factorización también.
  */
+/**
+ * GT2-42 · Memoria que pedirá el sistema de la placa antes de montarlo: la matriz en banda
+ * (4 grados por nodo) y, como poco, dos copias más (la factorizada y la de otra zona apoyada
+ * o del tráfico). Por encima de LIMITE_MEMORIA_LOSA el cálculo se rechaza con un mensaje.
+ */
+export const LIMITE_MEMORIA_LOSA = 1.5e9;          // bytes
+export function memoriaPlaca(malla) {
+  let bwN = 0;
+  for (const e of malla.elementos) bwN = Math.max(bwN, Math.max(...e.n) - Math.min(...e.n));
+  const n = 4 * malla.nodos.length, bw = 4 * bwN + 3;
+  return { n, bw, bytes: 3 * 8 * n * (bw + 1) };
+}
 export function sistemaPlaca(malla, o) {
   const { nodos, elementos } = malla;
   const nn = nodos.length, n = 4 * nn;
