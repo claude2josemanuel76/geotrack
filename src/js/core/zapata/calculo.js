@@ -501,11 +501,15 @@ export function armarZapata(m, dims, EX) {
   /* barras: las dos direcciones a una misma separación, gana la pareja con menos acero */
   const phiCanto = 16;
   const dX0 = h - rec - phiCanto / 2000, dY0 = h - rec - 1.5 * phiCanto / 1000;
-  const X = dir(dX0, L, cx, vx, 'x');
-  const Y = corrida ? null : dir(dY0, B, cy, vy, 'y');
+  let X = dir(dX0, L, cx, vx, 'x');
+  let Y = corrida ? null : dir(dY0, B, cy, vy, 'y');
   /* ¿cabe el anclaje con patilla de φ a separación s entre la cara del pilar y el borde? */
   const cabe = (D, p, s) => anclajeConPatilla(p, mat.H, mat.A, true, Math.min(D.AsCalc / areaPorMetro(p, s), 1)) / 1000
     <= D.vuelo - rec + 1e-9;
+  /* GT2-30: se eligen barras con el canto útil supuesto (Ø16) y, con las elegidas, se rehacen
+     las dos direcciones con su canto útil real (As, anclaje y cortante a un canto) hasta que la
+     elección no cambia; antes la armadura necesaria se quedaba con el canto supuesto */
+  const elegir = () => {
   let mejor = null;
   for (const anclado of [true, false]) {
     for (const s of SEPARACIONES.filter(x => x >= 10 && x <= 30)) {
@@ -519,7 +523,26 @@ export function armarZapata(m, dims, EX) {
     }
     if (mejor) break;                                      // sin anclaje que quepa, la más ligera, y lo dirá la comprobación
   }
+  return mejor;
+  };
+  let mejor = elegir();
+  for (let it = 0; it < 4 && mejor; it++) {
+    const dX = h - rec - mejor.px / 2000, dY = h - rec - mejor.px / 1000 - mejor.py / 2000;
+    if (Math.abs(dX - X.d) < 1e-9 && (!Y || Math.abs(dY - Y.d) < 1e-9)) break;
+    X = dir(dX, L, cx, vx, 'x');
+    if (Y) Y = dir(dY, B, cy, vy, 'y');
+    const otra = elegir();
+    if (!otra) break;
+    if (otra.px === mejor.px && otra.py === mejor.py && otra.s === mejor.s) { mejor = otra; break; }
+    mejor = otra;
+  }
   if (!mejor) return { ok: false, motivo: 'no hay barras que den la armadura necesaria', rigida, X, Y };
+  /* la comprobación, siempre con el canto útil de las barras dispuestas */
+  {
+    const dX = h - rec - mejor.px / 2000, dY = h - rec - mejor.px / 1000 - mejor.py / 2000;
+    if (Math.abs(dX - X.d) > 1e-9) X = dir(dX, L, cx, vx, 'x');
+    if (Y && Math.abs(dY - Y.d) > 1e-9) Y = dir(dY, B, cy, vy, 'y');
+  }
   const barrasX = { phi: mejor.px, s: mejor.s, As: areaPorMetro(mejor.px, mejor.s) };
   const barrasY = { phi: mejor.py, s: mejor.s, As: areaPorMetro(mejor.py, mejor.s) };
   /* cantos útiles reales: x abajo, y encima */
