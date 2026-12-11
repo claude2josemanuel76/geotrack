@@ -173,6 +173,12 @@ export function migrar(p) {
     if (!f) throw new Error('No existe migración desde el esquema ' + v);
     p = f(p); v++;
   }
+  /* GT2-02: listas significativas con otra forma: error, no se cambian por una vacía
+     (unos apoyos perdidos convierten la pantalla en un voladizo) */
+  if (p.geom && p.geom.apoyos != null && !Array.isArray(p.geom.apoyos))
+    throw new Error('Los apoyos del proyecto no son una lista: el archivo está dañado.');
+  if (p.foso && p.foso.niveles != null && !Array.isArray(p.foso.niveles))
+    throw new Error('Los niveles de arriostramiento del foso no son una lista: el archivo está dañado.');
   const base = modeloPorDefecto();
   const out = {
     ...base, ...p, esquema: ESQUEMA,
@@ -204,8 +210,11 @@ export function migrar(p) {
 export function validar(m) {
   const err = [];
   const foso = m.tipo === 'foso';
-  if (!(m.geom.H > 0)) err.push('La altura libre H debe ser mayor que cero.');
-  if (!foso && !(m.geom.Lm > 0)) err.push('La longitud de pantalla debe ser mayor que cero.');
+  /* GT2-02: los datos geométricos, números finitos (la interfaz los guarda como número);
+     un texto o un infinito no se convierten en silencio */
+  const num = x => typeof x === 'number' && Number.isFinite(x);
+  if (!num(m.geom.H) || !(m.geom.H > 0)) err.push('La altura libre H debe ser un número mayor que cero.');
+  if (!foso && (!num(m.geom.Lm) || !(m.geom.Lm > 0))) err.push('La longitud de pantalla debe ser un número mayor que cero.');
   /* GT-22: esquema común de los estratos */
   err.push(...validarEstratos(m.estratos, ['e', 'g', 'gs', 'phi', 'c', 'N', 'dd', 'kh'], { cuCoh: true }));
   (m.estratos || []).forEach((s, i) => { if (s && s.dr === undefined) err.push(`Estrato ${i + 1}: comportamiento no definido.`); });
@@ -215,12 +224,12 @@ export function validar(m) {
     if (m.acero && m.acero.elemento !== 'tablestaca' && !(+V.s >= 0.30))
       err.push('Verificación: la separación entre elementos debe ser de 0,30 m o más.');
   }
-  const esp = m.estratos.reduce((a, s) => a + (+s.e || 0), 0);
+  const esp = m.estratos.reduce((a, s) => a + ((s && +s.e) || 0), 0);
   if (esp < m.geom.H) err.push('Los estratos definidos no alcanzan el fondo de excavación.');
   if (foso) {
     /* En un foso los apoyos sueltos no se usan: la cabeza la sujeta el anillo. */
     const F = m.foso || {};
-    if (!(+F.B > 0) || !(+F.L > 0))
+    if (!num(F.B) || !num(F.L) || !(F.B > 0) || !(F.L > 0))
       err.push('El foso necesita sus dos luces en planta, B y L.');
     if (F.viga !== false) {
       if (!(+F.zViga >= 0)) err.push('La cota de la viga de coronación debe ser positiva.');
@@ -232,22 +241,26 @@ export function validar(m) {
     /* Niveles de arriostramiento por debajo de la coronación */
     const extra = Array.isArray(F.niveles) ? F.niveles : [];
     extra.forEach((x, i) => {
+      if (!x || typeof x !== 'object') { err.push(`Nivel de arriostramiento ${i + 1}: no es válido.`); return; }
       const t = `Nivel de arriostramiento ${i + 1} (z = ${x.z} m)`;
-      if (!(+x.z > 0)) err.push(`${t}: la cota debe ser mayor que cero.`);
+      if (!num(x.z) || !(x.z > 0)) err.push(`${t}: la cota debe ser un número mayor que cero.`);
       else if (+x.z >= m.geom.H) err.push(`${t}: queda por debajo del fondo de excavación (${m.geom.H} m).`);
       else if (F.viga !== false && +x.z <= +F.zViga)
         err.push(`${t}: debe quedar por debajo de la viga de coronación (z = ${F.zViga} m).`);
       if (x.arriostramiento === 'codales' && !(+x.nB > 0) && !(+x.nL > 0))
         err.push(`${t}: se han pedido codales pero no se ha puesto ninguno.`);
     });
-    const zs = [...(F.viga !== false ? [+F.zViga] : []), ...extra.map(x => +x.z)].sort((a, b) => a - b);
+    const zs = [...(F.viga !== false ? [+F.zViga] : []), ...extra.filter(x => x && num(x.z)).map(x => +x.z)].sort((a, b) => a - b);
     for (let i = 1; i < zs.length; i++) if (zs[i] - zs[i - 1] < 0.5) {
       err.push('Hay dos niveles de arriostramiento a menos de 50 cm: no caben dos vigas de reparto.');
       break;
     }
   } else {
     (m.geom.apoyos || []).forEach((a, i) => {
-      if (!(a.z >= 0)) err.push(`Apoyo ${i + 1}: la cota debe ser positiva.`);
+      if (!a || typeof a !== 'object') { err.push(`Apoyo ${i + 1}: no es un apoyo válido.`); return; }
+      if (!num(a.z) || !(a.z >= 0)) err.push(`Apoyo ${i + 1}: la cota debe ser un número positivo.`);
+      /* k vacío o 0: apoyo rígido, como hasta ahora (calculo.js: +a.k || 1e6) */
+      if (a.k != null && a.k !== 0 && (!num(a.k) || !(a.k > 0))) err.push(`Apoyo ${i + 1}: la rigidez debe ser un número mayor que cero (vacía: apoyo rígido).`);
       if (a.z >= m.geom.H) err.push(`Apoyo ${i + 1}: está por debajo del fondo de excavación (${a.z} ≥ ${m.geom.H} m).`);
     });
     const T = m.geom.terreno || {};
@@ -257,7 +270,7 @@ export function validar(m) {
         err.push('Terreno del trasdós: falta la altura del talud.');
       if (T.forma === 'berma-talud' && !(+T.b > 0)) err.push('Terreno del trasdós: falta el ancho de la berma.');
     }
-    const zs = (m.geom.apoyos || []).map(a => +a.z).sort((x, y) => x - y);
+    const zs = (m.geom.apoyos || []).filter(a => a && num(a.z)).map(a => +a.z).sort((x, y) => x - y);
     for (let i = 1; i < zs.length; i++) if (zs[i] - zs[i - 1] < 0.2)
       err.push('Hay dos apoyos a menos de 20 cm de separación.');
   }

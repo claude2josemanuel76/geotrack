@@ -31,8 +31,10 @@ export function validarProyecto(p, o) {
     if (v > o.ESQUEMA)
       throw new Error(`El proyecto se guardó con una versión más nueva de GeoTrack (esquema ${v}; esta lee hasta el ${o.ESQUEMA}). Actualiza GeoTrack para abrirlo.`);
   }
+  /* GT2-02: una sección null no se rellena en silencio con los datos de ejemplo
+     (la aplicación nunca guarda secciones vacías) */
   for (const s of o.secciones || [])
-    if (p[s] !== undefined && p[s] !== null && !plano(p[s])) throw new Error(`La sección «${s}» del proyecto no es válida: contiene ${tipo(p[s])}.`);
+    if (p[s] !== undefined && !plano(p[s])) throw new Error(`La sección «${s}» del proyecto no es válida: contiene ${tipo(p[s])}.`);
   for (const s of o.listas || [])
     if (p[s] !== undefined && p[s] !== null && !Array.isArray(p[s])) throw new Error(`«${s}» del proyecto tiene que ser una lista y contiene ${tipo(p[s])}.`);
   return p;
@@ -43,5 +45,16 @@ export function leerProyecto(texto) {
   let d;
   try { d = JSON.parse(texto); } catch (e) { throw new Error('El archivo no es JSON válido: ' + e.message); }
   validarProyecto(d, { ESQUEMA: Infinity });
+  const nf = noFinito(d);
+  if (nf) throw new Error(`El proyecto tiene un número fuera de rango en «${nf}»: no se puede abrir.`);
   return { modulo: d.modulo || 'hinca', datos: d };
+}
+
+/* GT2-02: JSON no tiene infinito, pero un número desmesurado (1e400) se lee como tal.
+   Devuelve la ruta del primer valor numérico no finito, o null. */
+function noFinito(x, ruta = '') {
+  if (typeof x === 'number') return Number.isFinite(x) ? null : (ruta || '(raíz)');
+  if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) { const r = noFinito(x[i], `${ruta}[${i}]`); if (r) return r; } return null; }
+  if (x && typeof x === 'object') { for (const k of Object.keys(x)) { const r = noFinito(x[k], ruta ? ruta + '.' + k : k); if (r) return r; } }
+  return null;
 }
