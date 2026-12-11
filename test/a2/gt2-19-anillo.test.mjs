@@ -17,6 +17,6 @@ ok(res.every(r => r.A.singular === false), ID, 'ninguno singular, y el resultado
 const A = res[0].A, n = A.nudos;
 const corto = n.map((p, i) => [p, n[(i + 1) % n.length]]).filter(([p, q]) => Math.hypot(q.u - p.u, q.v - p.v) < A.paso / 4 - 1e-9 && !(p.apoyo && q.apoyo));
 ok(!corto.length, ID, `sin tramos cortos junto a los apoyos (${corto.length})`);
-/* y se detecta cuando no hay solución de la que fiarse (carga no finita) */
-ok(resolverAnillo({ B: 10, L: 10, q: NaN, nB: 1, nL: 1, esc: 0 }).singular === true, ID, 'sin solución finita: singular = true');
+/* y se detecta cuando no hay solución de la que fiarse (carga infinita) */
+ok(resolverAnillo({ B: 10, L: 10, q: Infinity, nB: 1, nL: 1, esc: 0 }).singular === true, ID, 'sin solución finita (carga infinita): singular = true');
 fin(ID);
