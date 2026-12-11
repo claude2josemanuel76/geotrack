@@ -44,6 +44,10 @@ ok(comprobarLey(E, 90, 1e9).cumple === false, 'VEd > VRd no cumple');
 ok(cerca(comprobarLey(E, 400, 1000, 2).VEd, 200), 'elemento discreto: por la separación');
 ok(comprobarViga(heb, 10, 275, sadm, 100).cumple && !comprobarViga(heb, 80, 275, sadm, 100).cumple, 'viga: cumple y no cumple');
 
+const cv = comprobarViga(heb, 80, 275, sadm, 247);
+ok(cv.rho <= 1 && cerca(cv.usoMV, cv.usoV) && cv.usoMV < 2 && !cv.cumple, 'VEd > Vb,Rd: ρ acotado y uso finito (antes daba 10¹³ %)');
+const c3 = comprobarLey(E, 90, 320);
+ok(c3.interaccion.rho <= 1 && c3.interaccion.uso < 2 && !c3.cumple, 'ley con VEd > Vb,Rd: uso finito');
 const m = P.modeloPorDefecto(), R = calcular(m);
 const lin = R.dic.R.find(l => l.c === 'Cortante de la tablestaca');
 ok(lin && /VEd = .* frente a Vb,Rd/.test(lin.v), 'la pantalla lleva la línea de cortante');

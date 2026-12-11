@@ -103,8 +103,10 @@ export function comprobarLey(E, VRd, MRd, escala = 1) {
     const V = Math.abs((Ms[i] - Ms[i - 1]) / dz) * escala;
     const M = Math.max(Math.abs(Ms[i]), Math.abs(Ms[i - 1])) * escala;
     if (V > Vmax) { Vmax = V; zV = (zs[i] + zs[i - 1]) / 2; }
-    const rho = V > 0.5 * VRd ? (2 * V / VRd - 1) ** 2 : 0;
-    const uso = rho > 0 ? M / Math.max((1 - rho) * MRd, 1e-9) : 0;
+    /* con VEd ≥ Vb,Rd la sección ya no cumple por cortante: ρ se acota en 1 y el uso de
+       la interacción es el del cortante (sin esto, (1 − ρ) ≤ 0 daba usos absurdos) */
+    const rho = V > 0.5 * VRd ? Math.min(1, (2 * V / VRd - 1) ** 2) : 0;
+    const uso = rho <= 0 ? 0 : V >= VRd ? V / VRd : M / ((1 - rho) * MRd);
     if (rho > 0 && (!peor || uso > peor.uso)) peor = { z: (zs[i] + zs[i - 1]) / 2, V, M, rho, uso };
   }
   const usoV = Vmax / Math.max(VRd, 1e-9);
@@ -115,9 +117,11 @@ export function comprobarLey(E, VRd, MRd, escala = 1) {
 /** Cortante en la viga de reparto del anillo: el mayor del pórtico frente a Vb,Rd. */
 export function comprobarViga(v, VEd, fy, sadm, s) {
   const R = vRdElemento(v, fy, sadm);
-  const rho = VEd > 0.5 * R.VRd ? (2 * VEd / R.VRd - 1) ** 2 : 0;
-  /* del lado seguro: la reducción se aplica a la tensión pésima del anillo */
-  const usoMV = rho > 0 ? s / Math.max((1 - rho) * sadm, 1e-9) : 0;
-  return { ...R, VEd, usoV: VEd / Math.max(R.VRd, 1e-9), rho, usoMV,
+  const usoV = VEd / Math.max(R.VRd, 1e-9);
+  const rho = VEd > 0.5 * R.VRd ? Math.min(1, (2 * usoV - 1) ** 2) : 0;
+  /* del lado seguro: la reducción se aplica a la tensión pésima del anillo; con
+     VEd ≥ Vb,Rd manda el cortante (ρ acotado en 1, ver comprobarLey) */
+  const usoMV = rho <= 0 ? 0 : usoV >= 1 ? usoV : s / ((1 - rho) * sadm);
+  return { ...R, VEd, usoV, rho, usoMV,
            cumple: VEd <= R.VRd * 1.001 && usoMV <= 1.001 };
 }
