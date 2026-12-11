@@ -212,7 +212,7 @@ function resolverNivel(m, B, L, q, cfg) {
              Mesq: mx(ns.filter(p => p.esquina), 'M'),     // en la esquina
              Mapoyo: mx(apo, 'M'),                         // en esquinas, codales y escuadras
              Mvano: mx(van, 'M'),
-             M: mx(ns, 'M'), N: mx(ns, 'N'), V: mx(ns, 'V') };
+             M: mx(ns, 'M'), N: mx(ns, 'N'), V: Math.max(mx(ns, 'V'), mx(ns, 'Vfin')) };
   });
 
   /* --- 4 · codales interiores y escuadras, con el axil que les da el marco --- */
@@ -263,7 +263,7 @@ function resolverNivel(m, B, L, q, cfg) {
     const punto = { ...p.x, nombre: lado.nombre, aEsquina: Math.min(p.x.s, largoLado - p.x.s), largoLado };
     /* 3.13.7: cortante del pórtico (el mayor del anillo) frente a Vb,Rd de la viga, con la
        reducción del momento resistente si pasa de 0,5·Vb,Rd (cortante.js) */
-    const cortante = comprobarViga(v, nudos.reduce((a, n) => Math.max(a, n.V || 0), 0), fy, sadm, p.s);
+    const cortante = comprobarViga(v, nudos.reduce((a, n) => Math.max(a, n.V || 0, n.Vfin || 0), 0), fy, sadm, p.s);
     return { viga: v, sM: p.sM, sN: p.sN, s: p.s, chi: p.chi, sadm, cumple: p.s <= sadm * 1.001 && cortante.cumple,
              aprov: Math.max(p.s / sadm, cortante.usoV, cortante.usoMV), cortante,
              peor: { ...lado, M: p.x.M, N: p.x.N, luz: p.x.tramo }, punto };

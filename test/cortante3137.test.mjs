@@ -58,5 +58,18 @@ const mf = P.modeloPorDefecto(); mf.tipo = 'foso'; mf.geom.H = 5;
 mf.foso = { ...mf.foso, B: 6, L: 8, arriostramiento: 'codales', nB: 1, nL: 1 };
 const F = calcularFoso(mf);
 ok(F.vigaElegida && F.vigaElegida.cortante && F.vigaElegida.cortante.VEd > 0, 'el foso comprueba el cortante de la viga');
+/* 3.13.9 · el cortante es el del modelo, no la pendiente media de la ley guardada */
+const Ep = { zs: [0, 0.1, 0.2], Ms: [0, 5, 20], Vs: [0, 100, 200] };   // M = 500·z², V = 1000·z (GT2-06)
+const cp = comprobarLey(Ep, 170, 1e9);
+ok(cerca(cp.VEd, 200) && !cp.cumple, 'M = 500·z²: VEd = 200 (no 150 de la pendiente media) y con VRd 170 no cumple');
+ok(comprobarLey({ zs: [], Ms: [] }, 100, 100).cumple === false, 'ley vacía: no favorable');
+ok(comprobarLey({ zs: [0, 1, 2], Ms: [0, NaN, 3] }, 100, 100).cumple === false, 'ley con NaN: no favorable');
+ok(comprobarLey({ zs: [0, 2, 1], Ms: [0, 1, 2] }, 100, 100).cumple === false, 'ley mal ordenada: no favorable');
+ok(comprobarLey({ zs: [0, 1], Ms: [0, 1] }, Infinity, 100).cumple === false, 'resistencia no finita: no favorable');
+ok(comprobarLey(E, 400, 1000, 0).cumple === false, 'escala no positiva: no favorable');
+const Rv = calcular(P.modeloPorDefecto());
+const lv = Rv.dic.R.find(l => l.c === 'Cortante de la tablestaca');
+const vmod = Rv.gob.tab.E.Vmax;
+ok(vmod > 0 && lv.v.includes(String(Math.round(vmod * 10) / 10).replace('.', ',')), 'voladizo: el VEd de la nota es el máximo exacto del modelo (' + vmod.toFixed(1) + ' kN/m)');
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 if (fallos) process.exit(1);

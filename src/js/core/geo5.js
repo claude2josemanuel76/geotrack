@@ -188,12 +188,12 @@ export function reaccionesViga(p, zFin, apoyos) {
 function leyes(pNeta, zFin, apoyos, reac) {
   const cortes = [...new Set([0, ...apoyos.filter(z => z > 0 && z < zFin), zFin])].sort((a, b) => a - b);
   let V = 0, M = 0, Mmax = 0, zMmax = 0, Vmax = 0;
-  const zs = [0], Ms = [0], ps = [pNeta(0)];
-  let ultimo = 0;
+  const zs = [0], Ms = [0], ps = [pNeta(0)], Vs = [0];
+  let ultimo = 0, Vt = 0;
   const aplica = z => {
     apoyos.forEach((a, i) => { if (Math.abs(a - z) < 1e-9) V -= reac[i]; });
     /* el cortante justo por debajo del apoyo cuenta, salvo el residuo en el pie */
-    if (z < zFin - 1e-9) Vmax = Math.max(Vmax, Math.abs(V));
+    if (z < zFin - 1e-9) { Vmax = Math.max(Vmax, Math.abs(V)); if (Math.abs(V) > Math.abs(Vt)) Vt = V; }
   };
   aplica(0);
   for (let t = 0; t < cortes.length - 1; t++) {
@@ -206,11 +206,12 @@ function leyes(pNeta, zFin, apoyos, reac) {
       V += (pa + pb) / 2 * dz;
       Vmax = Math.max(Vmax, Math.abs(V));
       if (Math.abs(M) > Math.abs(Mmax)) { Mmax = M; zMmax = zb; }
-      if (zb - ultimo >= 0.1 - 1e-9 || k === n - 1) { zs.push(zb); Ms.push(M); ps.push(pb); ultimo = zb; }
+      if (Math.abs(V) > Math.abs(Vt)) Vt = V;
+      if (zb - ultimo >= 0.1 - 1e-9 || k === n - 1) { zs.push(zb); Ms.push(M); ps.push(pb); Vs.push(Vt); Vt = 0; ultimo = zb; }
     }
     aplica(z1);
   }
-  return { Mmax: Math.abs(Mmax), zMmax, Vmax, zs, Ms, ps };
+  return { Mmax: Math.abs(Mmax), zMmax, Vmax, zs, Ms, ps, Vs };
 }
 
 /**

@@ -139,6 +139,9 @@ export function resolverAnillo({ B, L, q, nB = 0, nL = 0, esc = 0 }) {
     n.M = Math.abs(f[2]); n.Mf = -f[2];   // Mf > 0: tracciona la cara interior
     n.N = f[0];                           // compresión positiva
     n.V = Math.abs(f[1]);
+    /* 3.13.9: el cortante en el otro extremo del tramo; con la carga repartida difiere en
+       q·l del de arranque y el mayor puede estar ahí */
+    nudos[e.j].Vfin = Math.abs(f[4]);
   });
   const bi = bielas.map(({ e, ...b }) => ({ ...b, N: fuerzas(e)[0], longitud: e.l }));
 

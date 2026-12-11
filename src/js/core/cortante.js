@@ -87,20 +87,29 @@ export function vRdElemento(c, fy, sadm) {
 }
 
 /**
- * Comprobación a lo largo de la ley de cálculo (por metro o por elemento, según
- * la escala). El cortante es la pendiente de la ley de momentos.
- * @param E      {zs, Ms} de cálculo (kN·m/m)
+ * Comprobación a lo largo de la ley de cálculo (por metro o por elemento, según la
+ * escala).
+ * 3.13.9: el cortante es el que integra el propio modelo (E.Vs: en cada punto guardado,
+ * el de mayor valor del tramo desde el anterior). La pendiente de la ley de momentos
+ * guardada, que se usaba antes, es un promedio del tramo y se queda corta donde la
+ * presión cambia deprisa; solo se usa si la ley no trae Vs.
+ * Una ley vacía, con valores no finitos o mal ordenada no da un resultado favorable.
+ * @param E      {zs, Ms, Vs?} de cálculo (kN·m/m, kN/m)
  * @param VRd    resistencia a cortante (misma unidad que escala·V)
  * @param MRd    momento resistente (misma unidad que escala·M)
  * @param escala 1 por metro; s (m) para un elemento discreto
  */
 export function comprobarLey(E, VRd, MRd, escala = 1) {
   const zs = (E && E.zs) || [], Ms = (E && E.Ms) || [];
+  const Vs = E && Array.isArray(E.Vs) && E.Vs.length === Ms.length ? E.Vs : null;
+  const n = Math.min(zs.length, Ms.length);
+  const valida = n >= 2 && zs.length === Ms.length && escala > 0 && VRd > 0 && isFinite(VRd) && MRd > 0
+    && zs.every((z, i) => isFinite(z) && (i === 0 || z > zs[i - 1])) && Ms.every(isFinite) && (!Vs || Vs.every(isFinite));
+  if (!valida) return { VEd: NaN, zV: NaN, VRd, usoV: NaN, interaccion: null, cumple: false, noResuelto: true };
   let Vmax = 0, zV = 0, peor = null;
-  for (let i = 1; i < Math.min(zs.length, Ms.length); i++) {
+  for (let i = 1; i < n; i++) {
     const dz = zs[i] - zs[i - 1];
-    if (!(dz > 1e-9)) continue;
-    const V = Math.abs((Ms[i] - Ms[i - 1]) / dz) * escala;
+    const V = (Vs ? Math.abs(Vs[i]) : Math.abs((Ms[i] - Ms[i - 1]) / dz)) * escala;
     const M = Math.max(Math.abs(Ms[i]), Math.abs(Ms[i - 1])) * escala;
     if (V > Vmax) { Vmax = V; zV = (zs[i] + zs[i - 1]) / 2; }
     /* con VEd ≥ Vb,Rd la sección ya no cumple por cortante: ρ se acota en 1 y el uso de
@@ -109,9 +118,9 @@ export function comprobarLey(E, VRd, MRd, escala = 1) {
     const uso = rho <= 0 ? 0 : V >= VRd ? V / VRd : M / ((1 - rho) * MRd);
     if (rho > 0 && (!peor || uso > peor.uso)) peor = { z: (zs[i] + zs[i - 1]) / 2, V, M, rho, uso };
   }
-  const usoV = Vmax / Math.max(VRd, 1e-9);
+  const usoV = Vmax / VRd;
   const cumple = usoV <= 1.001 && (!peor || peor.uso <= 1.001);
-  return { VEd: Vmax, zV, VRd, usoV, interaccion: peor, cumple };
+  return { VEd: Vmax, zV, VRd, usoV, interaccion: peor, cumple, exacto: !!Vs };
 }
 
 /** Cortante en la viga de reparto del anillo: el mayor del pórtico frente a Vb,Rd. */

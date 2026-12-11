@@ -226,7 +226,9 @@ export const factorSobreempotramiento = inp => inp.apoyos.length ? 1.10 : 1.20;
 export function aValorDeCalculo(E, g) {
   if (!E || !(g > 0) || Math.abs(g - 1) < 1e-9) return E;
   E.Mmax *= g;
+  if (E.Vmax != null) E.Vmax *= g;                       // 3.13.9: el cortante también es de cálculo
   if (Array.isArray(E.Ms)) E.Ms = E.Ms.map(x => x * g);
+  if (Array.isArray(E.Vs)) E.Vs = E.Vs.map(x => x * g);
   if (Array.isArray(E.ps)) E.ps = E.ps.map(x => x * g);
   if (Array.isArray(E.reacciones)) E.reacciones = E.reacciones.map(r => ({ ...r, R: r.R * g }));
   return E;
@@ -238,14 +240,19 @@ export function esfuerzosVoladizo(P, inp, D0, f) {
   const net = new Float64Array(iT + 1);
   for (let i = 0; i <= iT; i++) net[i] = (P.pa[i] + P.uw[i]) - (i >= P.iH ? P.pp[i] * f / inp.FS : 0);
   let V = 0, M = 0, Mmax = 0, zMmax = 0, Vmax = 0;
-  const zs = [], Ms = [], ps = [];
+  /* Vs: en cada punto guardado, el cortante de mayor valor absoluto del tramo desde el
+     anterior (con su signo), integrado al paso DZ: la ley de momentos solo se guarda
+     cada 5 pasos y su pendiente media se queda corta donde la presión cambia deprisa */
+  const zs = [], Ms = [], ps = [], Vs = [];
+  let Vt = 0;
   for (let i = 0; i <= iT; i++) {
     M += V * DZ; V += net[i] * DZ;
     Vmax = Math.max(Vmax, Math.abs(V));
+    if (Math.abs(V) > Math.abs(Vt)) Vt = V;
     if (Math.abs(M) > Math.abs(Mmax)) { Mmax = M; zMmax = i * DZ; }
-    if (i % 5 === 0 || i === iT) { zs.push(i * DZ); Ms.push(M); ps.push(net[i]); }
+    if (i % 5 === 0 || i === iT) { zs.push(i * DZ); Ms.push(M); ps.push(net[i]); Vs.push(Vt); Vt = 0; }
   }
-  return { Mmax: Math.abs(Mmax), zMmax, Vmax, zs, Ms, ps, reacciones: [] };
+  return { Mmax: Math.abs(Mmax), zMmax, Vmax, zs, Ms, ps, Vs, reacciones: [] };
 }
 
 /* ============================================================
@@ -373,20 +380,22 @@ export function winkler(inp, estratos, P, D, EI, fsPasivo = 1, fAncho = 1) {
   });
 
   /* leyes de cortante y momento por integración */
-  let V = 0, M = 0, Mmax = 0, zMmax = 0;
-  const zs = [], Ms = [], ps = [], v = [];
+  let V = 0, M = 0, Mmax = 0, zMmax = 0, VmaxW = 0;
+  const zs = [], Ms = [], ps = [], v = [], Vs = [];
   for (let i = 0; i < nn; i++) {
     if (i > 0) M += V * le[i - 1];
     V -= reac[i];
     V += pe[i] * trib[i];
     if (Math.abs(M) > Math.abs(Mmax)) { Mmax = M; zMmax = zn[i]; }
-    zs.push(zn[i]); Ms.push(M); ps.push(pe[i]); v.push(y[i] * 1000);
+    /* Vs[i]: el cortante del tramo i → i+1 del modelo (tras la reacción y la carga del nudo) */
+    zs.push(zn[i]); Ms.push(M); ps.push(pe[i]); v.push(y[i] * 1000); Vs.push(i < nn - 1 ? V : 0);
+    if (i < nn - 1) VmaxW = Math.max(VmaxW, Math.abs(V));
   }
   let vMax = 0, zvMax = 0;
   for (let i = 0; i < nn; i++) if (Math.abs(v[i]) > Math.abs(vMax)) { vMax = v[i]; zvMax = zn[i]; }
 
   return {
-    z: zs, v, zs, Ms, ps, L,
+    z: zs, v, zs, Ms, ps, Vs, Vmax: VmaxW, L,
     vHead: v[0], vMax, zMax: zvMax,
     Mmax: Math.abs(Mmax), zMmax,
     reacciones: apoyos.map(a => ({ z: a.zReal, tipo: a.tipo, R: a.R, activo: a.activo })),
@@ -1100,9 +1109,15 @@ export function chequeos(R) {
 function lineaCortante(nombre, E, V, MRd, escala, u, EX, detalle) {
   const C = comprobarLey(E, V.VRd, MRd, escala);
   const f1 = x => x.toFixed(1).replace('.', ',');
+  /* sin ley válida no hay resultado, y no se da por bueno */
+  if (C.noResuelto) return { g: 'elemento', c: nombre, ok: false, noResuelto: true,
+    v: 'no se ha podido evaluar: la ley de esfuerzos de cálculo no es válida', e: 'VEd ≤ Vb,Rd',
+    n: 'UNE-EN 1993-5:2008, 5.2.2 · UNE-EN 1993-1-1, 6.2.6 y 6.2.8 · ' + detalle };
   const [tV, tR] = pareja(C.VEd, C.VRd, C.usoV <= 1.001, 1);
   const pct = Math.round(100 * C.usoV);
-  const inter = C.interaccion
+  const inter = C.usoV > 1.001
+    ? '; el cortante supera la resistencia de la sección'
+    : C.interaccion
     ? '; con VEd > 0,5·Vb,Rd el momento resistente baja un ' + Math.round(100 * C.interaccion.rho) + ' % (ρ) y queda al '
       + Math.round(100 * C.interaccion.uso) + ' % a ' + f1(C.interaccion.z).replace('.', ',') + ' m'
     : '; VEd ≤ 0,5·Vb,Rd, el momento resistente no se reduce';
@@ -1111,7 +1126,7 @@ function lineaCortante(nombre, E, V, MRd, escala, u, EX, detalle) {
     e: 'VEd ≤ Vb,Rd' + (C.interaccion ? '; MEd ≤ (1 − ρ)·Mc,Rd' : ''), ok: C.cumple,
     n: 'UNE-EN 1993-5:2008, 5.2.2 · UNE-EN 1993-1-1, 6.2.6 y 6.2.8'
       + (V.abolla ? ' · alma esbelta: abolladura por cortante, UNE-EN 1993-1-3, 6.1.5' : '')
-      + ' · VEd, la pendiente de la ley de momentos de cálculo, en ' + f1(C.zV).replace('.', ',') + ' m · ' + detalle };
+      + ' · VEd, el mayor cortante de la ley de cálculo, en torno a ' + f1(C.zV) + ' m · ' + detalle };
 }
 
 export function dictamen(R) {
