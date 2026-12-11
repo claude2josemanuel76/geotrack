@@ -52,7 +52,7 @@ export function generarInforme(R, m, version, F) {
     terrenoYExcavacion(R, m),
     resultados(R, m),
     ...(R.atado ? [atado(R)] : []),
-    ...(R.codales && R.codales.niveles.some(x => !x.nula) ? [codales(R, m)] : []),
+    ...(R.codales && R.codales.niveles.length ? [codales(R, m)] : []),      // GT2-22: también sin solución
     ...(R.tirantes ? [tirantes(R)] : []),
     ...graficos(R, m, F),
     ...(F && F.ok && F.vigaElegida ? [recintoDelFoso(F, m)] : []),
@@ -512,9 +512,12 @@ function atado(R) {
     el vano. El empuje es horizontal, así que flecta en el plano horizontal y se tumba con el
     alma horizontal para hacerlo sobre su eje fuerte, que es lo que aprovecha toda su
     inercia.</p>`;
+  /* GT2-23: los niveles sin viga dimensionada siguen en la tabla, con su número */
   s += tabla(['Nivel', 'z (m)', 'q (kN/m)', 'Separación (m)', 'M apoyo (kN·m)',
               'M vano (kN·m)', 'V (kN)', 'Perfil', 'σ (MPa)', 'kg/m'],
-    utiles.map((x, i) => ['Nivel ' + (i + 1), f2(x.z), f1(x.q), f2(x.s), f1(x.M),
+    A.niveles.map((x, i) => x.nula
+      ? ['Nivel ' + (i + 1), f2(x.z), '—', '—', '—', '—', '—', 'SIN SOLUCIÓN: ' + (x.motivo || ''), '—', '—']
+      : ['Nivel ' + (i + 1), f2(x.z), f1(x.q), f2(x.s), f1(x.M),
       f1(x.Mvano), f1(x.V), x.viga.nom, f1(x.sig), f1(x.kgm)]));
   s += lista([
     ['Tensión admisible', f1(A.sadm) + ' MPa · fy ' + f0(A.fy) + ' MPa'],
@@ -538,12 +541,14 @@ function codales(R, m) {
     N/Nb,Rd + M/MRd ≤ 1, de modo que el axil resistente es Nb,Rd·(1 − M/MRd).</p>`;
   s += tabla(['Nivel', 'z (m)', 'R (kN/m)', 'Perfil', 'Separación (m)', 'Por metro',
               'N (kN)', 'Nb,Rd (kN)', 'N resistente (kN)', 'χ', 'kg/m de muro'],
-    utiles.map((x, i) => ['Nivel ' + (i + 1), f2(x.z), f1(x.Rh), x.perfil.nom,
+    K.niveles.map((x, i) => x.nula      // GT2-22: el nivel sin codal posible sigue, con su número
+      ? ['Nivel ' + (i + 1), f2(x.z), f1(x.Rh), 'SIN SOLUCIÓN', '—', '—', '—', '—', '—', '—', '—']
+      : ['Nivel ' + (i + 1), f2(x.z), f1(x.Rh), x.perfil.nom,
       f2(x.sep), f2(x.porMetro), pareja(x.N, x.NbRdEf, x.cumple, 1)[0], f1(x.NbRd), pareja(x.N, x.NbRdEf, x.cumple, 1)[1], f2(x.chi), f1(x.kgm)]));
   if (utiles.some(x => x.n)) {
     s += lista([
-      ['Codales necesarios', utiles.map((x, i) => (utiles.length > 1 ? 'nivel ' + (i + 1) + ': ' : '')
-        + x.n + ' en ' + f1(R.inp.Lm) + ' m de pantalla').join(' · ')],
+      ['Codales necesarios', K.niveles.map((x, i) => x.nula ? null : (K.niveles.length > 1 ? 'nivel ' + (i + 1) + ': ' : '')
+        + x.n + ' en ' + f1(R.inp.Lm) + ' m de pantalla').filter(Boolean).join(' · ')],
       ['Acero de codales', f2(K.kgTot / 1000) + ' t'],
     ]);
   }

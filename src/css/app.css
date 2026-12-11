@@ -633,3 +633,6 @@ table.datos.importa td.leido.recomendado { background: #e3f1e6; }
 .hoja ul.nota { margin: 4px 0 0; padding-left: 15px; }
 .hoja ul.nota li { margin: 1px 0; }
 figure.plano-taller { margin: 4px 0 6px; }
+
+/* GT2-22/23: nivel sin solución en el resumen de codales y vigas de atado */
+.resumen-marco dd.mal { color: var(--rojo); font-weight: 600; }

@@ -816,6 +816,41 @@ export function verificarDiscreto(c, A, inp, estratos, s, Dv) {
            verif: { Dv, Dnec, equilibrio, Dmin, f } };
 }
 
+/**
+ * GT2-45 y GT2-07 · La solución adoptada (perfil o elemento discreto, separación e hinca)
+ * comprobada en cada situación: equilibrio con la hinca adoptada, momento y cortante con
+ * su interacción. Una situación sin solución no es favorable.
+ * @returns {{fase, ok, motivo?, M?, MRd?, V?, VRd?}[]}
+ */
+export function comprobarFases(R, A, inp, estratos, conApoyos) {
+  const carril = R.elemento === 'carril', mj = R.mejorCarril, t = R.gob && R.gob.tab.perfil;
+  return A.map(a => {
+    if (!a.ok) return { fase: a.fase, ok: false, motivo: 'sin equilibrio de la pantalla' };
+    if (carril) {
+      if (!mj) return { fase: a.fase, ok: false, motivo: 'sin elemento' };
+      const vd = verificarDiscreto(mj.c, [a], inp, estratos, mj.s, R.D);
+      const sadmC = inp.fyC / inp.gM, MRd = mj.c.W * sadmC / 1000, VE = vRdElemento(mj.c, inp.fyC, sadmC);
+      const eq = vd.verif.equilibrio && vd.verif.Dnec <= R.D + 0.005;
+      const cV = comprobarLey(vd.E, VE.VRd, MRd, mj.s, VE.fAlma);
+      const okM = vd.M <= MRd * 1.001;
+      return { fase: a.fase, ok: eq && okM && cV.cumple, eq, M: vd.M, MRd, V: cV.VEd, VRd: VE.VRd, okM, okV: cV.cumple,
+               motivo: !eq ? 'la hinca adoptada no da equilibrio' : !okM ? 'momento' : !cV.cumple ? 'cortante' : '' };
+    }
+    if (!t) return { fase: a.fase, ok: false, motivo: 'sin perfil' };
+    const sadmT = inp.fyT / inp.gM;
+    const E = conApoyos && a !== R.gob
+      ? aValorDeCalculo(winkler(inp, estratos, a.P, R.D, R.EIt, inp.FS), inp.gAccion)
+      : a === R.gob ? R.gob.tab.E : a.tab.E;
+    const cap = capacidad(t, inp.grado, sadmT, inp.gM), VT = vRdTablestaca(t, inp.fyT, sadmT);
+    const eq = R.modoVerif ? a.tab.D <= R.D + 0.005 || a === R.gob : a.tab.D <= R.D + 0.005;
+    const conv = E.conv !== false;
+    const okM = cap.M >= E.Mmax * 0.9995;
+    const cV = comprobarLey(E, VT.VRd, cap.M, 1, VT.fAlma);
+    return { fase: a.fase, ok: eq && conv && okM && cV.cumple, eq, M: E.Mmax, MRd: cap.M, V: cV.VEd, VRd: VT.VRd, okM, okV: cV.cumple,
+             motivo: !eq ? 'la hinca adoptada no da equilibrio' : !conv ? 'el modelo no converge' : !okM ? 'momento' : !cV.cumple ? 'cortante' : '' };
+  });
+}
+
 /* ---------- altura libre máxima con una capacidad a flexión dada ---------- */
 export function alturaMax(inp, estratos, Mcap, hayCoh, EI = 2.1 * 20000) {
   const fases = hayCoh ? ['CP', 'LP'] : ['LP'];
@@ -1332,7 +1367,14 @@ export function dictamen(R) {
     });
   }
   if (R.atado && R.atado.usar) {
-    R.atado.niveles.filter(x => !x.nula).forEach((x, i) => {
+    /* GT2-23: cada nivel con su número real; uno sin viga dimensionada sale como «No cumple» */
+    R.atado.niveles.forEach((x, i) => {
+      if (x.nula) {
+        L.push({ g: 'elemento', c: 'Viga de atado del nivel ' + (i + 1), ok: false,
+          v: 'no se ha podido dimensionar (' + (x.motivo || 'sin solución') + ')', e: 'σ ≤ fy/γM',
+          n: 'Nivel a z = ' + f2(x.z) + ' m. Sin viga de atado el apoyo repartido del modelo no existe' });
+        return;
+      }
       const [tS, tSa] = pareja(x.sig, x.sadm, x.cumple, 1);
       L.push({ g: 'elemento', c: 'Viga de atado del nivel ' + (i + 1),
         v: x.viga.nom + ' · σ = ' + tS + ' frente a ' + tSa + ' MPa',
@@ -1345,8 +1387,16 @@ export function dictamen(R) {
       info: true, n: 'El apoyo repartido del modelo la da por supuesta: sin ella hay que '
        + 'comprobar aparte la flexión horizontal del paramento entre apoyos' });
   }
-  if (R.codales && R.codales.niveles.some(x => !x.nula)) {
-    R.codales.niveles.filter(x => !x.nula).forEach((x, i) => {
+  if (R.codales && R.codales.niveles.length) {
+    /* GT2-22: cada nivel con su número real; uno sin codal posible sale como «No cumple» */
+    R.codales.niveles.forEach((x, i) => {
+      if (x.nula) {
+        L.push({ g: 'elemento', c: 'Pandeo del codal del nivel ' + (i + 1), ok: false,
+          v: 'ningún perfil del catálogo cruza ' + f2(x.luz || 0) + ' m con N = ' + f1(x.Rh) + ' kN/m',
+          e: 'N ≤ Nb,Rd·(1 − Mpp/MRd)',
+          n: 'Nivel a z = ' + f2(x.z) + ' m: hay que apear el codal a media luz, ir a celosía o cambiar de sistema' });
+        return;
+      }
       const [tN, tNr] = pareja(x.N, x.NbRdEf, x.cumple, 1);
       L.push({ g: 'elemento', c: 'Pandeo del codal del nivel ' + (i + 1),
         v: x.perfil.nom + ' cada ' + f2(x.sep) + ' m · N = ' + tN
@@ -1412,6 +1462,20 @@ export function dictamen(R) {
       'Solo informativo: el estado de servicio no limita la valoración final. Si no converge, los movimientos son orientativos', true);
     /* R26 (decisión del redactor, 2026-12-10): se retira la comprobación de representatividad del
        modelo en servicio que añadió R7; la memoria sigue informando de la plastificación */
+  }
+
+  /* GT2-45 y GT2-07: la solución, en todas las situaciones; si alguna no tiene solución o
+     no pasa, el dictamen no es favorable */
+  if (Array.isArray(R.fases) && (R.fases.length > 1 || R.fases.some(f => !f.ok))) {
+    const nom = { CP: 'CP (corto plazo)', LP: 'LP (largo plazo)' };
+    const f1d = x => (Number.isFinite(x) ? x.toFixed(1).replace('.', ',') : '—');
+    L.push({ g: 'sistema', c: 'Situaciones de corto y largo plazo', ok: R.fases.every(f => f.ok),
+      v: R.fases.map(f => (nom[f.fase] || f.fase) + ': ' + (f.ok ? 'cumple' : 'NO CUMPLE, ' + f.motivo)
+        + (f.M != null ? ' (M ' + f1d(f.M) + ' de ' + f1d(f.MRd) + ' · V ' + f1d(f.V) + ' de ' + f1d(f.VRd) + ')' : '')).join(' · '),
+      e: 'la solución adoptada cumple en todas',
+      n: 'La pantalla tiene que resistir en todas las situaciones: en suelos cohesivos, a corto plazo (sin drenaje, con cu) '
+        + 'y a largo plazo (drenado). Se comprueban con la hinca, el perfil y la separación adoptados; una situación sin '
+        + 'equilibrio no se puede dar por buena' });
   }
 
   const ult = L.filter(x => !x.els && !x.info && !x.off && !x.recom);
@@ -1493,14 +1557,28 @@ function hincaHasta(R, llega) {
 /* GT-05: sin círculo no hay verificación, así que no llega (antes se daba por buena) */
 /* GT-10: la estabilidad global con el terreno, la sobrecarga y el FS de su propio enfoque (EC7) */
 export function globalDe(R, D, o) {
+  /* GT2-14: en todas las situaciones (CP y LP), no solo en la de referencia; manda la de
+     menor FS, y una sin resultado o no fiable no se pierde. */
+  const fases = (R.A && R.A.length ? R.A : [R.gob]).map(a => a.fase);
   const G = R.EX.global;
-  if (!G) return estabilidadGlobal(R.inp, R.estratos, R.gob.P, D, o);
-  if (!R._global || R._global.fase !== R.gob.fase) {
-    const est = estratosDeCalculo(R.estratosCar, G);
-    const inpG = { ...R.inp, q: (+R.modelo.cargas.q || 0) * G.gQ, gT: est.length ? +est[0].g || 0 : 0 };
-    R._global = { fase: R.gob.fase, inp: inpG, estratos: est, P: perfilEmpujes(inpG, est, R.gob.fase) };
-  }
-  return estabilidadGlobal(R._global.inp, R._global.estratos, R._global.P, D, o);
+  const una = fase => {
+    if (!G) return estabilidadGlobal(R.inp, R.estratos, (R.A || []).find(a => a.fase === fase)?.P || R.gob.P, D, o);
+    R._global = R._global || {};
+    if (!R._global[fase]) {
+      const est = estratosDeCalculo(R.estratosCar, G);
+      const inpG = { ...R.inp, q: (+R.modelo.cargas.q || 0) * G.gQ, gT: est.length ? +est[0].g || 0 : 0 };
+      R._global[fase] = { inp: inpG, estratos: est, P: perfilEmpujes(inpG, est, fase) };
+    }
+    const x = R._global[fase];
+    return estabilidadGlobal(x.inp, x.estratos, x.P, D, o);
+  };
+  const porFase = fases.map(f => ({ fase: f, g: una(f) }));
+  if (porFase.length === 1) { const g = porFase[0].g; if (g) g.porFase = porFase; return g; }
+  /* sin círculo en una situación: no hay verificación (GT-05), manda esa */
+  const sin = porFase.find(x => !x.g);
+  if (sin) return null;
+  const peor = porFase.reduce((a, b) => (b.g.crit.FS < a.g.crit.FS ? b : a));
+  return { ...peor.g, fase: peor.fase, porFase, fiable: porFase.every(x => x.g.fiable !== false) && peor.g.fiable !== false };
 }
 const globalLlega = R => D => { const g = globalDe(R, D); return !!g && g.fiable !== false && g.crit.FS >= R.EX.glo; };   /* GT-06: y fiable */
 const sifonLlega = R => D => { const C = chequeos({ ...R, D }); if (C.filt && C.filt.alcance === false) return false; const s = C.FSsif; return s === null || s >= R.EX.sif; };
@@ -1610,7 +1688,18 @@ function calcularUna(m, opciones = {}) {
   const A = fases.map(f => analizarFase(inp, estratos, f, sadmT, sadmC));
   const val = A.filter(a => a.ok);
   let gob = null;
-  if (val.length) gob = val.reduce((x, y) => (y.tab.E.Mmax + y.tab.D > x.tab.E.Mmax + x.tab.D ? y : x));
+  /* GT2-10: la situación de referencia es la de mayor momento (antes, la de mayor
+     Mmax + D, que suma magnitudes distintas); la hinca es la mayor de todas las
+     situaciones con solución y los perfiles candidatos, los que aguantan todas (GT2-07) */
+  if (val.length) {
+    gob = val.reduce((x, y) => (y.tab.E.Mmax > x.tab.E.Mmax ? y : x));
+    const Dtodas = Math.max(...val.map(a => a.tab.D));
+    if (Dtodas > gob.tab.D + 1e-9) {
+      gob.tab.D = Dtodas; gob.tab.L = inp.H + Dtodas;
+      gob.tab.hin = hincabilidad(inp, estratos, gob.P, gob.tab.L, 2.4, 0.015);
+    }
+    if (val.length > 1) gob.tab.cand = gob.tab.cand.filter(t => val.every(a => aguantaTablestaca(t, a.tab.E, inp, sadmT)));
+  }
 
   const R = { modelo: m, inp, estratos, estratosCar: m.estratos, A, gob,
               sadmT, sadmC, hayCoh, EX, avisos: [...coeficientesPantalla(m.normativa).avisos, ...avisosSustitucion(EX.sustituciones)] };   // GT-02, GT-17
@@ -1837,8 +1926,20 @@ function calcularUna(m, opciones = {}) {
       + 'máxima admitida; se muestran los resultados de la tablestaca.');
     R.elemento = 'tablestaca';
   }
+  /* GT2-10 (elementos discretos): la hinca, la mayor que pide cualquier situación a la
+     separación adoptada */
+  if (R.elemento === 'carril' && mj && !R.modoVerif && A.length > 1) {
+    const vd = verificarDiscreto(mj.c, A, inp, estratos, mj.s, mj.D);
+    if (Number.isFinite(vd.verif.Dnec) && vd.verif.Dnec > mj.D + 0.005) {
+      const D = vd.verif.Dnec;
+      mj = { ...mj, D, L: inp.H + D, kgTot: mj.nCarr * (inp.H + D) * mj.c.kg };
+      R.mejorCarril = mj;
+    }
+  }
   R.D = R.elemento === 'carril' ? mj.D : gob.tab.D;
   R.verif = R.modoVerif ? (R.elemento === 'carril' ? mj.verif : gob.tab.verif) : null;
+  /* GT2-45 y GT2-07: la solución adoptada, en cada situación (CP y LP) */
+  R.fases = comprobarFases(R, A, inp, estratos, conApoyos);
   R.despElem = R.elemento === 'carril' ? R.despC : R.desp;
 
   /* Tirantes: con la hinca ya decidida se puede situar la cuña activa y, con

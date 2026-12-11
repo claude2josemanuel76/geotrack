@@ -267,17 +267,18 @@ function pasoApoyos(c) {
     }
 
     const A2 = S.R && S.R.atado;
-    if (A2 && A2.usar && A2.niveles.some(x => !x.nula)) {
+    if (A2 && A2.usar && A2.niveles.length) {
       const g = document.createElement('div');
       g.className = 'resumen-marco';
       const b = document.createElement('b');
       b.textContent = 'Lo que resulta';
       g.appendChild(b);
       const dl = document.createElement('dl');
-      A2.niveles.filter(x => !x.nula).forEach((x, i) => {
+      A2.niveles.forEach((x, i) => {                 // GT2-23: con su número real
         const dt = document.createElement('dt');
         dt.textContent = 'Nivel ' + (i + 1) + ' · z ' + f2(x.z) + ' m';
         const dd = document.createElement('dd');
+        if (x.nula) { dd.textContent = 'Sin solución: ' + (x.motivo || 'no se ha podido dimensionar'); dd.className = 'mal'; dl.append(dt, dd); return; }
         dd.textContent = x.viga.nom + ' · M ' + f1(x.M) + ' kN·m con ' + f2(x.s)
           + ' m entre apoyos · ' + f1(x.kgm) + ' kg/m de muro';
         dl.append(dt, dd);
@@ -312,17 +313,18 @@ function pasoApoyos(c) {
     c.appendChild(n2);
 
     const K2 = S.R && S.R.codales;
-    if (K2 && K2.niveles.some(x => !x.nula)) {
+    if (K2 && K2.niveles.length) {
       const g = document.createElement('div');
       g.className = 'resumen-marco';
       const b = document.createElement('b');
       b.textContent = 'Lo que hace falta';
       g.appendChild(b);
       const dl = document.createElement('dl');
-      K2.niveles.filter(x => !x.nula).forEach((x, i) => {
+      K2.niveles.forEach((x, i) => {                 // GT2-22: con su número real
         const dt = document.createElement('dt');
         dt.textContent = 'Nivel ' + (i + 1) + ' · z ' + f2(x.z) + ' m';
         const dd = document.createElement('dd');
+        if (x.nula) { dd.textContent = 'Sin solución: ningún perfil del catálogo cruza ' + f2(x.luz || 0) + ' m con esa carga'; dd.className = 'mal'; dl.append(dt, dd); return; }
         dd.textContent = x.perfil.nom + ' cada ' + f2(x.sep) + ' m · '
           + f2(x.porMetro) + ' codales por metro de muro'
           + (x.n ? ' · ' + x.n + ' en los ' + f1(S.m.geom.Lm) + ' m' : '');

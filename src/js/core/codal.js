@@ -74,7 +74,7 @@ export function calcularCodales(R, cfg) {
       avisos.push('Nivel ' + (i + 1) + ': ningún perfil del catálogo cruza '
         + luz.toFixed(2).replace('.', ',') + ' m con esa carga; hay que apear el codal '
         + 'a media luz o ir a celosía.');
-      return { z: a.z, Rh, nula: true };
+      return { z: a.z, Rh, luz, nula: true };
     }
     if (!el.cumple) avisos.push('Nivel ' + (i + 1) + ': con la separación impuesta ningún '
       + 'perfil aguanta; se muestra el mayor, que no cumple.');
@@ -95,7 +95,8 @@ export function calcularCodales(R, cfg) {
   const utiles = niveles.filter(x => !x.nula);
   return {
     niveles, luz, fy, sadm, lambdaMax,
-    cumple: utiles.length > 0 && utiles.every(x => x.cumple),
+    /* GT2-22: un nivel sin codal posible no se descarta: el conjunto no cumple */
+    cumple: niveles.length > 0 && niveles.every(x => !x.nula && x.cumple),
     kgm: utiles.reduce((s, x) => s + x.kgm, 0),
     kgTot: utiles.reduce((s, x) => s + (x.kgTot || 0), 0),
     avisos,

@@ -59,7 +59,7 @@ export function calcularAtado(R, cfg) {
     if (!(s > 0)) {
       avisos.push('Nivel ' + (i + 1) + ': sin separación de ' + (esTirante ? 'tirantes' : 'codales')
         + ' no se puede dimensionar su viga de atado.');
-      return { z: a.z, tipo: a.tipo, nula: true };
+      return { z: a.z, tipo: a.tipo, nula: true, motivo: 'sin separación de ' + (esTirante ? 'tirantes' : 'codales') };
     }
     const q = Math.max(a.R, 0);                       // kN por metro de muro
     const M = q * s * s / 10, Mvano = q * s * s / 14, V = q * s / 2;
@@ -81,7 +81,7 @@ export function calcularAtado(R, cfg) {
         el = comprueba(VIGAS.slice().sort((a2, b2) => b2.Wy - a2.Wy)[0]);
       }
     }
-    if (!el) return { z: a.z, tipo: a.tipo, nula: true };
+    if (!el) return { z: a.z, tipo: a.tipo, nula: true, motivo: 'ninguna viga del catálogo' };
 
     return {
       z: a.z, tipo: a.tipo, q, s, M, Mvano, V,
@@ -94,7 +94,8 @@ export function calcularAtado(R, cfg) {
   const utiles = niveles.filter(x => !x.nula);
   return {
     usar: true, niveles, sadm, fy,
-    cumple: utiles.length > 0 && utiles.every(x => x.cumple),
+    /* GT2-23: un nivel sin viga dimensionada no se descarta: el conjunto no cumple */
+    cumple: niveles.length > 0 && niveles.every(x => !x.nula && x.cumple),
     kgm: utiles.reduce((t, x) => t + x.kgm, 0),
     kgTot: utiles.reduce((t, x) => t + (x.kgTot || 0), 0),
     avisos,
