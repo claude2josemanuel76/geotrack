@@ -547,20 +547,26 @@ export function armarZapata(m, dims, EX) {
   };
   X.lb = unaDir(X, barrasX, corrida ? 'transversal' : 'en x');
   if (Y) Y.lb = unaDir(Y, barrasY, 'en y');
-  /* punzonamiento (aislada) con el caso de más axil */
+  /* punzonamiento (aislada). GT2-29: en todos los casos de carga y manda el más desfavorable;
+     antes solo el de más axil, y uno con algo menos de axil y mucho momento no se miraba */
   let punz = null;
   if (!corrida) {
-    const k = casos.reduce((a, b) => (b.r.N > a.r.N ? b : a));
     const dm = (X.d + Y.d) / 2;
     const rho = Math.sqrt(barrasX.As / (1000 * X.d * 1000) * barrasY.As / (1000 * Y.d * 1000));
-    punz = punzonamiento({ p: { x: 0, y: 0, bx: cx, by: cy }, VEd: k.r.N, M: { x: k.r.Mx, y: k.r.My },
+    const deCaso = k => punzonamiento({ p: { x: 0, y: 0, bx: cx, by: cy }, VEd: k.r.N, M: { x: k.r.Mx, y: k.r.My },
       presion: (x, y) => k.T.sigma(x, y), pesoLosa: 0, dentro: (x, y) => Math.abs(x) <= B / 2 && Math.abs(y) <= L / 2,
       d: dm, h, rho, H: mat.H, phiCerco: 10, fyk: mat.A.fyk });
+    const uso = z => Math.max(z.sinArmadura ? (z.vEd || 0) / Math.max(z.vRd || 0, 1e-9) : 1e3 + (z.vEd || 0),
+                              z.vEd0 / Math.max(z.vRdMax, 1e-9));
+    const todos = casos.map((k, i) => ({ k, i, z: deCaso(k) }));
+    const g = todos.reduce((a, b) => (uso(b.z) > uso(a.z) ? b : a));
+    punz = { ...g.z, caso: g.k.cs.n || ('caso ' + (g.i + 1)), nCasos: casos.length };
     const pOk = punz.sinArmadura && punz.vEd0 <= punz.vRdMax + 1e-9;
     comp.push({ g: 'armado', c: 'Punzonamiento', ok: pOk,
       v: punz.sinArmadura
         ? `vEd = ${pareja(punz.vEd || 0, punz.vRd || 0).join(' MPa frente a vRd,c = ')} MPa a ${f2(punz.a || 0)} m de la cara`
-        : `vEd = ${f2(punz.vEd)} MPa supera vRd,c = ${f2(punz.vRd)} MPa: hace falta más canto`,
+          + (punz.nCasos > 1 ? ` · ${punz.caso}` : '')
+        : `vEd = ${f2(punz.vEd)} MPa supera vRd,c = ${f2(punz.vRd)} MPa: hace falta más canto` + (punz.nCasos > 1 ? ` · ${punz.caso}` : ''),
       e: 'sin armadura de punzonamiento' });
     comp.push({ g: 'armado', c: 'Compresión en la cara del pilar', ok: punz.vEd0 <= punz.vRdMax + 1e-9,
       v: `vEd,0 = ${pareja(punz.vEd0, punz.vRdMax, punz.vEd0 <= punz.vRdMax + 1e-9).join(' MPa frente a vRd,máx = ')} MPa`, e: 'biela comprimida' });
