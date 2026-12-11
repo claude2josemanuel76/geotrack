@@ -166,11 +166,22 @@ function buscarEn(ctx, fase, o, e) {
 
 /** El círculo pésimo entre las fases que se calculen. */
 export function estabilidadGlobalMuro(ctx, fases, o = {}) {
-  let best = null;
-  for (const f of fases) {
-    const r = buscar(ctx, f, o);
-    if (r && (!best || r.FS < best.FS)) best = { ...r, fase: f, fiable: r.fiable !== false && (!best || best.fiable !== false) };
-    else if (best && r && r.fiable === false) best.fiable = false;   // basta una fase no fiable
-  }
-  return best;
+  return combinarFasesGlobal(fases.map(f => ({ fase: f, r: buscar(ctx, f, o) })));
+}
+
+/**
+ * GT2-27 · Junta los resultados de cada situación: manda el menor FS, basta una no fiable
+ * para que el conjunto no lo sea, y una situación sin círculo válido NO se pierde: queda
+ * en sinCirculo y el dictamen la da por no resuelta (antes se quedaba la otra y la global
+ * salía resuelta). Sin ningún círculo, null, como antes.
+ * @param {{fase:string, r:object|null}[]} lista
+ */
+export function combinarFasesGlobal(lista) {
+  const con = lista.filter(x => x.r);
+  if (!con.length) return null;
+  const peor = con.reduce((a, b) => (b.r.FS < a.r.FS ? b : a));
+  return { ...peor.r, fase: peor.fase,
+           fiable: con.every(x => x.r.fiable !== false),
+           sinCirculo: lista.filter(x => !x.r).map(x => x.fase),
+           porFase: lista.map(x => ({ fase: x.fase, FS: x.r ? x.r.FS : null, fiable: x.r ? x.r.fiable !== false : false })) };
 }

@@ -173,7 +173,12 @@ export function calcularMuro(m, opciones = {}) {
   }
   /* GT-06: un pésimo con círculos sin converger por debajo no se da por bueno */
   /* GT-14: el pésimo en el borde del dominio ampliado no se da por bueno */
-  if (glob && glob.enBorde) comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
+  /* GT2-27: una situación sin círculo válido deja la global sin resolver, aunque otra lo tenga */
+  if (glob && glob.sinCirculo && glob.sinCirculo.length) comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
+    v: 'sin círculo válido en ' + glob.sinCirculo.join(', ') + (glob.porFase.some(x => x.FS != null) ? ' (en '
+      + glob.porFase.filter(x => x.FS != null).map(x => x.fase + ' FS = ' + abajo(x.FS)).join(', ') + ')' : ''),
+    e: '≥ ' + String(EX.glo).replace('.', ','), n: 'Una situación sin resultado no se puede dar por buena' });
+  else if (glob && glob.enBorde) comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
     v: `No fiable: el pésimo (FS ${f2(glob.FS)}) sigue en el borde de la zona de búsqueda ampliada`, e: '≥ ' + f2(EX.glo) });
   else if (glob && glob.fiable === false) comp.push({ g: 'global', c: 'Estabilidad global (Bishop)', ok: false, noResuelto: true,
     v: `No fiable: ${glob.noConv} círculos sin converger, alguno con FS estimado ${f2(glob.minNoConv)} por debajo del pésimo`,
