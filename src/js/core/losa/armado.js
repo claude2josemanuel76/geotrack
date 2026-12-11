@@ -320,7 +320,10 @@ export function punzonamiento(o) {
     const Asw = Math.max((vEd1 - 0.75 * vbase) * u1 * 1000 * dmm / (1.5 * (d / sr) * fywdef), 0);   // mm² por perímetro
     /* ramas: las que pide Asw, sin pasar de 1,5d de separación en el primer perímetro (9.4.3) */
     const phi = +o.phiCerco || 10, Ab = areaBarra(phi);
-    const ramas = Math.max(Math.ceil(Asw / Ab), Math.ceil(u1 / (1.5 * d)), 4);
+    /* GT2-31: también las ramas que pide la cuantía mínima de 9.11 (Asw,min·1,5/(sr·st) ≥
+       0,08·√fck/fyk, con st = u1/ramas); antes se calculaba y no se exigía */
+    const ramasMin = Math.ceil(0.08 * Math.sqrt(H.fck) / fyk * (sr * 1000) * (u1 * 1000) / (1.5 * Ab) - 1e-9);
+    const ramas = Math.max(Math.ceil(Asw / Ab), Math.ceil(u1 / (1.5 * d)), 4, ramasMin);
     const AbMin = 0.08 * Math.sqrt(H.fck) / fyk * (sr * 1000) * (u1 * 1000 / ramas) / 1.5;   // 9.11, α = 90°
     /* u_out: la distancia a la que el hormigón solo ya basta */
     muestras = muestrear(8 * d);
@@ -337,8 +340,12 @@ export function punzonamiento(o) {
     const Lrama = Math.max((+o.h || d + 0.08) - 0.08, d) + 0.2;                        // con sus anclajes
     armadura = { phi, ramas, perimetros, sr, aIni, aFin, aUlt: aIni + (perimetros - 1) * sr, aOut, Asw, u1, vEd1, fywdef,
                  vRdcs: 0.75 * vbase + 1.5 * (d / sr) * ramas * Ab * fywdef / (u1 * 1000 * dmm),
-                 minimoOk: Ab >= AbMin, kg: perimetros * ramas * Lrama * Ab * 1e-6 * 7850 };
+                 minimoOk: Ab >= AbMin * (1 - 1e-9),
+                 /* GT2-46: con cercos, vEd en u1 no puede pasar de 1,5·vRd,c (kmax del anejo nacional):
+                    por encima, los cercos no bastan y hace falta más canto */
+                 vRdMaxCercos: 1.5 * vbase, maxOk: vEd1 <= 1.5 * vbase + 1e-9,
+                 kg: perimetros * ramas * Lrama * Ab * 1e-6 * 7850 };
   }
   return { posicion, beta, betaMomentos, d, rho, k, vmin, vbase, ...peor, u0, vEd0, vRdMax, armadura,
-           ok: (sinArmadura || !!armadura) && caraOk, sinArmadura };
+           ok: (sinArmadura || (!!armadura && armadura.minimoOk && armadura.maxOk)) && caraOk, sinArmadura };
 }

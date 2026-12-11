@@ -788,7 +788,9 @@ function calcularConCanto(m, op = {}) {
     v: `wk ${pareja(c.wk, mat.amb.wmax, c.wk <= mat.amb.wmax + 1e-9)[0]} mm`, e: `≤ ${pareja(c.wk, mat.amb.wmax, c.wk <= mat.amb.wmax + 1e-9)[1]} mm` }); });
   comp.push({ g: 'armado', c: 'Cortante fuera de pilares y pilotes', ok: cortante.ok,
     v: `Vd ${pareja(vMax, cortante.VRd, cortante.ok, 1).join(' kN/m frente a VRd,c ')} kN/m`, e: 'sin armadura transversal' });
-  const textoPunz = z => (z.armadura
+  const textoPunz = z => (z.armadura && z.armadura.maxOk === false
+    ? `en u1 vEd ${f2(z.armadura.vEd1)} > 1,5·vRd,c = ${f2(z.armadura.vRdMaxCercos)} MPa: los cercos no bastan, hace falta más canto`
+    : z.armadura
     ? `con cercos: ${z.armadura.ramas} ramas Ø${z.armadura.phi} por perímetro, ${z.armadura.perimetros} perímetros a ${f2(z.armadura.sr)} m`
     : `vEd ${pareja(z.vEd, z.vRd).join(' frente a vRd ')} MPa a ${f2(z.a)} m`);
   punz.forEach(z => comp.push({ g: 'punzonamiento', c: `Punzonamiento del pilar P${z.i + 1} (${z.posicion}${z.conTrafico ? ', con ruedas al lado' : ''})`, ok: z.ok,
