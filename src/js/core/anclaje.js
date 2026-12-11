@@ -419,14 +419,17 @@ export function kranzAlargando(R, cfg, exigido, dz) {
   if (!K || K.cumple || !T) return K;
   const apoyos = (R.apoyosProyecto || []).filter(a => a.tipo === 'anclaje');
   const zPie = R.inp.H + (R.D != null ? R.D : R.gob.tab.D);
+  /* GT2-25: los mismos datos que el cálculo de partida (situación, γF y longitud libre mínima);
+     antes faltaban y un anclaje permanente se rehacía con los coeficientes de provisional */
   const base = { zPie, H: R.inp.H, estratos: R.estratosCar || R.estratos,
-    beta: cfg.beta, sh: cfg.sh, dp: cfg.dp, tau: cfg.tau, gA: cfg.gA };
+    beta: cfg.beta, sh: cfg.sh, dp: cfg.dp, tau: cfg.tau, gA: cfg.gA,
+    situacion: cfg.situacion, gF: R.inp.gAccion || 1, libreMin: cfg.libreMin };
   const inicial = T.lista.map(t => t.Lw);
   for (let it = 0; it < 120 && !K.cumple; it++) {
     const i = K.niveles.findIndex(x => !x.cumple);
     const t = T.lista[i];
     if (!t || !apoyos[i] || t.Lw >= 30 - 1e-9) break;
-    const nuevo = calcularTirante({ ...base, z: t.z, Rh: apoyos[i].R, libreMin: Math.min(t.Lw + 0.5, 30) });
+    const nuevo = calcularTirante({ ...base, z: t.z, Rh: apoyos[i].R, libreMin: Math.min(Math.max(t.Lw + 0.5, +cfg.libreMin || 0), 30) });
     nuevo.recomendado = t.recomendado;
     T.lista[i] = nuevo;
     K = kranz(R, exigido, dz);
