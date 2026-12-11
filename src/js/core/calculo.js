@@ -724,7 +724,9 @@ export function analizarFase(inp, estratos, fase, sadmT, sadmC) {
         ? esfuerzosVoladizo(P, inp, d0, f)
         : winkler(inp, estratos, P, Math.max(k * d0, Math.max(0.2 * inp.H, 1)), 2.1 * c.Ix / Math.max(s, 0.3), inp.FS, f);
       if (E.conv === false) return null;              // GT-08: sin converger no es solución
-      return { D: k * d0, E };
+      /* 3.14 (decisión del usuario, 2026-12-11): la hinca mínima constructiva también en los
+         carriles y perfiles, como en la tablestaca, la verificación y la comprobación de fases */
+      return { D: Math.max(k * d0, Dmin), E };
     }, fDe);
     if (!out) return { c, viable: false };
     const hin = hincabilidad(inp, estratos, P, out.L, (2 * c.h + 2 * c.b) / 1000, c.A / 1e4);
@@ -1765,6 +1767,23 @@ function calcularUna(m, opciones = {}) {
       gob.tab.hin = hincabilidad(inp, estratos, gob.P, gob.tab.L, 2.4, 0.015);
     }
     if (val.length > 1) gob.tab.cand = gob.tab.cand.filter(t => val.every(a => aguantaTablestaca(t, a.tab.E, inp, sadmT)));
+    /* GT2-07 (elementos discretos): cada carril o perfil, con la menor separación que vale en
+       todas las situaciones y la hinca y los esfuerzos de todas a esa separación. Antes la
+       separación salía solo de la situación de referencia, y a corto plazo podía no haber
+       equilibrio con ella (lo señalaba la comprobación de fases, pero no se resolvía) */
+    if (val.length > 1) {
+      gob.carriles = gob.carriles.map(cg => {
+        const ps = val.map(a => (a.carriles || []).find(x => x.c.nom === cg.c.nom));
+        if (ps.some(p => !p || !p.viable)) return { c: cg.c, viable: false };
+        const s = Math.min(...ps.map(p => p.s));
+        let vd = verificarDiscreto(cg.c, val, inp, estratos, s, Math.max(...ps.map(p => p.D)));
+        if (!vd.verif.equilibrio || !Number.isFinite(vd.verif.Dnec)) return { c: cg.c, viable: false };
+        if (Math.abs(vd.verif.Dnec - vd.D) > 1e-9) vd = verificarDiscreto(cg.c, val, inp, estratos, s, vd.verif.Dnec);
+        if (!vd.verif.equilibrio) return { c: cg.c, viable: false };
+        const { verif, ...resto } = vd;
+        return resto;
+      });
+    }
   }
 
   const R = { modelo: m, inp, estratos, estratosCar: m.estratos, A, gob,
