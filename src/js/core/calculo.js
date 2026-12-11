@@ -1534,7 +1534,7 @@ const mayus = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** La menor hinca desde la del equilibrio, redondeada para que la longitud vaya de 5 en 5 cm,
     con la que llega(D) se cumple; null si ni en el tope llega. */
-function hincaHasta(R, llega) {
+export function hincaHasta(R, llega) {
   const P = R.gob.P, H = R.inp.H;
   const tope = Math.min(R.inp.Dmax, (P.n - 1) * DZ - H - 0.05);
   if (!(tope > R.D)) return null;
@@ -1550,7 +1550,10 @@ function hincaHasta(R, llega) {
   for (let k = 0; k < 16 && hi - lo > 0.01; k++) { const md = (lo + hi) / 2; llega(md) ? hi = md : lo = md; }
   let D = Math.ceil((H + hi) * 20 - 1e-9) / 20 - H;
   /* las curvas FS(D) no son del todo monótonas: si con el redondeo aún no llega, se sube de 5 en 5 cm */
-  for (let k = 0; k < 20 && !llega(D); k++) D += 0.05;
+  for (let k = 0; k < 20 && D <= tope + 1e-9 && !llega(D); k++) D += 0.05;
+  /* GT2-18: nunca por encima del tope ni una hinca que no llega; si el redondeo no sirve,
+     la de la bisección, que sí llega y está dentro */
+  if (D > tope + 1e-9 || !llega(D)) D = hi;
   return D;
 }
 
@@ -1630,7 +1633,11 @@ function alargarHinca(m, R, opciones) {
   let D = Math.max(Dglo ?? -1, Dsif ?? -1);
   const gloOk = globalLlega(R), sifOk = sifonLlega(R);
   const vale = d => (Dglo == null && fallaGlo ? true : !R.glob || gloOk(d)) && (Dsif == null && fallaSif ? true : sifOk(d));
-  for (let k = 0; k < 20 && !vale(D); k++) D += 0.05;
+  /* GT2-18: sin pasar del tope; si no se encuentra una que valga para las dos, se queda la
+     mayor de las dos (cada una llega a la suya) y el dictamen de la alargada dirá cuál falta */
+  const D1 = D, topeAl = Math.min(R.inp.Dmax, (R.gob.P.n - 1) * DZ - R.inp.H - 0.05);
+  for (let k = 0; k < 20 && !vale(D) && D + 0.05 <= topeAl + 1e-9; k++) D += 0.05;
+  if (!vale(D)) D = D1;
   const L = Math.round((R.inp.H + D) * 100) / 100;
   const sep = R.mejorCarril ? Math.max(0.30, Math.floor(R.mejorCarril.s * 20 + 1e-9) / 20) : null;
   const por = [];
