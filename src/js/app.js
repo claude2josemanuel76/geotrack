@@ -8,6 +8,7 @@
    catálogos y el menú.
    ============================================================ */
 import { leerProyecto } from './core/esquema.js';
+import { opciones } from './core/variante.js';
 import { cargarCatalogos, ORIGENES, SUELOS } from './core/catalogos.js';
 import { abrirImportador } from './ui/importador.js';
 import { S, $, hacerCalculo, calcularConAviso, ajustarModo, exportarPDF, avisoLectura, importarGeotecnico,
@@ -183,6 +184,8 @@ async function arrancar() {
     }
   });
 
+  /* 3.13.10: qué comprueba esta instalación (core/variante.js) */
+  if (window.hinca.variante) Object.assign(opciones, await window.hinca.variante().catch(() => ({})));
   const ini = await window.hinca.proyectoInicial();
   if (ini) cargarTexto(ini.datos, ini.ruta);
   else mostrarInicio(true);

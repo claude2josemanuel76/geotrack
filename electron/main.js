@@ -217,6 +217,8 @@ canal('reenfocar', nada, () => {
 });
 
 canal('version', nada, () => app.getVersion());
+/* 3.13.10: «GeoTrack Pruebas» comprueba además el cortante de las vigas de reparto */
+canal('variante', nada, () => ({ cortanteVigas: /pruebas/i.test(app.getName()) }));
 
 canal('pdf', n => [S.textoOpcional(n, S.LIMITES.nombre, 'nombre')], async (_e, nombre) => {
   const r = await dialog.showSaveDialog(win, {

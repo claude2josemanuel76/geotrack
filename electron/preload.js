@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('hinca', {
   abrir:           () => ipcRenderer.invoke('abrir'),
   guardar:         (datos, comoNuevo) => ipcRenderer.invoke('guardar', datos, !!comoNuevo),
   version:         () => ipcRenderer.invoke('version'),
+  variante:        () => ipcRenderer.invoke('variante'),
   reenfocar:       () => ipcRenderer.invoke('reenfocar'),
   pdf:             nombre => ipcRenderer.invoke('pdf', nombre),
   fichaExportar:   (texto, nombre) => ipcRenderer.invoke('fichaExportar', texto, nombre),

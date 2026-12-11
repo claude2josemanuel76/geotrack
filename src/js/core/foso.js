@@ -22,6 +22,7 @@ import { vigaPorNombre, codalPorNombre, VIGAS, CELOSIAS } from './catalogos.js';
 import { pandeoCelosia } from './celosia.js';
 import { resolverAnillo } from './anillo.js';
 import { comprobarViga } from './cortante.js';
+import { opciones } from './variante.js';
 import { medicion } from './medicion.js';
 
 const E_ACERO = 210000;            // MPa
@@ -263,9 +264,13 @@ function resolverNivel(m, B, L, q, cfg) {
     const punto = { ...p.x, nombre: lado.nombre, aEsquina: Math.min(p.x.s, largoLado - p.x.s), largoLado };
     /* 3.13.7: cortante del pórtico (el mayor del anillo) frente a Vb,Rd de la viga, con la
        reducción del momento resistente si pasa de 0,5·Vb,Rd (cortante.js) */
-    const cortante = comprobarViga(v, nudos.reduce((a, n) => Math.max(a, n.V || 0, n.Vfin || 0), 0), fy, sadm, p.s);
-    return { viga: v, sM: p.sM, sN: p.sN, s: p.s, chi: p.chi, sadm, cumple: p.s <= sadm * 1.001 && cortante.cumple,
-             aprov: Math.max(p.s / sadm, cortante.usoV, cortante.usoMV), cortante,
+    /* 3.13.10: solo en la variante de pruebas (variante.js); en producción, la viga se
+       comprueba a flexión y axil como hasta la 3.13.6 */
+    const cortante = opciones.cortanteVigas
+      ? comprobarViga(v, nudos.reduce((a, n) => Math.max(a, n.V || 0, n.Vfin || 0), 0), fy, sadm, p.s) : null;
+    return { viga: v, sM: p.sM, sN: p.sN, s: p.s, chi: p.chi, sadm,
+             cumple: p.s <= sadm * 1.001 && (!cortante || cortante.cumple),
+             aprov: cortante ? Math.max(p.s / sadm, cortante.usoV, cortante.usoMV) : p.s / sadm, cortante,
              peor: { ...lado, M: p.x.M, N: p.x.N, luz: p.x.tramo }, punto };
   };
 

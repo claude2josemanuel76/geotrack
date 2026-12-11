@@ -16,6 +16,7 @@
    el programa, como en aquella salida.
    ============================================================ */
 import { tablaTrazabilidad } from '../core/traza.js';
+import { opciones } from '../core/variante.js';
 import { GW, DZ, motivoAlargada, explicaAlargada } from '../core/calculo.js';
 import { vistaEsfuerzos, leyesEsfuerzos } from './esfuerzos.js';
 import { circuloPantalla } from './circulo.js';
@@ -949,9 +950,14 @@ function verificaciones(R) {
   s += `<p class="nota">Herramienta de predimensionamiento. No sustituye al proyecto ni al `
      + `estudio geotécnico. Se comprueban la pared, los codales, las vigas de reparto y `
      + `los anclajes, con el pandeo de los elementos comprimidos, y el cortante de la pared `
-     + `y de las vigas de reparto con su interacción con la flexión. No se comprueban los `
-     + `movimientos inducidos en estructuras vecinas, la clase de sección del perfil ni la `
-     + `carga concentrada del codal sobre el alma de la viga. Los datos de catálogo deben `
+     + (opciones.cortanteVigas
+       ? `y de las vigas de reparto con su interacción con la flexión. No se comprueban los `
+         + `movimientos inducidos en estructuras vecinas, la clase de sección del perfil ni la `
+         + `carga concentrada del codal sobre el alma de la viga. `
+       : `(tablestacas, carriles o perfiles) con su interacción con la flexión. No se comprueban `
+         + `el cortante de las vigas de reparto y de los codales, los movimientos inducidos en `
+         + `estructuras vecinas ni la clase de sección del perfil. `)
+     + `Los datos de catálogo deben `
      + `contrastarse con la ficha del suministrador.</p>`;
   return s;
 }
