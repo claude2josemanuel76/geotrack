@@ -36,7 +36,10 @@ ok(I.cortante && !I.cumple, ID, `${P.viga.nom} impuesta no cumple a cortante (${
   V.opciones.cortanteVigas = true;
   const lp = Rp.dic.R.find(x => /^Viga de atado del nivel 1/.test(x.c)), lq = Rq.dic.R.find(x => /^Viga de atado del nivel 1/.test(x.c));
   console.log(`   pantalla H 5, codal a 0,5 m: pruebas «${lp && lp.v}» ${lp && lp.ok} · producción ${lq && lq.ok}`);
-  ok(lp && /VEd = 531/.test(lp.v) && !lp.ok && !Rp.dic.todo, ID, 'en pruebas la viga de atado no cumple a cortante y el dictamen lo dice');
+  /* VEd era 531 kN con la separación de 3.17.0; con IX-01 (Auditoría IX) el codal se dimensiona con la
+     reacción del apoyo más cargado y su separación automática baja: el VEd que se escribe es el de la viga */
+  const xa = Rp.atado.niveles[0], vEd = xa.V.toFixed(1).replace('.', ',');
+  ok(lp && lp.v.includes('VEd = ' + vEd) && xa.V + 1e-9 >= 0.6 * xa.q * xa.s && !lp.ok && !Rp.dic.todo, ID, 'en pruebas la viga de atado no cumple a cortante y el dictamen lo dice (VEd = ' + vEd + ' kN)');
   ok(lq && !/VEd/.test(lq.v) && lq.ok && Rq.dic.todo, ID, 'en producción, como antes: cumple');
 }
 fin(ID);

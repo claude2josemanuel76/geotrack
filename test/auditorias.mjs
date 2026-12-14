@@ -1,4 +1,4 @@
-/* GT3-04 (Auditoría VI): las pruebas de las auditorías (test/a2, test/a6, test/a7, test/a8) forman parte de npm test.
+/* GT3-04 (Auditoría VI): las pruebas de las auditorías (test/a2, test/a6, test/a7, test/a8, test/a9) forman parte de npm test.
    Se ejecutan todas, una a una: las .test.mjs con node y las .cjs con Electron. Una prueba falla
    si sale con código distinto de 0 o si no termina con «N/N comprobaciones correctas»; una
    carpeta sin pruebas también es un fallo. Si algo falla, npm test sale con 1 y no se publica. */
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const electron = createRequire(import.meta.url)('electron');      // ruta del ejecutable
-export const CARPETAS = ['test/a2', 'test/a6', 'test/a7', 'test/a8'];
+export const CARPETAS = ['test/a2', 'test/a6', 'test/a7', 'test/a8', 'test/a9'];
 export const pruebas = () => CARPETAS.flatMap(c => {
   const dir = path.join(RAIZ, c);
   const fs = existsSync(dir) ? readdirSync(dir).filter(f => /\.test\.mjs$|\.cjs$/.test(f)).sort() : [];

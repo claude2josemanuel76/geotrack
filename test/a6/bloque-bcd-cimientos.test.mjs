@@ -50,9 +50,13 @@ for (const [id, B] of [['V08-corto', 2.651], ['V08-largo', 2.669]]) {
 { const m = cargar('V07-exacto', MM), html = IM.informeMuro(M.calcularMuro(m), m, 'x'), t = texto(html);
   ok(!t.includes('¾·φ′') && /Deslizamiento[^<]*<\/td>(<td>[^<]*<\/td>){5}<td>[^<]*6\.3\.3\.2\.3/.test(html.replace(/\s+/g, ' ').replace(/> </g, '><')) || (!t.includes('¾·φ′') && t.includes('6.3.3.2.3')), 'VI04', 'la nota del muro no cita δ = ¾·φ′ y remite a 6.3.3.2.3'); }
 /* V14 · el anclaje con la reacción de servicio cuando es mayor */
+/* IX-01 (Auditoría IX): además, el tirante recibe la reacción del apoyo más cargado de la viga de atado
+   continua: f del reparto (contrastado con la solución independiente de la auditoría IX; 1 sin ella) */
+let VC = null; try { VC = await mod('src/js/core/vigacontinua.js'); } catch { VC = null; }
 { const m = cargar('V14-H8', PM), r = C.calcular(m);
+  const f = VC ? VC.factorApoyo(m.anclaje.sh, m.geom.Lm).f : 1;
   const ok14 = r.tirantes.lista.every((t, i) => { const a = r.apoyosProyecto[i], e = r.despElem.reacciones[i].R;
-    const Pd = Math.max(e, a.Rw, a.Rt) * m.anclaje.sh / Math.cos(rad(m.anclaje.beta)) * t.F;
+    const Pd = f * Math.max(e, a.Rw, a.Rt) * m.anclaje.sh / Math.cos(rad(m.anclaje.beta)) * t.F;
     return eq(t.Pd, Pd, 1e-6) && (!t.cumple || Math.min(t.Rd, t.RdTendon, t.RdAdh) + 1e-6 >= Pd); });
   ok(r.despElem.conv && ok14, 'V14', 'H8: Pd de cada tirante con la mayor reacción de estabilidad y de servicio (2.º nivel ' + r.tirantes.lista[1].Pd.toFixed(2) + ' kN)'); }
 /* VI03 · origen de τ y longitud fuera del intervalo */

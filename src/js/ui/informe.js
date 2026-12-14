@@ -470,7 +470,14 @@ function tirantes(R) {
       t.nCord + (t.nCord > 1 ? ' cordones' : ' cordón') + ' de 0,6" Y1860S7 · bulbo en '
       + (t.capas.join(' + ') || '—')]),
     ['Componente vertical sobre la pantalla', f1(T.Nv) + ' kN/m'],
+    /* IX-01: el reparto de la viga de atado continua */
+    ...(T.lista.some(t => t.fApoyo > 1 + 1e-9) ? [['Reparto en la viga de atado', T.lista.map((t, i) => (T.lista.length > 1 ? 'tirante ' + (i + 1) + ': ' : '')
+      + 'el más cargado de ' + t.apoyos + ' recibe ' + f2(t.fApoyo) + ' veces la carga repartida (PN ' + f1(t.PN) + ' frente a ' + f1(t.PNmed) + ' kN)').join(' · ')]] : []),
   ]);
+  if (T.lista.some(t => t.fApoyo > 1 + 1e-9)) s += `<p class="nota">La viga de atado es continua sobre los tirantes: cada uno recibe la reacción de su
+    apoyo, que en el más cargado puede pasar de la carga repartida por la separación. PN, Pd, el bulbo, el
+    tendón y la adherencia se calculan con la del más cargado; la componente vertical y el bloque de Kranz,
+    con la repartida.</p>`;
   /* VI03: el origen de τ, el de cada tirante (dato del proyecto o estimado del terreno) */
   const manual = T.lista.every(t => t.tauOrigen === 'manual'), estimado = T.lista.every(t => t.tauOrigen !== 'manual');
   s += `<p class="nota">${manual ? `El rozamiento unitario del bulbo (τ = ${f0(T.lista[0].tau)} kPa) es un dato del proyecto, `
@@ -568,8 +575,11 @@ function codales(R, m) {
     EN 1993-1-1. Se dispone con el alma vertical para que ese pandeo sea horizontal, paralelo
     al fondo. El peso propio lo flecta sobre el eje fuerte y se suma con la interacción
     N/Nb,Rd + M/MRd ≤ 1, de modo que el axil resistente es Nb,Rd·(1 − M/MRd).</p>`;
+  if (utiles.some(x => x.fApoyo > 1 + 1e-9)) s += `<p class="nota">Con viga de atado continua cada codal recibe la
+    reacción de su apoyo: N es la del más cargado (${utiles.filter(x => x.fApoyo > 1 + 1e-9).map(x => f2(x.fApoyo) + ' veces R·s').join(', ')}),
+    que en la separación automática se vuelve a calcular para cada separación candidata.</p>`;
   s += tabla(['Nivel', 'z (m)', 'R (kN/m)', 'Perfil', 'Separación (m)', 'Por metro',
-              'N (kN)', 'Nb,Rd (kN)', 'N resistente (kN)', 'χ', 'kg/m de muro'],
+              'N del más cargado (kN)', 'Nb,Rd (kN)', 'N resistente (kN)', 'χ', 'kg/m de muro'],
     K.niveles.map((x, i) => x.nula      // GT2-22: el nivel sin codal posible sigue, con su número
       ? ['Nivel ' + (i + 1), f2(x.z), f1(x.Rh), 'SIN SOLUCIÓN', '—', '—', '—', '—', '—', '—', '—']
       : ['Nivel ' + (i + 1), f2(x.z), f1(x.Rh), x.perfil.nom,

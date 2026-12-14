@@ -38,6 +38,7 @@ import { VIGAS, vigaPorNombre } from './catalogos.js';
 import { opciones } from './variante.js';
 import { comprobarViga } from './cortante.js';
 import { TOL } from './tolerancia.js';                 // V13: solo el error numérico
+import { numeroApoyos, vigaContinua } from './vigacontinua.js';
 
 /* El perfil suelto de una entrada del catálogo: las «2 UPN» del catálogo son ya la pareja
    espalda con espalda, así que se parte en dos. */
@@ -75,44 +76,8 @@ export function chapaTipo(b, hueco, Pd) {
   return { a, t, kg: a * a * t * 7850e-9 };
 }
 
-/* VIII-08 (Auditoría VIII): cuántos apoyos caben en L a paso s, sin que la coma flotante sume uno
-   (8,40 / 1,40 son 6, no 7) ni pierda el centímetro de más (8,41 / 1,40 son 7) */
-export const numeroApoyos = (L, s) => Math.max(1, Math.ceil(Math.round((L / s) * 1e6) / 1e6));
-
-/**
- * VIII-02 (Auditoría VIII, criterio del usuario): la viga de atado como viga continua de verdad.
- * n apoyos (tirantes o codales) a paso s, centrados en la longitud L del muro, con vuelos iguales
- * a = (L − (n − 1)·s)/2 en los dos extremos y la carga q en toda la longitud. Momentos en los
- * apoyos por la ecuación de los tres momentos (vanos iguales, EI constante): M0 = M(n−1) = −q·a²/2
- * y M(i−1) + 4·M(i) + M(i+1) = −q·s²/2. Devuelve el momento negativo mayor (apoyos y arranque de
- * los vuelos), el positivo mayor (vanos) y el cortante mayor, con su posición.
- */
-export function vigaContinua(q, s, L) {
-  const n = numeroApoyos(L, s), a = Math.max(0, (L - (n - 1) * s) / 2);
-  const Ms = new Array(n).fill(0);
-  Ms[0] = -q * a * a / 2; Ms[n - 1] = -q * a * a / 2;
-  if (n > 2) {
-    /* tridiagonal (Thomas) para los apoyos interiores 1..n−2 */
-    const m = n - 2, cp = new Array(m), dp = new Array(m);
-    for (let k = 0; k < m; k++) {
-      let d = -q * s * s / 2;
-      if (k === 0) d -= Ms[0];
-      if (k === m - 1) d -= Ms[n - 1];
-      const den = 4 - (k ? cp[k - 1] : 0);
-      cp[k] = 1 / den; dp[k] = (d - (k ? dp[k - 1] : 0)) / den;
-    }
-    for (let k = m - 1; k >= 0; k--) Ms[k + 1] = dp[k] - (k < m - 1 ? cp[k] * Ms[k + 2] : 0);
-  }
-  let Mneg = q * a * a / 2, Mpos = 0, V = q * a, enV = a > 0 ? 'arranque del vuelo' : '—';
-  Ms.forEach(x => { if (-x > Mneg) Mneg = -x; });
-  for (let i = 0; i < n - 1; i++) {
-    const Ml = Ms[i], Mr = Ms[i + 1], x = Math.min(Math.max(s / 2 + (Mr - Ml) / (q * s || 1e-12), 0), s);
-    Mpos = Math.max(Mpos, Ml + (Mr - Ml) * x / s + q * x * (s - x) / 2);
-    const Vl = Math.abs((Mr - Ml) / s + q * s / 2), Vr = Math.abs((Mr - Ml) / s - q * s / 2);
-    if (Math.max(Vl, Vr) > V + 1e-12) { V = Math.max(Vl, Vr); enV = 'apoyo ' + (Vl >= Vr ? i + 1 : i + 2) + ' de ' + n; }
-  }
-  return { n, a, L, Mapoyo: Mneg, Mvano: Mpos, M: Math.max(Mneg, Mpos), V, enV, Msoporte: Ms };
-}
+/* VIII-02, VIII-08 e IX-01: la geometría de la viga continua, compartida con tirantes y codales */
+export { numeroApoyos, vigaContinua, reaccionesViga, factorApoyo } from './vigacontinua.js';
 
 /**
  * @param {object} R    resultado, ya con R.codales y R.tirantes

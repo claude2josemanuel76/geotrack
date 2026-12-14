@@ -22,6 +22,7 @@ import { VIGAS, vigaPorNombre } from './catalogos.js';
 /* Pandeo por el eje débil más la flexión del peso propio: la misma
    comprobación que los codales del foso. */
 import { pandeoBarra, cumplePandeo } from './foso.js';
+import { factorApoyo, numeroApoyos } from './vigacontinua.js';
 export { pandeoBarra };
 
 /**
@@ -47,6 +48,10 @@ export function calcularCodales(R, cfg) {
      barras principales comprimidas. */
   const lambdaMax = Math.max(+cfg.lambdaMax || 150, 50);
   const Lm = +R.inp.Lm || 0;
+  /* IX-01 (Auditoría IX): con viga de atado continua, cada codal recibe la reacción de su apoyo,
+     que en el más cargado pasa de Rh·sep; depende de la separación (cambia el número de vanos) */
+  const LmViga = R.inp.LmViga != null ? +R.inp.LmViga || 0 : Lm;
+  const fDe = sep => factorApoyo(sep, LmViga).f;
   const avisos = [];
   if (!(+cfg.luz > 0)) avisos.push('Sin ancho de excavación se ha tomado 0,5 m de luz: '
     + 'indícalo en el paso de apoyos para que el pandeo signifique algo.');
@@ -62,12 +67,24 @@ export function calcularCodales(R, cfg) {
     const opciones = (impuesto ? [impuesto] : VIGAS).map(v => {
       const p = pandeoBarra(v, luz, sadm, fy);
       if (!p) return null;
-      const sMax = Rh > 0.01 ? p.NbRdEf / Rh : sepMax;
-      const sep = sepFija || Math.min(sMax, sepMax);
-      if (sep < 0.99) return null;                       // menos de un metro no es practicable
       if (!impuesto && p.lambda > lambdaMax) return null;  // demasiado esbelto para montarlo
-      return { v, p, sep, N: Rh * sep,
-               cumple: cumplePandeo(Rh * sep, p),
+      const Nde = sep => fDe(sep) * Rh * sep;            // axil del codal más cargado
+      let sep = sepFija;
+      if (!sep) {
+        /* la mayor separación con la que el codal más cargado aguanta: primero la del reparto
+           uniforme; si con el reparto real no llega, se baja de centímetro en centímetro */
+        const s0 = Math.min(Rh > 0.01 ? p.NbRdEf / Rh : sepMax, sepMax);
+        sep = s0;
+        if (Rh > 0.01 && !cumplePandeo(Nde(s0), p)) {
+          sep = 0;
+          for (let c = Math.floor(s0 * 100); c >= 99; c--) if (cumplePandeo(Nde(c / 100), p)) { sep = c / 100; break; }
+          if (!sep) sep = s0;                            // ni con 0,99 m: se queda y no cumple
+        }
+      }
+      if (sep < 0.99) return null;                       // menos de un metro no es practicable
+      const N = Nde(sep);
+      return { v, p, sep, N, Nmed: Rh * sep, fApoyo: fDe(sep),
+               cumple: cumplePandeo(N, p),
                kgm: v.kg * luz / sep };                  // kg de codal por metro de muro
     }).filter(Boolean);
 
@@ -90,12 +107,13 @@ export function calcularCodales(R, cfg) {
       + lambdaMax + '; en obra no es montable.');
     return {
       z: a.z, Rh, luz, perfil: el.v, sep: el.sep, porMetro: 1 / el.sep,
-      N: el.N, NbRd: el.p.NbRd, NbRdEf: el.p.NbRdEf, Mpp: el.p.Mpp, usoM: el.p.usoM,
+      N: el.N, Nmed: el.Nmed, fApoyo: el.fApoyo, NbRd: el.p.NbRd, NbRdEf: el.p.NbRdEf, Mpp: el.p.Mpp, usoM: el.p.usoM,
       chi: el.p.chi, lambdaBarra: el.p.lambdaBarra,
       i: el.p.i, aprov: el.N / Math.max(el.p.NbRdEf, 1e-9), cumple: el.cumple && !sepExcede,
       cumplePandeo: el.cumple, sepExcede, sepMax,
-      kgm: el.kgm, n: Lm > 0 ? Math.floor(Lm / el.sep) + 1 : null,
-      kgTot: Lm > 0 ? (Math.floor(Lm / el.sep) + 1) * luz * el.v.kg : null,
+      /* IX-01: tantos codales como apoyos tiene la viga de atado del cálculo (n = L/s hacia arriba) */
+      kgm: el.kgm, n: Lm > 0 ? numeroApoyos(Lm, el.sep) : null,
+      kgTot: Lm > 0 ? numeroApoyos(Lm, el.sep) * luz * el.v.kg : null,
       automatica: !sepFija,
     };
   });

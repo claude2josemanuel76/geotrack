@@ -1064,7 +1064,7 @@ function bloqueCodales(p, K) {
     dato(b, 'Codales por metro de muro', f2(x.porMetro), true);
     if (x.n) dato(b, 'Número de codales', x.n + ' en ' + f1(S.m.geom.Lm) + ' m');
     const [tN, tNr] = pareja(x.N, x.NbRdEf, x.cumple, 1);
-    dato(b, 'Axil por codal', tN + ' kN');
+    dato(b, 'Axil por codal', tN + ' kN' + (x.fApoyo > 1 + 1e-9 ? ' en el más cargado de la viga de atado (' + f2(x.fApoyo) + ' veces R·s)' : ''));
     dato(b, 'Resistencia a pandeo Nb,Rd', f1(x.NbRd) + ' kN');
     dato(b, 'Con la flexión del peso propio', tNr + ' kN');
     dato(b, 'Esbeltez reducida · χ', f2(x.lambdaBarra) + ' · ' + f2(x.chi));
@@ -1089,7 +1089,7 @@ function bloqueTirantes(p, T, K) {
       h.style.marginTop = i ? '12px' : '2px';
       b.appendChild(h);
     }
-    dato(b, 'Esfuerzo por tirante', f1(x.N) + ' kN', true);
+    dato(b, 'Esfuerzo por tirante', f1(x.N) + ' kN' + (x.fApoyo > 1 + 1e-9 ? ' en el más cargado de la viga de atado (' + f2(x.fApoyo) + ' veces el repartido, ' + f1(x.Nmed) + ' kN)' : ''), true);
     dato(b, 'Inclinación adoptada', f1(x.beta) + '°'
       + (x.recomendado !== x.beta ? ' · más económica ' + x.recomendado + '°' : ''));
     dato(b, 'Separación horizontal', f2(x.sh) + ' m');

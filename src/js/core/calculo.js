@@ -1514,7 +1514,10 @@ export function dictamen(R) {
           : 'N = ' + tN + ' kN frente a ' + tNr + ' kN'),
         e: 'N ≤ Nb,Rd·(1 − Mpp/MRd)', ok: okP,
         n: 'Eje débil con la luz libre de ' + f2(x.luz) + ' m, curva c de EN 1993-1-1, '
-         + 'más la flexión del peso propio' });
+         + 'más la flexión del peso propio'
+         /* IX-01: el axil del codal más cargado de la viga de atado continua */
+         + (x.fApoyo > 1 + 1e-9 ? '. N es la reacción del apoyo más cargado de la viga de atado, ' + f2(x.fApoyo)
+           + ' veces R·s = ' + f1(x.Nmed) + ' kN' : '') });
       /* GT2-24 */
       if (x.sepExcede) L.push({ g: 'elemento', c: 'Separación de los codales del nivel ' + (i + 1), ok: false,
         v: f2(x.sep) + ' m impuesta', e: '≤ ' + f2(x.sepMax) + ' m (máxima admitida)',
@@ -1541,7 +1544,9 @@ export function dictamen(R) {
           + f1(t.RdTendon) + ' kN de tendón y ' + f1(t.RdAdh) + ' kN de adherencia'
           + (!t.cumple && motivo.length ? ' · ' + motivo.join(' · ') : ''),
         e: 'Pd ≤ Ra,d, tendón y adherencia · bulbo ≤ 10 m en terreno competente', ok: t.cumple,
-        n: 'Anclaje ' + t.situacion + ' (F = ' + f2(t.F) + ', FR = ' + f2(t.FR) + '). Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, '
+        n: (t.fApoyo > 1 + 1e-9 ? 'PN es la reacción del apoyo más cargado de la viga de atado (' + f2(t.fApoyo)
+           + ' veces la repartida, ' + f1(t.PNmed) + ' kN; ésta es la que entra en el equilibrio y en el bloque de Kranz). ' : '')
+         + 'Anclaje ' + t.situacion + ' (F = ' + f2(t.F) + ', FR = ' + f2(t.FR) + '). Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, '
          + (t.tauOrigen === 'manual' ? 'dato del proyecto' : 'valor presuntivo estimado del terreno')       // VI03
          + ': la longitud definitiva se confirma con los ensayos de UNE-EN 1537' });
     });
@@ -2120,6 +2125,9 @@ function calcularUna(m, opciones = {}) {
   /* Tirantes: con la hinca ya decidida se puede situar la cuña activa y, con
      ella, la longitud libre. Su componente vertical baja a la punta, así que
      entra en el equilibrio vertical de la pantalla. */
+  /* IX-01 (Auditoría IX): la longitud de la viga de atado continua que reparte la reacción entre
+     las piezas; sin viga de atado (o en un foso) cada pieza recoge su ancho tributario */
+  R.inp.LmViga = m.tipo !== 'foso' && (m.atado || {}).usar !== false ? +R.inp.Lm || 0 : 0;
   R.tirantes = calcularTirantes(R, m.anclaje || {});
   if (R.tirantes && R.vert) {
     R.vert.Vanc = R.tirantes.Nv;

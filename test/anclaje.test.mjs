@@ -166,9 +166,10 @@ const RC = conCodal(8);
 const c1 = RC.codales.niveles[0];
 ok(RC.codales && !c1.nula, 'con codal tiene que salir perfil');
 ok(c1.N <= c1.NbRd * 1.001 && c1.cumple, 'el axil no puede pasar de la resistencia a pandeo');
-ok(Math.abs(c1.N - c1.Rh * c1.sep) < 1e-6, 'el axil es la reacción por la separación');
+/* IX-01 (Auditoría IX): el axil es el del apoyo más cargado de la viga de atado continua */
+ok(Math.abs(c1.Nmed - c1.Rh * c1.sep) < 1e-6 && Math.abs(c1.N - c1.fApoyo * c1.Nmed) < 1e-6 && c1.fApoyo >= 1, 'el axil es la reacción del apoyo más cargado, f·R·s');
 ok(Math.abs(c1.porMetro - 1 / c1.sep) < 1e-9, 'los codales por metro son la inversa');
-ok(c1.n === Math.floor(30 / c1.sep) + 1, 'el número sale de la longitud de pantalla');
+ok(c1.n === Math.max(1, Math.ceil(Math.round(30 / c1.sep * 1e6) / 1e6)), 'el número sale de la longitud de pantalla: los apoyos de la viga de atado');
 ok(RC.dic.R.some(x => x.c.includes('Pandeo del codal')), 'el dictamen comprueba el pandeo');
 console.log('13 codal → ' + c1.perfil.nom + ' cada ' + f2(c1.sep) + ' m · ' + f2(c1.porMetro)
   + ' por metro · ' + c1.n + ' uds · ' + f1(c1.kgm) + ' kg/m de muro');

@@ -27,6 +27,7 @@
    bueno sin tirar de él.
    ============================================================ */
 import { TOL } from './tolerancia.js';                 // V13: solo el error numérico
+import { factorApoyo } from './vigacontinua.js';
 /* Se repite aquí en vez de importarla del motor: el motor va a importar
    este módulo, y una dependencia cruzada por una función de tres líneas no
    compensa. */
@@ -151,9 +152,16 @@ export function calcularTirante(o) {
   const cosB = Math.cos(rb), sinB = Math.sin(rb);
 
   /* --- esfuerzo en el tirante --- */
-  const N = Math.max(+o.Rh || 0, 0) * sh / Math.max(cosB, 0.05);   // kN por tirante, en la base de la pantalla
-  const Nv = N * sinB / sh;                                        // kN/m de muro, hacia abajo
+  /* IX-01 (Auditoría IX): el tirante recibe la reacción de su apoyo en la viga de atado continua,
+     que en el más cargado pasa de q·sh (con tres apoyos, el central hasta un 22 % más). La pieza
+     se dimensiona con esa; el equilibrio de la pantalla y el bloque de Kranz siguen con la
+     resultante repartida (Nmed), sin multiplicar el máximo por el número de tirantes. */
+  const rep = factorApoyo(sh, +o.Lm || 0);
+  const Nmed = Math.max(+o.Rh || 0, 0) * sh / Math.max(cosB, 0.05); // kN por tirante, repartido
+  const N = rep.f * Nmed;                                          // kN en el tirante más cargado
+  const Nv = Nmed * sinB / sh;                                     // kN/m de muro, hacia abajo
   const PN = N / gF;                                               // carga nominal del tirante
+  const PNmed = Nmed / gF;
   const Pd = SIT.F * PN;                                           // GT-09: mayorada una sola vez
 
   /* --- longitud libre: más allá de la cuña activa --- */
@@ -231,7 +239,7 @@ export function calcularTirante(o) {
   return {
     z: o.z, zPie: o.zPie, beta, sh, dp: dp * 1000, tau, gA,
     tauOrigen: +o.tau > 0 ? 'manual' : 'estimado',          // VI03: de dónde sale τ
-    N, Nv, PN, Pd, F: SIT.F, FR: SIT.FR, situacion: SIT.nom, gF, theta, phi, aPlano, resguardo,
+    N, Nv, PN, Pd, Nmed, PNmed, fApoyo: rep.f, apoyos: rep.n, apoyoMax: rep.iMax, F: SIT.F, FR: SIT.FR, situacion: SIT.nom, gF, theta, phi, aPlano, resguardo,
     Lw, Lb, Ltot: Lw + Lb, porMinimo,
     z1, z2, capas: capas.map(L => L.n), flojos: malos.map(L => L.n), Rk, Rd,
     /* Vale cuando el bulbo da el esfuerzo, se puede ejecutar y está en
@@ -271,6 +279,7 @@ export function calcularTirantes(R, cfg) {
     zPie, H: R.inp.H, estratos: R.estratosCar || R.estratos,
     beta: cfg.beta, sh: cfg.sh, dp: cfg.dp, tau: cfg.tau,
     situacion: cfg.situacion, gF: R.inp.gAccion || 1, libreMin: cfg.libreMin,
+    Lm: +R.inp.LmViga || 0,                                         // IX-01: reparto en la viga de atado
   };
   const lista = apoyos.map(a => {
     const t = calcularTirante({ ...base, z: a.z, Rh: a.R });
@@ -406,7 +415,7 @@ export function kranz(R, exigido, dz) {
     const xM = centros[i].x;
     /* esfuerzo de los tirantes anclados dentro de este bloque, por metro */
     const A = T.lista.reduce((s, u, j) =>
-      s + (centros[j].x <= xM + 1e-6 ? (u.PN ?? u.N) / u.sh : 0), 0);   // GT-09: con la carga nominal
+      s + (centros[j].x <= xM + 1e-6 ? (u.PNmed ?? u.PN ?? u.N) / u.sh : 0), 0);   // GT-09: con la carga nominal; IX-01: la repartida
     const b = bloqueKranz({ P: R.gob.P, dz, estratos,
       nfT: inp.nfT, q: inp.q, zPie, phi, c, beta: t.beta,
       zM: centros[i].z, xM, A });
@@ -436,7 +445,7 @@ export function kranzAlargando(R, cfg, exigido, dz) {
      antes faltaban y un anclaje permanente se rehacía con los coeficientes de provisional */
   const base = { zPie, H: R.inp.H, estratos: R.estratosCar || R.estratos,
     beta: cfg.beta, sh: cfg.sh, dp: cfg.dp, tau: cfg.tau, gA: cfg.gA,
-    situacion: cfg.situacion, gF: R.inp.gAccion || 1, libreMin: cfg.libreMin };
+    situacion: cfg.situacion, gF: R.inp.gAccion || 1, libreMin: cfg.libreMin, Lm: +R.inp.LmViga || 0 };
   const inicial = T.lista.map(t => t.Lw);
   for (let it = 0; it < 120 && !K.cumple; it++) {
     const i = K.niveles.findIndex(x => !x.cumple);
