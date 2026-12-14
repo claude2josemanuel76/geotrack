@@ -525,17 +525,29 @@ function atado(R) {
     el vano. El empuje es horizontal, así que flecta en el plano horizontal y se tumba con el
     alma horizontal para hacerlo sobre su eje fuerte, que es lo que aprovecha toda su
     inercia.</p>`;
+  if (utiles.some(x => x.pareja)) s += `<p class="nota">Con tirantes la viga son dos perfiles iguales, uno
+    encima del otro, separados un hueco por donde pasa el tendón (Ø de perforación + 20 mm, redondeado a
+    10 mm, salvo que se fije otro). Trabajan juntos: doble módulo resistente y dos almas a cortante. El
+    tirante se tesa contra una chapa de anclaje apoyada en las alas exteriores de los dos perfiles, con
+    la cuña de apoyo que da la inclinación. La chapa y la cuña tienen dimensiones tipo, sin
+    comprobación: se miden, pero hay que dimensionarlas con el sistema de anclaje elegido.</p>`;
   /* GT2-23: los niveles sin viga dimensionada siguen en la tabla, con su número */
   s += tabla(['Nivel', 'z (m)', 'q (kN/m)', 'Separación (m)', 'M apoyo (kN·m)',
               'M vano (kN·m)', 'V (kN)', 'Perfil', 'σ (MPa)', 'kg/m'],
     A.niveles.map((x, i) => x.nula
       ? ['Nivel ' + (i + 1), f2(x.z), '—', '—', '—', '—', '—', 'SIN SOLUCIÓN: ' + (x.motivo || ''), '—', '—']
       : ['Nivel ' + (i + 1), f2(x.z), f1(x.q), f2(x.s), f1(x.M),
-      f1(x.Mvano), f1(x.V), x.viga.nom, f1(x.sig), f1(x.kgm)]));
+      f1(x.Mvano), f1(x.V), x.viga.nom + (x.pareja ? ' · hueco ' + x.hueco + ' mm' : ''), f1(x.sig), f1(x.kgm)]));
+  const conChapa = utiles.filter(x => x.chapa);
+  if (conChapa.length) s += tabla(['Nivel', 'Chapa de anclaje (mm)', 'kg por chapa', 'Chapas', 'kg', 'Cuñas'],
+    conChapa.map(x => ['Nivel ' + (A.niveles.indexOf(x) + 1), x.chapa.a + ' × ' + x.chapa.a + ' × ' + x.chapa.t, f1(x.chapa.kg),
+      x.chapa.n ? f0(x.chapa.n) : '—', x.kgChapas ? f1(x.kgChapas) : '—', x.chapa.n ? f0(x.chapa.n) + ' ud' : '—']));
   s += lista([
     ['Tensión admisible', f1(A.sadm) + ' MPa · fy ' + f0(A.fy) + ' MPa'],
     ['Acero de atado', f1(A.kgm) + ' kg por metro de muro'
       + (A.kgTot ? ' · ' + f2(A.kgTot / 1000) + ' t en total' : '')],
+    ...(A.kgmChapas > 0 ? [['Chapas de anclaje', f1(A.kgmChapas) + ' kg por metro de muro'
+      + (A.kgChapas ? ' · ' + f2(A.kgChapas / 1000) + ' t en total' : '')]] : []),
   ]);
   A.avisos.forEach(a => { s += `<p class="nota">${esc(a)}</p>`; });
   return s;

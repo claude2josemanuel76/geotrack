@@ -251,11 +251,15 @@ function pasoApoyos(c) {
         ['', 'Automático · la más ligera que cumple'],
         ...VIGAS.map(v => [v.nom, v.nom + ' · Wy ' + v.Wy + ' cm³ · ' + f1(v.kg) + ' kg/m']),
       ]});
+      campo(r4, 'Hueco entre los dos perfiles con tirantes (mm)', V, 'hueco', { tipo: 'number', paso: '10',
+        marcador: 'Automático · Ø perforación + 20 mm' });
       const n3 = document.createElement('p');
       n3.className = 'ayuda';
       n3.textContent = 'Recoge la reacción repartida del muro y la lleva a cada codal o '
         + 'tirante. Se calcula como viga continua sobre ellos, M = q·s²/10, y se tumba con '
-        + 'el alma horizontal porque el empuje es horizontal: así flecta sobre su eje fuerte.';
+        + 'el alma horizontal porque el empuje es horizontal: así flecta sobre su eje fuerte. '
+        + 'Con tirantes son dos perfiles iguales, uno encima del otro, con un hueco entre ellos '
+        + 'por donde pasa el tendón; el tirante se tesa contra una chapa de anclaje apoyada en los dos.';
       c.appendChild(n3);
     } else {
       const n3 = document.createElement('p');
@@ -280,8 +284,9 @@ function pasoApoyos(c) {
         dt.textContent = 'Nivel ' + (i + 1) + ' · z ' + f2(x.z) + ' m';
         const dd = document.createElement('dd');
         if (x.nula) { dd.textContent = 'Sin solución: ' + (x.motivo || 'no se ha podido dimensionar'); dd.className = 'mal'; dl.append(dt, dd); return; }
-        dd.textContent = x.viga.nom + ' · M ' + f1(x.M) + ' kN·m con ' + f2(x.s)
-          + ' m entre apoyos · ' + f1(x.kgm) + ' kg/m de muro';
+        dd.textContent = x.viga.nom + (x.pareja ? ' con hueco de ' + x.hueco + ' mm' : '') + ' · M ' + f1(x.M) + ' kN·m con ' + f2(x.s)
+          + ' m entre apoyos · ' + f1(x.kgm) + ' kg/m de muro'
+          + (x.chapa ? ' · chapa ' + x.chapa.a + '×' + x.chapa.a + '×' + x.chapa.t + ' mm por tirante' : '');
         dl.append(dt, dd);
       });
       g.appendChild(dl);
@@ -1021,7 +1026,7 @@ function bloqueAtado(p, A) {
       h.style.marginTop = i ? '12px' : '2px';
       b.appendChild(h);
     }
-    dato(b, 'Perfil', x.viga.nom + (x.impuesta ? ' (impuesto)' : ''), true);
+    dato(b, 'Perfil', x.viga.nom + (x.pareja ? ', dos perfiles con hueco de ' + x.hueco + ' mm para el tendón' : '') + (x.impuesta ? ' (impuesto)' : ''), true);
     dato(b, 'Carga repartida q', f1(x.q) + ' kN/m');
     dato(b, 'Separación entre apoyos', f2(x.s) + ' m');
     dato(b, 'Momento de cálculo', f1(x.M) + ' kN·m · vano ' + f1(x.Mvano) + ' kN·m');
@@ -1030,6 +1035,8 @@ function bloqueAtado(p, A) {
     dato(b, 'Aprovechamiento', Math.round(100 * x.aprov) + ' %');
     dato(b, 'Acero', f1(x.kgm) + ' kg/m de muro'
       + (x.kgTot ? ' · ' + f2(x.kgTot / 1000) + ' t' : ''));
+    if (x.chapa) dato(b, 'Chapas de anclaje', (x.chapa.n ? x.chapa.n + ' × ' : '') + x.chapa.a + '×' + x.chapa.a + '×' + x.chapa.t + ' mm · '
+      + f1(x.chapa.kg) + ' kg cada una' + (x.kgChapas ? ' · ' + f1(x.kgChapas) + ' kg' : '') + ', con su cuña de apoyo (dimensiones tipo)');
   });
   A.avisos.forEach(a => {
     const d = document.createElement('div');

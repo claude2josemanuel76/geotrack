@@ -1476,12 +1476,13 @@ export function dictamen(R) {
       const [tS, tSa] = pareja(x.sig, x.sadm, x.cumple, 1);
       const cv = x.cortante;                                   // M2-21: solo en la variante de pruebas
       L.push({ g: 'elemento', c: 'Viga de atado del nivel ' + (i + 1),
-        v: x.viga.nom + ' · σ = ' + tS + ' frente a ' + tSa + ' MPa'
+        v: x.viga.nom + (x.pareja ? ' (hueco ' + x.hueco + ' mm)' : '') + ' · σ = ' + tS + ' frente a ' + tSa + ' MPa'
           + (cv ? ' · VEd = ' + f1(cv.VEd) + ' frente a Vb,Rd = ' + f1(cv.VRd) + ' kN'
             + (cv.usoMV > 0 ? ' · flexión con el alma reducida ' + f2(cv.usoMV) : '') : ''),
         e: cv ? 'σ ≤ fy/γM · VEd ≤ Vb,Rd' : 'σ ≤ fy/γM', ok: x.cumple,
         n: 'Continua sobre los apoyos cada ' + f2(x.s) + ' m, M = q·s²/10 = ' + f1(x.M)
          + ' kN·m, flectando en horizontal sobre el eje fuerte'
+         + (x.pareja ? '; dos perfiles iguales con el tendón entre ellos: doble módulo resistente y dos almas' : '')
          + (cv ? '; cortante en el apoyo 0,6·q·s = ' + f1(x.Vapoyo) + ' kN (UNE-EN 1993-1-1, 6.2.6 y 6.2.8)' : '') });
     });
   } else if (R.atado && !R.atado.usar) {

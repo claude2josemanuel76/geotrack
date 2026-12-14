@@ -187,12 +187,33 @@ export function dibujarSeccion(svg, m, R) {
     const y = yz(za);
     const g = el('g', {}, svg);
     const At = atadoEn(za);
+    /* con tirantes, la pareja: dos perfiles con el hueco del tendón entre ellos, la chapa de
+       anclaje sobre sus alas exteriores y la cuña que da la inclinación (3.16) */
+    let xCabeza = xMuro;
     if (At) {
       const hv = Math.max(6, (At.viga.h / 1000) * esc);     // canto, a través del muro
       const bv = Math.max(5, (At.viga.b / 1000) * esc);     // ala, en vertical
-      el('rect', { x: xMuro + 5, y: y - bv / 2, width: hv, height: bv,
-                   fill: '#9c3d2e', 'fill-opacity': .9, stroke: '#5e1d12',
-                   'stroke-width': 1 }, g);
+      if (At.pareja) {
+        const gv = Math.max(4, (At.hueco / 1000) * esc);
+        [-1, 1].forEach(sg => el('rect', { x: xMuro + 5, y: sg < 0 ? y - gv / 2 - bv : y + gv / 2, width: hv, height: bv,
+          fill: '#9c3d2e', 'fill-opacity': .9, stroke: '#5e1d12', 'stroke-width': 1 }, g));
+        const tc = Math.max(3, (At.chapa ? At.chapa.t / 1000 : 0.025) * esc);
+        const ac = Math.max(gv + 2 * bv, (At.chapa ? At.chapa.a / 1000 : 0) * esc);
+        const xc = xMuro + 5 + hv;
+        el('rect', { x: xc, y: y - ac / 2, width: tc, height: ac, fill: '#5e1d12' }, g);
+        /* la cuña: perpendicular al tendón, apoyada en la chapa */
+        const T0 = R && R.tirantes && R.tirantes.lista.find(t => Math.abs(t.z - za) < 0.02);
+        const rb0 = T0 ? T0.beta * Math.PI / 180 : 0, lc = Math.max(8, gv * 1.3);
+        const xw = xc + tc;
+        el('path', { d: `M${xw} ${y - lc / 2} L${xw} ${y + lc / 2} L${xw + lc * Math.tan(rb0) + 4} ${y - lc / 2} Z`,
+          fill: '#9c3d2e', stroke: '#5e1d12', 'stroke-width': .8 }, g);
+        xCabeza = xw + 4;
+        el('line', { x1: xMuro, y1: y, x2: xCabeza, y2: y, stroke: '#9c3d2e', 'stroke-width': 2 }, g);
+      } else {
+        el('rect', { x: xMuro + 5, y: y - bv / 2, width: hv, height: bv,
+                     fill: '#9c3d2e', 'fill-opacity': .9, stroke: '#5e1d12',
+                     'stroke-width': 1 }, g);
+      }
     }
     if (a.tipo === 'anclaje') {
       /* Con el tirante calculado se dibuja a escala: inclinación de verdad,
@@ -218,8 +239,8 @@ export function dibujarSeccion(svg, m, R) {
                        'stroke-linecap': 'round', opacity: .55 }, g);
           el('line', { x1, y1, x2, y2, stroke: '#9c3d2e', 'stroke-width': 2 }, g);
         }
-        /* placa de reparto en la cabeza */
-        el('rect', { x: xMuro - 3, y: y - 9, width: 10, height: 18, fill: '#9c3d2e' }, g);
+        /* placa de reparto en la cabeza (con la pareja de perfiles ya está dibujada su chapa) */
+        if (!(At && At.pareja)) el('rect', { x: xMuro - 3, y: y - 9, width: 10, height: 18, fill: '#9c3d2e' }, g);
         if (cortado) {
           const nx = -uy / esc, ny = ux / esc;                      // normal unitaria
           [0, 7].forEach(d => el('line',
@@ -253,7 +274,7 @@ export function dibujarSeccion(svg, m, R) {
       + ` · z ${(+za).toFixed(2).replace('.', ',')} m`
       + (Rk !== null ? ` · R ${Rk.toFixed(1).replace('.', ',')} kN/m` : '')
       + (Kc ? ` · ${Kc.perfil.nom} cada ${Kc.sep.toFixed(2).replace('.', ',')} m` : '')
-      + (atadoEn(za) ? ` · atado ${atadoEn(za).viga.nom}` : ''),
+      + (atadoEn(za) ? ` · atado ${atadoEn(za).viga.nom}${atadoEn(za).pareja ? ' (hueco ' + atadoEn(za).hueco + ' mm)' : ''}` : ''),
       { tam: 10.5, color: a.tipo === 'anclaje' ? '#9c3d2e' : '#1f6f4a', peso: 600 });
   });
 

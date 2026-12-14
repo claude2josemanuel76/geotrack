@@ -20,11 +20,57 @@
    el plano HORIZONTAL, porque horizontal es el empuje, así que
    se tumba con el alma horizontal y trabaja sobre su eje fuerte:
    es lo que aprovecha toda la inercia del perfil.
+
+   3.16 · Con tirantes la viga es una PAREJA de perfiles iguales
+   (UPN, IPE o HEB), uno encima del otro con un hueco entre ellos
+   por donde pasa el tendón: Ø de perforación + 20 mm, redondeado a
+   10 mm, o el que se fije a mano. El tirante se tesa contra una
+   chapa de anclaje apoyada en las alas exteriores de los dos
+   perfiles, con la cuña (o la tuerca) encima. La pareja trabaja
+   como dos vigas iguales con el mismo giro: doble módulo, doble
+   peso y dos almas a cortante. La chapa y la cuña se dibujan y se
+   miden con dimensiones tipo, sin comprobación (criterio adoptado).
    ============================================================ */
 import { VIGAS, vigaPorNombre } from './catalogos.js';
 import { opciones } from './variante.js';
 import { comprobarViga } from './cortante.js';
 import { TOL } from './tolerancia.js';                 // V13: solo el error numérico
+
+/* El perfil suelto de una entrada del catálogo: las «2 UPN» del catálogo son ya la pareja
+   espalda con espalda, así que se parte en dos. */
+export function unidadDe(v) {
+  if (!v) return null;
+  if ((v.almas === 2 || /^2\s/.test(v.nom)) && /^2\s/.test(v.nom)) {
+    const h2 = x => (x > 0 ? x / 2 : x);
+    return { ...v, nom: v.nom.replace(/^2\s+/, ''), b: h2(v.b), A: h2(v.A), Iy: h2(v.Iy), Wy: h2(v.Wy), Iz: h2(v.Iz), Wz: h2(v.Wz),
+             kg: h2(v.kg), almas: 1, forma: 'U' };
+  }
+  return { ...v, almas: 1, forma: v.serie === 'UPN' ? 'U' : 'I' };
+}
+
+/** Dos perfiles iguales separados un hueco (mm) para el tendón. */
+export function parejaDe(v, hueco) {
+  const u = unidadDe(v);
+  if (!u) return null;
+  return { nom: '2 ' + u.nom, serie: u.serie, h: u.h, b: u.b, tw: u.tw, tf: u.tf,
+           A: 2 * u.A, Iy: 2 * u.Iy, Wy: 2 * u.Wy, Wz: 2 * u.Wz, kg: 2 * u.kg, almas: 2,
+           pareja: true, unidad: u, hueco };
+}
+
+/* Los perfiles sueltos del catálogo, sin repetir, para formar parejas */
+const unidades = () => {
+  const vistos = new Map();
+  VIGAS.forEach(v => { const u = unidadDe(v); if (u && !vistos.has(u.nom)) vistos.set(u.nom, v); });
+  return [...vistos.values()];
+};
+
+/* Chapa de anclaje tipo (criterio adoptado, sin comprobación): cuadrada, cubre las dos alas y el
+   hueco; espesor por la carga de cálculo del tirante */
+export function chapaTipo(b, hueco, Pd) {
+  const a = Math.ceil((2 * b + hueco) / 10) * 10;
+  const t = Pd <= 300 ? 20 : Pd <= 600 ? 25 : Pd <= 900 ? 30 : Pd <= 1300 ? 35 : 40;
+  return { a, t, kg: a * a * t * 7850e-9 };
+}
 
 /**
  * @param {object} R    resultado, ya con R.codales y R.tirantes
@@ -52,6 +98,7 @@ export function calcularAtado(R, cfg) {
   if (cfg.perfil && !impuesta) avisos.push(`La viga «${cfg.perfil}» no figura en el catálogo; `
     + 'se ha elegido automáticamente.');
 
+  const huecoFijo = +cfg.hueco > 0 ? +cfg.hueco : null;
   const niveles = apoyos.map((a, i) => {
     const esTirante = a.tipo === 'anclaje';
     /* La separación es la de las piezas que la viga ata. */
@@ -71,7 +118,14 @@ export function calcularAtado(R, cfg) {
        la interacción con la flexión (cortante.js). El cortante del apoyo de una viga continua,
        coherente con M = q·s²/10: 0,6·q·s (el V = q·s/2 de la tabla es el de un vano aislado) */
     const Vapoyo = 0.6 * q * s;
-    const comprueba = v => {
+    /* con tirantes, la pareja con su hueco */
+    const hueco = esTirante ? (huecoFijo || Math.ceil(((+pieza.dp || 150) + 20) / 10) * 10) : null;
+    if (esTirante && huecoFijo && huecoFijo < (+pieza.dp || 0)) avisos.push('Nivel ' + (i + 1) + ': el hueco entre los '
+      + 'perfiles (' + huecoFijo + ' mm) es menor que la perforación (' + Math.round(pieza.dp) + ' mm): hay que '
+      + 'comprobar que pasan el tendón y su trompeta.');
+    const forma = v => (esTirante ? parejaDe(v, hueco) : v);
+    const comprueba = v0 => {
+      const v = forma(v0);
       if (!v || !(v.Wy > 0)) return null;
       const sig = M * 1000 / v.Wy;
       const cortante = opciones.cortanteVigas ? comprobarViga(v, [{ V: Vapoyo, sM: sig, sN: 0 }], fy, sadm) : null;
@@ -80,19 +134,23 @@ export function calcularAtado(R, cfg) {
     };
     let el = impuesta ? comprueba(impuesta) : null;
     if (!impuesta) {
-      const aptas = VIGAS.map(comprueba).filter(x => x && x.cumple)
+      const aptas = (esTirante ? unidades() : VIGAS).map(comprueba).filter(x => x && x.cumple)
         .sort((a2, b2) => a2.v.kg - b2.v.kg);
       el = aptas[0] || null;
       if (!el && VIGAS.length) {
         avisos.push('Nivel ' + (i + 1) + ': ninguna viga del catálogo aguanta el reparto con '
           + s.toFixed(2).replace('.', ',') + ' m entre apoyos; hay que juntarlos más o ir a '
           + 'una sección armada.');
-        el = comprueba(VIGAS.slice().sort((a2, b2) => b2.Wy - a2.Wy)[0]);
+        el = comprueba((esTirante ? unidades() : VIGAS).slice().sort((a2, b2) => b2.Wy - a2.Wy)[0]);
       }
     }
     if (!el) return { z: a.z, tipo: a.tipo, nula: true, motivo: 'ninguna viga del catálogo' };
 
+    /* chapas de anclaje y cuñas: una por tirante */
+    const chapa = esTirante ? { ...chapaTipo(el.v.b, hueco, +pieza.Pd || 0), n: Lm > 0 ? Math.max(1, Math.ceil(Lm / s)) : null } : null;
     return {
+      pareja: esTirante, hueco, chapa, kgmChapas: chapa ? chapa.kg / s : 0,
+      kgChapas: chapa && chapa.n ? chapa.kg * chapa.n : null,
       z: a.z, tipo: a.tipo, q, s, M, Mvano, V,
       viga: el.v, sig: el.sig, sadm, cumple: el.cumple, aprov: el.aprov, cortante: el.cortante, Vapoyo,
       impuesta: !!impuesta,
@@ -107,6 +165,8 @@ export function calcularAtado(R, cfg) {
     cumple: niveles.length > 0 && niveles.every(x => !x.nula && x.cumple),
     kgm: utiles.reduce((t, x) => t + x.kgm, 0),
     kgTot: utiles.reduce((t, x) => t + (x.kgTot || 0), 0),
+    kgmChapas: utiles.reduce((t, x) => t + (x.kgmChapas || 0), 0),
+    kgChapas: utiles.reduce((t, x) => t + (x.kgChapas || 0), 0),
     avisos,
   };
 }

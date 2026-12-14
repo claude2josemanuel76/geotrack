@@ -64,7 +64,7 @@ export function modeloPorDefecto() {
     codal: { luz:6.0, sep:0, perfil:null, fy:275, sepMax:6.0, lambdaMax:150 },
     /* Viga de atado: reparte la reacción del muro entre codales o tirantes.
        El modelo de apoyo repartido de la pantalla la da por supuesta. */
-    atado: { usar:true, perfil:null, fy:275 },
+    atado: { usar:true, perfil:null, fy:275, hueco:null },
     /* Foso de perímetro cerrado. B y L son las luces libres en planta.
        niveles: los niveles de arriostramiento por debajo de la coronación,
        cada uno { z, arriostramiento, nB, nL, perfil, perfilCodal, posCelosia, escuadra, perfilEscuadra }.

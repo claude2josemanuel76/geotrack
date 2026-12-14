@@ -467,14 +467,36 @@ export function vista3D(R, cam = {}) {
   (R.atado && R.atado.usar ? R.atado.niveles : []).forEach(x => {
     if (x.nula) return;
     const hv = x.viga.h / 1000;
+    if (x.pareja) {
+      /* 3.16 · con tirantes, la pareja: dos perfiles con el hueco del tendón entre ellos, y en
+         cada tirante la chapa de anclaje sobre sus alas exteriores */
+      const u = x.viga.unidad, g2 = x.hueco / 2000, bu = u.b / 1000, tf = (u.tf || 0.08 * u.h) / 1000, tw = (u.tw || 0.05 * u.h) / 1000;
+      [1, -1].forEach(sg => {
+        let pts;
+        if (u.forma === 'U') {
+          /* UPN tumbada, con la espalda hacia el hueco */
+          pts = [[0, 0], [hv, 0], [hv, bu], [hv - tf, bu], [hv - tf, tw], [tf, tw], [tf, bu], [0, bu]].map(([v, w]) => [v, sg * (g2 + w)]);
+        } else {
+          pts = seccionDobleTe(u).pts.map(([v, w]) => [v, sg * (g2 + bu / 2) + w]);
+        }
+        pintar(barra(pts, [0, yI], [B, yI], [0, -1], -x.z, 0, VIGA_AT, 7, 1, 'rgba(70,24,16,.5)'));
+      });
+      if (x.chapa) {
+        const ac = x.chapa.a / 1000, tc = x.chapa.t / 1000;
+        const rect = [[hv, -ac / 2], [hv + tc, -ac / 2], [hv + tc, ac / 2], [hv, ac / 2]];
+        [0.3, 0.7].forEach(fx => pintar(barra(rect, [B * fx - ac / 2, yI], [B * fx + ac / 2, yI], [0, -1], -x.z, 0,
+          '#5e1d12', 8, 1, 'rgba(40,12,8,.6)')));
+      }
+    } else {
     /* Con su sección: alma horizontal, que es como trabaja. */
     const sec = seccionDobleTe(x.viga);
     pintar(barra(sec.pts, [0, yI], [B, yI], [0, -1], -x.z, 0,
                  VIGA_AT, 7, 1, 'rgba(70,24,16,.5)'));
+    }
     /* el rótulo, por el extremo libre del muro: encima de la viga se perdía */
     const et = pr([B + 0.15, yI - hv, -x.z]);
     s += `<text x="${(et[0] + 6).toFixed(1)}" y="${(et[1] - 3).toFixed(1)}" font-size="9.5"`
-       + ` fill="${VIGA_AT}">atado ${esc(x.viga.nom)}</text>`;
+       + ` fill="${VIGA_AT}">atado ${esc(x.viga.nom)}${x.pareja ? ' · hueco ' + x.hueco + ' mm' : ''}</text>`;
   });
 
   /* --- codales y tirantes ---
