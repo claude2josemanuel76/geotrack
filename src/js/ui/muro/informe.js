@@ -66,7 +66,7 @@ export function informeMuro(R, m, version) {
     ...(arm.zapata && arm.zapata.inferior && arm.zapata.superior ? [zapata(R, m)] : []),
     mediciones(R, m),
     verificaciones(R, m, version),
-    tablaTrazabilidad(R.comp, { ref: 'CTE DB SE-C (2019)' }),   // GT-20
+    tablaTrazabilidad(R.comp, { ref: 'CTE DB SE-C (2019)', modulo: 'muro', deltaBase: +m.hip.deltaBase }),   // VI04   // GT-20
   ];
   return `<div class="informe">`
        + paginas.map(c => hoja(m, c)).join('')

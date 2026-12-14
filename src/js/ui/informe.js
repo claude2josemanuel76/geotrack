@@ -29,6 +29,7 @@ import { abajo, arriba, pareja, textoFS, veredictoLinea } from '../core/formato.
 import { CODAL_CELOSIA, describirPunto } from '../core/foso.js';
 import { filasMedicion } from '../core/medicion.js';
 import { hojasPlanosCelosia } from './celosiaplano.js';
+import { TOL } from '../core/tolerancia.js';                 // V13: solo el error numérico
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -349,8 +350,8 @@ function resultados(R, m) {
       ['Separación entre ' + nEl + 'es', abajo(c.s) + ' m'],
       [R.EX && R.EX.geo5 ? 'Reducción de las presiones bajo el fondo' : 'Ancho eficaz del pasivo',
         (R.EX && R.EX.geo5 ? '(1,5·b + 0,5 m)/s ≤ 1' : 'mín(3·b, s)') + ' → factor ' + f2(c.f)],
-      ['Momento de cálculo', pareja(c.M, c.c.W * R.sadmC / 1000, c.M <= c.c.W * R.sadmC / 1000 * 1.001, 1)[0] + ' kN·m por ' + nEl],
-      [R.EX && R.EX.gM0 ? 'Momento resistente Mc,Rd' : 'Momento admisible', pareja(c.M, c.c.W * R.sadmC / 1000, c.M <= c.c.W * R.sadmC / 1000 * 1.001, 1)[1] + ' kN·m por ' + nEl],
+      ['Momento de cálculo', pareja(c.M, c.c.W * R.sadmC / 1000, c.M <= c.c.W * R.sadmC / 1000 * TOL, 1)[0] + ' kN·m por ' + nEl],
+      [R.EX && R.EX.gM0 ? 'Momento resistente Mc,Rd' : 'Momento admisible', pareja(c.M, c.c.W * R.sadmC / 1000, c.M <= c.c.W * R.sadmC / 1000 * TOL, 1)[1] + ' kN·m por ' + nEl],
       ...filasMedicion(R.medicion),
     ]);
   } else {
@@ -450,8 +451,12 @@ function tirantes(R) {
   let s = `<h3>Tirantes anclados al terreno</h3>`;
   s += `<p class="nota">El bulbo arranca por detrás de la cuña activa, que sube desde la punta
     de la pantalla con 45° + φ′/2 = ${f1(T.lista[0].theta)}°, con un resguardo del mayor valor
-    entre 1,5 m y H/5. La longitud libre respeta además el mínimo de UNE-EN 1537 y la de bulbo
-    se mantiene entre 3 y 10 m, que es donde se moviliza entera.</p>`;
+    entre 1,5 m y H/5. La longitud libre respeta además el mínimo de UNE-EN 1537. El bulbo
+    admisible mide de 3 a 10 m, que es donde se moviliza entero; la longitud obtenida de cada
+    tirante es la de la tabla.</p>`;
+  /* VI03: la longitud obtenida fuera del intervalo admisible se dice aparte */
+  T.lista.forEach((t, i) => { if (t.Lb > 10 + 1e-9) s += `<p class="nota mal">Tirante ${i + 1}: el bulbo necesario `
+    + `(${f2(t.Lb)} m) pasa de los 10 m admisibles: no cumple.</p>`; });
   s += tabla(['Nivel', 'z (m)', 'β (°)', 'PN (kN)', 'Pd (kN)', 'Libre (m)', 'Bulbo (m)', 'Total (m)',
               'τ (kPa)', 'Ra,d (kN)', 'Tendón (kN)', 'Adherencia (kN)'],
     T.lista.map((t, i) => ['Tirante ' + (i + 1), f2(t.z), f0(t.beta), f1(t.PN), f1(t.Pd),
@@ -466,8 +471,13 @@ function tirantes(R) {
       + (t.capas.join(' + ') || '—')]),
     ['Componente vertical sobre la pantalla', f1(T.Nv) + ' kN/m'],
   ]);
-  s += `<p class="nota">El rozamiento unitario del bulbo es un valor presuntivo deducido del
-    golpeo o de la resistencia sin drenaje del estrato. La longitud definitiva se fija con los
+  /* VI03: el origen de τ, el de cada tirante (dato del proyecto o estimado del terreno) */
+  const manual = T.lista.every(t => t.tauOrigen === 'manual'), estimado = T.lista.every(t => t.tauOrigen !== 'manual');
+  s += `<p class="nota">${manual ? `El rozamiento unitario del bulbo (τ = ${f0(T.lista[0].tau)} kPa) es un dato del proyecto, `
+      + `impuesto por el usuario; GeoTrack no lo ha deducido del terreno.`
+    : estimado ? `El rozamiento unitario del bulbo es un valor estimado, deducido del
+    golpeo o de la resistencia sin drenaje del estrato.`
+    : 'El rozamiento unitario del bulbo es, en cada tirante, el dato del proyecto o el estimado del terreno.'} La longitud definitiva se fija con los
     ensayos de idoneidad y de aceptación de UNE-EN 1537: ningún tirante se da por bueno sin
     tirar de él. La componente vertical se ha incluido en el equilibrio vertical de la
     pantalla.</p>`;
@@ -709,9 +719,9 @@ function recintoVariosNiveles(F, m) {
         + ' · alma horizontal, contra la cara interior del perfil hincado'],
       ...(v.punto ? [['Punto más desfavorable', describirPunto(v.punto, x.escuadra)
         + ' · M ' + f1(v.punto.M) + ' kN·m · N ' + f1(v.punto.N) + ' kN · pandeo con ' + f2(v.punto.tramo) + ' m']] : []),
-      ['Tensiones M/Wy + N/(χ·A)', f1(v.sM) + ' + ' + f1(v.sN) + ' = ' + pareja(v.s, v.sadm, v.s <= v.sadm * 1.001, 1).join(' MPa frente a ')
+      ['Tensiones M/Wy + N/(χ·A)', f1(v.sM) + ' + ' + f1(v.sN) + ' = ' + pareja(v.s, v.sadm, v.s <= v.sadm * TOL, 1).join(' MPa frente a ')
         + ' MPa · χ = ' + f2(v.chi)],
-      ...((v.cortante) ? [['Cortante VEd / Vb,Rd', pareja(v.cortante.VEd, v.cortante.VRd, v.cortante.usoV <= 1.001, 1).join(' kN frente a ')
+      ...((v.cortante) ? [['Cortante VEd / Vb,Rd', pareja(v.cortante.VEd, v.cortante.VRd, v.cortante.usoV <= TOL, 1).join(' kN frente a ')
         + ' kN (' + f0(100 * v.cortante.usoV) + ' %) · Av = ' + (v.viga.almas > 1 ? v.viga.almas + '·' : '') + '(h − 2·tf)·tw = ' + f0(v.cortante.Av) + ' mm²'
         + (v.cortante.rho > 0 ? ' · ρ = ' + f2(v.cortante.rho) + ', límite elástico del alma reducido a (1 − ρ)·fy' : ' · sin reducción del momento (VEd ≤ 0,5·Vb,Rd)')]] : []),
       ['Aprovechamiento', f0(100 * v.aprov) + ' % · ' + (v.cumple ? 'CUMPLE' : 'NO CUMPLE')],
@@ -798,7 +808,7 @@ function recintoUnNivel(F, m) {
     ['Tensión por axil con su pandeo N/(χ·A)', f1(v.sN) + ' MPa · χ = ' + f2(v.chi)
       + ', en el plano del anillo con el tramo de ' + f2(v.peor.luz) + ' m entre apoyos'],
     ['Tensión total', f1(v.s) + ' MPa frente a ' + f1(v.sadm) + ' MPa admisibles'],
-    ...((v.cortante) ? [['Cortante VEd / Vb,Rd', pareja(v.cortante.VEd, v.cortante.VRd, v.cortante.usoV <= 1.001, 1).join(' kN frente a ')
+    ...((v.cortante) ? [['Cortante VEd / Vb,Rd', pareja(v.cortante.VEd, v.cortante.VRd, v.cortante.usoV <= TOL, 1).join(' kN frente a ')
         + ' kN (' + f0(100 * v.cortante.usoV) + ' %) · Av = ' + (v.viga.almas > 1 ? v.viga.almas + '·' : '') + '(h − 2·tf)·tw = ' + f0(v.cortante.Av) + ' mm²'
         + (v.cortante.rho > 0 ? ' · ρ = ' + f2(v.cortante.rho) + ', límite elástico del alma reducido a (1 − ρ)·fy' : ' · sin reducción del momento (VEd ≤ 0,5·Vb,Rd)')]] : []),
     ['Aprovechamiento', f0(100 * v.aprov) + ' %'],
@@ -888,24 +898,24 @@ function codalesCelosia(codales, nivel, pedido) {
         ...(cuadrada ? [
           ['Angular más comprimido', 'Nch,Ed = N/4 + MEd/(2·h0) = ' + arriba(e.Nch, 1) + ' kN'],
           ['Angular entre nudos', 'a pandeo con a = ' + f2(p.a) + ' m por su eje v-v: λ = ' + f0(p.lamPl)
-            + ', χ = ' + f2(p.chiPl) + ' (curva b) · ' + pareja(e.Nch, p.NbPl, e.uPl <= 1.001, 1).join(' kN frente a ')
+            + ', χ = ' + f2(p.chiPl) + ' (curva b) · ' + pareja(e.Nch, p.NbPl, e.uPl <= TOL, 1).join(' kN frente a ')
             + ' kN de Nb,Rd'],
         ] : [
           ['Cordón más comprimido', 'Nch,Ed = N/2 + MEd/h0 = ' + arriba(e.Nch, 1) + ' kN'],
           [pie ? 'Cordón en su plano' : 'Cordón en horizontal', 'a pandeo entre nudos, con a = ' + f2(p.a) + ' m y su eje débil: λ = ' + f0(p.lamPl)
-            + ', χ = ' + f2(p.chiPl) + ' (curva ' + ch.curvaPlano + ') · ' + pareja(e.Nch, p.NbPl, e.uPl <= 1.001, 1).join(' kN frente a ')
+            + ', χ = ' + f2(p.chiPl) + ' (curva ' + ch.curvaPlano + ') · ' + pareja(e.Nch, p.NbPl, e.uPl <= TOL, 1).join(' kN frente a ')
             + ' kN de Nb,Rd'],
           pie ? ['Cordón fuera del plano', 'a pandeo con toda la longitud del codal, ' + f2(c.longitud) + ' m, y su eje fuerte: λ = '
             + f0(p.lamFu) + ', χ = ' + f2(p.chiFu) + ' (curva ' + ch.curvaFuera + ') · '
-            + pareja(e.Nch, p.NbFu, e.uFu <= 1.001, 1).join(' kN frente a ') + ' kN de Nb,Rd']
+            + pareja(e.Nch, p.NbFu, e.uFu <= TOL, 1).join(' kN frente a ') + ' kN de Nb,Rd']
           : ['Cordón en vertical', 'a pandeo con toda la longitud del codal, ' + f2(c.longitud) + ' m, y su eje fuerte: λ = '
             + f0(p.lamFu) + ', χ = ' + f2(p.chiFu) + ' (curva ' + ch.curvaFuera + '), Nb,Rd = ' + f1(p.NbFu)
             + ' kN · con la mitad del peso: Mv = (Mpp/2)/(1 − Nch,Ed/Ncr,ch) = (' + f2(p.Mpp) + '/2)/(1 − '
             + f3(e.Nch / p.NcrCh) + ') = ' + f2(e.Mv) + ' kN·m, Wy = ' + f0(p.Wy) + ' cm³ · Nch,Ed/Nb,Rd + Mv/(Wy·fyd) = '
-            + pareja(e.uFu, 1, e.uFu <= 1.001, 2).join(' ≤ ')],
+            + pareja(e.uFu, 1, e.uFu <= TOL, 2).join(' ≤ ')],
         ]),
         ['Diagonal', 'VEd = 4·MEd/L = ' + f1(e.VEd) + ' kN · Nd = VEd·d/(n·h0) = '
-          + pareja(e.Nd, p.NbD, e.uD <= 1.001, 1).join(' kN frente a ') + ' kN de Nb,Rd · λ = ' + f0(p.lamD)
+          + pareja(e.Nd, p.NbD, e.uD <= TOL, 1).join(' kN frente a ') + ' kN de Nb,Rd · λ = ' + f0(p.lamD)
           + ', χ = ' + f2(p.chiD) + ' (curva b)'],
       );
     }

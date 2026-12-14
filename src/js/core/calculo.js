@@ -19,6 +19,7 @@ import { abajo, arriba, pareja, minimo } from './formato.js';
 import { SIN_AGUA } from './agua.js';
 import { medicion } from './medicion.js';
 import { vRdTablestaca, vRdElemento, comprobarLey } from './cortante.js';
+import { TOL } from './tolerancia.js';                 // V13: solo el error numérico
 export { SIN_AGUA };
 
 export const GW = 9.81;      // peso específico del agua (kN/m³)
@@ -765,7 +766,7 @@ export function separacionDiscreto(c, inp, sadmC, analiza, fDe) {
     const E = aValorDeCalculo(A.E, inp.gAccion);
     return { s, D: A.D, L: inp.H + A.D, M: E.Mmax * s, Mm: E.Mmax, f: fDe(s), E };
   };
-  const aguanta = r => !!r && r.M <= cap * 1.0005 && comprobarLey(r.E, VRd, cap, r.s, VE.fAlma).cumple;
+  const aguanta = r => !!r && r.M <= cap * TOL && comprobarLey(r.E, VRd, cap, r.s, VE.fAlma).cumple;
   const sMin = 0.30, sMax = Math.max(+inp.sMaxAdm || sMin, sMin);
   let lo = ev(sMin);
   if (!lo || !aguanta(lo)) return lo;
@@ -861,7 +862,7 @@ export function comprobarFases(R, A, inp, estratos, conApoyos) {
       const sadmC = inp.fyC / inp.gM, MRd = mj.c.W * sadmC / 1000, VE = vRdElemento(mj.c, inp.fyC, sadmC);
       const eq = vd.verif.equilibrio && vd.verif.Dnec <= R.D + 0.005;
       const cV = comprobarLey(vd.E, VE.VRd, MRd, mj.s, VE.fAlma);
-      const okM = vd.M <= MRd * 1.001;
+      const okM = vd.M <= MRd * TOL;
       return { fase: a.fase, ok: eq && okM && cV.cumple, eq, M: vd.M, MRd, V: cV.VEd, VRd: VE.VRd, okM, okV: cV.cumple, reacciones: vd.E.reacciones || [],
                motivo: !eq ? 'la hinca adoptada no da equilibrio' : !okM ? 'momento' : !cV.cumple ? 'cortante' : '' };
     }
@@ -1201,9 +1202,9 @@ function lineaCortante(nombre, E, V, MRd, escala, u, EX, detalle) {
   if (C.noResuelto) return { g: 'elemento', c: nombre, ok: false, noResuelto: true,
     v: 'no se ha podido evaluar: la ley de esfuerzos de cálculo no es válida', e: 'VEd ≤ Vb,Rd',
     n: 'UNE-EN 1993-5:2008, 5.2.2 · UNE-EN 1993-1-1, 6.2.6 y 6.2.8 · ' + detalle };
-  const [tV, tR] = pareja(C.VEd, C.VRd, C.usoV <= 1.001, 1);
+  const [tV, tR] = pareja(C.VEd, C.VRd, C.usoV <= TOL, 1);
   const pct = Math.round(100 * C.usoV);
-  const inter = C.usoV > 1.001
+  const inter = C.usoV > TOL
     ? '; el cortante supera la resistencia de la sección'
     : C.interaccion
     ? '; con VEd > 0,5·Vb,Rd el alma pierde un ' + Math.round(100 * C.interaccion.rho) + ' % (ρ) de su límite elástico y la sección queda al '
@@ -1264,7 +1265,7 @@ export function dictamen(R) {
         : 'El agua arrastra el terreno por el hueco entre ' + nPl + ': por eso se pide el nivel freático bajo el fondo' });
 
     const Madm = carril.c.W * R.sadmC / 1000;          // kN·m por elemento
-    const okC = carril.M <= Madm * 1.001, [tM, tMa] = pareja(carril.M, Madm, okC, 1);
+    const okC = carril.M <= Madm * TOL, [tM, tMa] = pareja(carril.M, Madm, okC, 1);
     L.push({ g: 'elemento', c: 'Capacidad estructural del ' + nEl,
       v: EX.gM0 ? 'MEd = ' + tM + ' kN·m frente a Mc,Rd = ' + tMa + ' kN·m'
         : 'M = ' + tM + ' kN·m frente a ' + tMa + ' kN·m admisibles',
@@ -1472,9 +1473,9 @@ export function dictamen(R) {
       /* El bulbo se dimensiona para el esfuerzo, así que N y Ra,d salen iguales: si no
          cumple es por otra cosa, y la línea tiene que decir cuál. */
       const motivo = [];
-      if (t.Rd < t.Pd * 0.999) motivo.push('el bulbo no da el esfuerzo');
-      if (t.RdTendon < t.Pd * 0.999) motivo.push('el tendón no da el esfuerzo');
-      if (t.RdAdh < t.Pd * 0.999) motivo.push('la adherencia tendón-lechada no da el esfuerzo');
+      if (t.Rd * TOL < t.Pd) motivo.push('el bulbo no da el esfuerzo');
+      if (t.RdTendon * TOL < t.Pd) motivo.push('el tendón no da el esfuerzo');
+      if (t.RdAdh * TOL < t.Pd) motivo.push('la adherencia tendón-lechada no da el esfuerzo');
       if (t.Lb > 10.001) {
         const sMax = Math.floor(t.sh * 10 / t.Lb * 20) / 20;
         motivo.push('bulbo de ' + f1(t.Lb) + ' m, más de los 10 m que se movilizan enteros'
@@ -1487,8 +1488,9 @@ export function dictamen(R) {
           + f1(t.RdTendon) + ' kN de tendón y ' + f1(t.RdAdh) + ' kN de adherencia'
           + (!t.cumple && motivo.length ? ' · ' + motivo.join(' · ') : ''),
         e: 'Pd ≤ Ra,d, tendón y adherencia · bulbo ≤ 10 m en terreno competente', ok: t.cumple,
-        n: 'Anclaje ' + t.situacion + ' (F = ' + f2(t.F) + ', FR = ' + f2(t.FR) + '). Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, valor presuntivo: '
-         + 'la longitud definitiva se confirma con los ensayos de UNE-EN 1537' });
+        n: 'Anclaje ' + t.situacion + ' (F = ' + f2(t.F) + ', FR = ' + f2(t.FR) + '). Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, '
+         + (t.tauOrigen === 'manual' ? 'dato del proyecto' : 'valor presuntivo estimado del terreno')       // VI03
+         + ': la longitud definitiva se confirma con los ensayos de UNE-EN 1537' });
     });
   }
   if (desp) {
@@ -1968,7 +1970,7 @@ function calcularUna(m, opciones = {}) {
     const VE = vRdElemento(x.c, inp.fyC, sadmC);
     return comprobarLey(x.E, VE.VRd, x.c.W * sadmC / 1000, x.s, VE.fAlma).cumple;
   };
-  const aguanta = x => x.viable && x.M <= x.c.W * sadmC / 1000 * 1.001 && cortaBien(x);
+  const aguanta = x => x.viable && x.M <= x.c.W * sadmC / 1000 * TOL && cortaBien(x);
   const porPeso = (a, b) => a.kgTot - b.kgTot;
   const viables = gob.carriles.filter(x => x.viable).sort(porPeso);
   const aptos = gob.carriles.filter(aguanta).sort(porPeso);
@@ -1977,7 +1979,7 @@ function calcularUna(m, opciones = {}) {
     const sV = Math.max(+Vf.s || 0, 0.30), Dv = +Vf.L - inp.H;
     const cat = carrilSel ? [carrilSel] : discretosDe(inp.familia);
     const ev = cat.map(c => verificarDiscreto(c, A, inp, estratos, sV, Dv));
-    const pasa = x => x.verif.equilibrio && x.verif.Dnec <= Dv + 0.005 && x.M <= x.c.W * sadmC / 1000 * 1.001 && cortaBien(x);
+    const pasa = x => x.verif.equilibrio && x.verif.Dnec <= Dv + 0.005 && x.M <= x.c.W * sadmC / 1000 * TOL && cortaBien(x);
     mj = carrilSel ? ev[0] : (ev.filter(pasa).sort(porPeso)[0] || ev.sort((a, b) => a.c.W - b.c.W)[ev.length - 1]);
     /* con los criterios de GEO5, el FS del voladizo con el perfil del elemento discreto;
        en las ancladas GEO5 no tiene FS */
@@ -2041,10 +2043,18 @@ function calcularUna(m, opciones = {}) {
     const w = lista.reduce((b, r) => (Math.abs(r.z - a.z) < Math.abs(b.z - a.z) ? r : b));
     return Math.abs(w.z - a.z) < 0.3 ? w.R || 0 : 0;
   };
+  /* V14 (Auditoría VI): en los tirantes, también la reacción del modelo de servicio (SE-C 9.2 (2):
+     el anclaje se proyecta con la mayor de las cargas a las que va a estar sometido). Va en la
+     misma base que las de estabilidad: la de servicio es característica y estas llevan gAccion. */
+  const servicio = R.elemento === 'carril' ? R.despC : R.desp;
+  const gAcc = inp.gAccion || 1;
   R.apoyosProyecto = inp.apoyos.map((a, i) => {
     const Rw = Math.max(reacDe(gob.tab.E.reacciones, i, a), ...R.fases.map(f => reacDe(f.reacciones, i, a)));
     const t = R.tributario[i];
-    return { z: a.z, tipo: a.tipo, Rw, Rt: t ? t.R : 0, R: Math.max(Rw, t ? t.R : 0) };
+    const Rels = a.tipo === 'anclaje' && servicio && servicio.conv !== false ? reacDe(servicio.reacciones, i, a) : 0;
+    const R0 = Math.max(Rw, t ? t.R : 0);
+    return { z: a.z, tipo: a.tipo, Rw, Rt: t ? t.R : 0, Rels, R: Math.max(R0, Rels * gAcc),
+             gobiernaServicio: Rels * gAcc > R0 + 1e-9 };
   });
   R.despElem = R.elemento === 'carril' ? R.despC : R.desp;
 

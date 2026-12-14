@@ -24,6 +24,7 @@ import { resolverAnillo } from './anillo.js';
 import { comprobarViga } from './cortante.js';
 import { opciones } from './variante.js';
 import { medicion } from './medicion.js';
+import { TOL } from './tolerancia.js';                 // V13: solo el error numérico
 
 const E_ACERO = 210000;            // MPa
 
@@ -62,7 +63,7 @@ export function chiPandeo(lambdaBarra) {
  * GT2-20 · Una celosía con menos de tres recuadros queda fuera del método de EN 1993-1-1, 6.4:
  * no se afirma que cumpla (antes, impuesta, podía salir «cumple» con un aviso al lado).
  */
-export const cumplePandeo = (N, p) => !!p && p.aplicable !== false && !(p.usoM >= 1) && N <= p.NbRdEf * 1.001;
+export const cumplePandeo = (N, p) => !!p && p.aplicable !== false && !(p.usoM >= 1) && N <= p.NbRdEf * TOL;
 export function pandeoBarra(v, longitud, sadm, fy) {
   if (!v || !(v.Iz > 0) || !(v.A > 0)) return null;
   const i = Math.sqrt(v.Iz / v.A);                       // cm
@@ -280,11 +281,12 @@ function resolverNivel(m, B, L, q, cfg) {
     const cortante = opciones.cortanteVigas
       ? comprobarViga(v, nudos.map(x => {
           const chi = x.N > 0 ? chiPandeo((x.tramo * 100 / iy) / lambda1) : 1;
-          return { V: Math.max(x.V || 0, x.Vfin || 0), sM: x.M * 1000 / v.Wy, sN: Math.abs(x.N) * 10 / (chi * v.A) };
+          return { V: Math.max(Math.abs(x.V), x.Vfin == null ? 0 : Math.abs(x.Vfin)), sM:   // GT3-02: NaN no es cero
+                    x.M * 1000 / v.Wy, sN: Math.abs(x.N) * 10 / (chi * v.A) };
         }), fy, sadm) : null;
     return { viga: v, sM: p.sM, sN: p.sN, s: p.s, chi: p.chi, sadm, singular: !!(anillo && anillo.singular),
              /* GT2-19: con el anillo singular no hay esfuerzos de los que fiarse */
-             cumple: !(anillo && anillo.singular) && p.s <= sadm * 1.001 && (!cortante || cortante.cumple),
+             cumple: !(anillo && anillo.singular) && p.s <= sadm * TOL && (!cortante || cortante.cumple),
              aprov: cortante ? Math.max(p.s / sadm, cortante.usoV, cortante.usoMV) : p.s / sadm, cortante,
              peor: { ...lado, M: p.x.M, N: p.x.N, luz: p.x.tramo }, punto };
   };

@@ -44,6 +44,7 @@
    con la HEB 260 al 106 %). Se comprueba punto a punto a lo largo de
    la ley, porque el momento y el cortante máximos no coinciden.
    ============================================================ */
+import { TOL } from './tolerancia.js';                 // V13: solo el error numérico
 
 const E_ACERO = 210000;              // MPa
 const SEN_ALMA = Math.sin(Math.PI / 3);
@@ -128,12 +129,29 @@ export function vRdElemento(c, fy, sadm) {
  * @param MRd    momento resistente (misma unidad que escala·M)
  * @param escala 1 por metro; s (m) para un elemento discreto
  */
+/**
+ * GT3-01: uso de la interacción M–V (EN 1993-1-1 6.2.8) sin saltos. Es el mayor del cortante
+ * (uV = VEd/VRd) y de la flexión con el límite elástico reducido en el alma, uM/(1 − ρ·f). Antes,
+ * al llegar VEd a VRd el uso pasaba de golpe al del cortante solo (de 1,496 a 1,000). Con la
+ * resistencia residual nula (1 − ρ·f ≤ 0) y momento presente, el uso es infinito.
+ */
+export function usoInteraccion(uV, uM, rhoF) {
+  const resto = 1 - rhoF;
+  const flex = uM <= 0 ? 0 : resto > 1e-12 ? uM / resto : Infinity;
+  return Math.max(uV, flex);
+}
+
 export function comprobarLey(E, VRd, MRd, escala = 1, fAlma = 1) {
-  const zs = (E && E.zs) || [], Ms = (E && E.Ms) || [];
-  const Vs = E && Array.isArray(E.Vs) && E.Vs.length === Ms.length ? E.Vs : null;
+  /* GT3-02: listas o vectores tipados; un Vs presente pero con otra longitud o con valores no
+     finitos es un dato inválido (antes se pasaba en silencio a la pendiente de M) */
+  const lista = x => Array.isArray(x) || ArrayBuffer.isView(x);
+  const zs = E && lista(E.zs) ? Array.from(E.zs) : [], Ms = E && lista(E.Ms) ? Array.from(E.Ms) : [];
+  const traeVs = !!E && E.Vs != null;
+  const Vs = traeVs && lista(E.Vs) ? Array.from(E.Vs) : null;
   const n = Math.min(zs.length, Ms.length);
   const valida = n >= 2 && zs.length === Ms.length && escala > 0 && VRd > 0 && isFinite(VRd) && MRd > 0
-    && zs.every((z, i) => isFinite(z) && (i === 0 || z > zs[i - 1])) && Ms.every(isFinite) && (!Vs || Vs.every(isFinite));
+    && zs.every((z, i) => isFinite(z) && (i === 0 || z > zs[i - 1])) && Ms.every(isFinite)
+    && (!traeVs || (Vs && Vs.length === Ms.length && Vs.every(isFinite)));
   if (!valida) return { VEd: NaN, zV: NaN, VRd, usoV: NaN, interaccion: null, cumple: false, noResuelto: true };
   let Vmax = 0, zV = 0, peor = null;
   for (let i = 1; i < n; i++) {
@@ -144,11 +162,11 @@ export function comprobarLey(E, VRd, MRd, escala = 1, fAlma = 1) {
     /* con VEd ≥ Vb,Rd la sección ya no cumple por cortante: ρ se acota en 1 y el uso de
        la interacción es el del cortante (sin esto, (1 − ρ) ≤ 0 daba usos absurdos) */
     const rho = V > 0.5 * VRd ? Math.min(1, (2 * V / VRd - 1) ** 2) : 0;
-    const uso = rho <= 0 ? 0 : V >= VRd ? V / VRd : M / ((1 - rho * fAlma) * MRd);
+    const uso = rho <= 0 ? 0 : usoInteraccion(V / VRd, M / MRd, rho * fAlma);
     if (rho > 0 && (!peor || uso > peor.uso)) peor = { z: (zs[i] + zs[i - 1]) / 2, V, M, rho, uso };
   }
   const usoV = Vmax / VRd;
-  const cumple = usoV <= 1.001 && (!peor || peor.uso <= 1.001);
+  const cumple = usoV <= TOL && (!peor || peor.uso <= TOL);
   return { VEd: Vmax, zV, VRd, usoV, interaccion: peor, cumple, exacto: !!Vs };
 }
 
@@ -161,18 +179,28 @@ export function comprobarLey(E, VRd, MRd, escala = 1, fAlma = 1) {
 export function comprobarViga(v, puntos, fy, sadm) {
   const R = vRdElemento(v, fy, sadm);
   const VRd = Math.max(R.VRd, 1e-9);
+  /* GT3-02: sin puntos, o con un cortante o una tensión no finitos, la comprobación no se ha
+     hecho (antes una lista vacía cumplía y un V = NaN contaba como cero) */
+  const fin = x => x == null || Number.isFinite(x);
+  if (!Array.isArray(puntos) || !puntos.length || !(R.VRd > 0)
+      || puntos.some(p => !p || !Number.isFinite(p.V) || !fin(p.sM) || !fin(p.sN)))
+    return { ...R, VEd: NaN, usoV: NaN, rho: 0, usoMV: NaN, punto: null, cumple: false, noResuelto: true };
   let VEd = 0, peor = null;
-  (puntos || []).forEach(p => {
-    const V = Math.abs(p.V || 0);
+  puntos.forEach(p => {
+    const V = Math.abs(p.V);
     VEd = Math.max(VEd, V);
     const rho = V > 0.5 * VRd ? Math.min(1, (2 * V / VRd - 1) ** 2) : 0;
     if (rho <= 0) return;
-    const uso = V >= VRd ? V / VRd
-      : (p.sM / (1 - rho * R.fAlma) + p.sN / (1 - rho * R.fArea)) / sadm;
+    const sM = Math.abs(p.sM || 0), sN = Math.abs(p.sN || 0);
+    /* GT3-01: el uso es el mayor del cortante y de la flexión con el límite reducido; con la
+       resistencia residual nula (1 − ρ·f ≤ 0) y tensión presente, no cumple */
+    const uM = sM <= 0 ? 0 : 1 - rho * R.fAlma > 1e-12 ? sM / (1 - rho * R.fAlma) / sadm : Infinity;
+    const uN = sN <= 0 ? 0 : 1 - rho * R.fArea > 1e-12 ? sN / (1 - rho * R.fArea) / sadm : Infinity;
+    const uso = Math.max(V / VRd, uM + uN);
     if (!peor || uso > peor.uso) peor = { ...p, V, rho, uso };
   });
   const usoV = VEd / VRd;
   const usoMV = peor ? peor.uso : 0;
   return { ...R, VEd, usoV, rho: peor ? peor.rho : 0, usoMV, punto: peor,
-           cumple: VEd <= R.VRd * 1.001 && usoMV <= 1.001 };
+           cumple: VEd <= R.VRd * TOL && usoMV <= TOL };
 }

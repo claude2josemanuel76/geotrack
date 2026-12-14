@@ -14,6 +14,7 @@ import { textoBarras } from '../../core/muro/seccion.js';
 import { seccionZapata, plantaZapata, armadoZapata, casoPesimo } from './dibujos.js';
 import { abajo } from '../../core/formato.js';
 import { nfDe } from '../../core/agua.js';
+import { materialDe } from '../../core/zapata/calculo.js';
 import { zapata3D, camaraZapataInicial } from './vista3d.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
@@ -33,14 +34,14 @@ export function informeZapata(R, m, version) {
     return `<div class="informe"><p class="ayuda perfil-aviso">Calcula la zapata para poder generar la nota de cálculo.</p></div>`;
   }
   const paginas = [entradaDatos(R, m), terrenoYCargas(R, m), capacidad(R, m), asiento(R, m), armado(R, m),
-                   mediciones(R, m), verificaciones(R, m, version), tablaTrazabilidad(R.comp, { ref: 'CTE DB SE-C (2019)' })];   // GT-20
+                   mediciones(R, m), verificaciones(R, m, version), tablaTrazabilidad(R.comp, { ref: 'CTE DB SE-C (2019)', modulo: 'zapata' })];   // GT-20
   return `<div class="informe">${paginas.filter(Boolean).map(c => hoja(m, c)).join('')}</div>`;
 }
 
 /* ---------- 1 · entrada de datos ---------- */
 function entradaDatos(R, m) {
   const { EX, dims: d } = R, g = R.geom;
-  const mat = R.arm.mat;
+  const mat = R.arm.mat || materialDe(m);          // GT4-13: también sin armado
   let s = `<h1>Cálculo de zapata ${d.corrida ? 'corrida' : 'aislada'}</h1><h2>Entrada de datos</h2>`;
   s += `<h3>Proyecto</h3>` + lista([
     ['Obra', m.obra.obra], ['Cliente', m.obra.cliente], ['Emplazamiento', m.obra.ubic], ['Expediente', m.obra.expte],
@@ -53,7 +54,7 @@ function entradaDatos(R, m) {
         + 'factores de forma e inclinación' + (m.cimiento.empotramiento ? ' y, con D ≥ 2 m, de profundidad' : '')
         + (m.cimiento.debil !== false ? '; estrato inferior con reparto 2:1' : '')],
     ['Tensiones de contacto', 'reparto lineal sin tracciones, con despegue si la resultante sale del núcleo central'],
-    ['Deslizamiento', 'CTE DB SE-C 4.2.2: δ = ¾·φ′ y a′ = 0 con drenaje; a = cu sin drenaje; sin el empuje pasivo'],
+    ['Deslizamiento', 'CTE DB SE-C 4.2.3.1 (4): δ = ¾·φ′ y a′ = 0 con drenaje; a = cu sin drenaje; sin el empuje pasivo'],
     ['Asiento', `combinación casi permanente G + ${f2(EX.psi2)}·Q: incremento de tensión de la presión neta (Holl), `
       + `integrado hasta la profundidad de la resistencia estructural (m = ${f2(EX.m)}) con el módulo edométrico `
       + '(o la consolidación en los estratos con Cc)'],
@@ -123,11 +124,11 @@ function capacidad(R, m) {
     R.V.casos.map((c, i) => {
       const H = c.peorH;
       return [c.caso.n || `Caso ${i + 1}`, f1(H.r.N), f2(H.r.ex), d.corrida ? '—' : f2(H.r.ey), f1(H.T.smed), f1(H.T.smax),
-              f0(100 * H.T.contacto) + ' %', m.cimiento.modo === 'admisible' ? f0(100 * H.util) + ' %' : abajo(H.hund.FS),
+              f0(100 * H.T.contacto) + ' %', m.cimiento.modo === 'admisible' ? f0(100 * H.util) + ' %' : H.hund ? abajo(H.hund.FS) : '—',
               abajo(c.desliz.FS), abajo(c.vuelco.FS)];
     }), 'numerica');
-  s += `<p class="nota">Combinación característica G + Q; de cada caso, la disposición pésima con y sin el axil variable. El `
-     + `deslizamiento y el vuelco, sin el axil variable, que estabiliza.</p>`;
+  s += `<p class="nota">Combinaciones características de cada caso: G + Q, G sola y G + Q sin el axil variable. Cada `
+     + `comprobación toma la pésima, con su axil, sus horizontales y sus momentos concomitantes.</p>`;
   const c = casoPesimo(R);
   if (c && m.cimiento.modo !== 'admisible' && c.peorH.hund && c.peorH.hund.qh > 0) {
     const h = c.peorH.hund;
@@ -171,7 +172,8 @@ function asiento(R, m) {
     R.as.puntos.map(p => [p.nombre, f2(p.x), f2(p.y), f1(p.s * 1000)]), 'numerica');
   const giro = Math.max(R.as.giroX, R.as.giroY);
   s += lista([
-    ['Caso', `${R.as.caso.n || '—'} · G + ${f2(EX.psi2)}·Q`],
+    ['Caso', `${R.as.caso.n || '—'} · G + ${f2(EX.psi2)}·Q` + (R.as.casoGiro && R.as.casoGiro !== R.as.caso
+      ? ` (el giro, con ${R.as.casoGiro.n || 'otro caso'})` : '') + (m.cargas.casos.length > 1 ? ' · el mayor de todos los casos' : '')],
     ['Presión neta media', `${f1(R.as.qn)} kPa`],
     ['Profundidad de influencia', `${f2(R.as.H)} m bajo la base (resistencia estructural, m = ${f2(EX.m)})`],
     ['Asiento característico', `${f1(R.as.sChar * 1000)} mm · admitido ${f0(EX.asiento)} mm · ${cumple(R.as.sChar * 1000 <= EX.asiento + 1e-9)}`],
@@ -221,7 +223,7 @@ function mediciones(R, m) {
   s += tabla(['Partida', 'Armadura', 'Barras', 'Longitud (m)', 'Peso (kg)'],
     med.partidas.map(p => [p.nombre, textoBarras(p), f0(p.n), f2(p.largo), f1(p.kg)]), 'numerica');
   s += lista([
-    ['Hormigón ' + R.arm.mat.H.nom, f2(med.hormigon) + ' m³'], ['Hormigón de limpieza, 10 cm', f2(med.limpieza) + ' m³'],
+    ['Hormigón ' + (R.arm.mat || materialDe(m)).H.nom, f2(med.hormigon) + ' m³'], ['Hormigón de limpieza, 10 cm', f2(med.limpieza) + ' m³'],
     ['Acero con solapes y despuntes (+10 %)', f1(med.acero) + ' kg'], ['Encofrado de los cantos', f2(med.encofrado) + ' m²'],
     ['Cuantía', f0(med.cuantia) + ' kg/m³'],
   ]);

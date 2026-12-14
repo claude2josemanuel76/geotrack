@@ -41,7 +41,7 @@ export function informeLosa(R, m, version) {
   if (R.modelo && R.canto) m = { ...m, geom: R.modelo.geom };
   const paginas = [entradaDatos(R, m), datosTerreno(R, m), cargasYPlanta(R, m), ...trafico(R, m), terreno(R, m), pilaresYPilotes(R, m),
                    cortes(R, m), momentos(R, m), armado(R, m), refuerzos(R, m), plano(R, m), ...verificaciones(R, m, version),
-                   tablaTrazabilidad(R.comp, { ref: 'CTE DB SE-C (2019)' })];   // GT-20
+                   tablaTrazabilidad(R.comp, { ref: 'CTE DB SE-C (2019)', modulo: 'losa' })];   // GT-20
   return `<div class="informe">${paginas.filter(Boolean).map(c => hoja(m, c)).join('')}</div>`;
 }
 

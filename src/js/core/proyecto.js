@@ -274,6 +274,32 @@ export function validar(m) {
     for (let i = 1; i < zs.length; i++) if (zs[i] - zs[i - 1] < 0.2)
       err.push('Hay dos apoyos a menos de 20 cm de separación.');
   }
+  /* VI02: los datos del anclaje, dentro del intervalo del motor (core/anclaje.js); antes se
+     sustituían en silencio (50 mm → 60 mm, 70° → 60°, separación 0 → 1 m) y la nota daba por
+     buenos unos tirantes distintos de los pedidos */
+  if (!foso && (m.geom.apoyos || []).some(a => a && a.tipo === 'anclaje')) err.push(...validarAnclaje(m.anclaje || {}));
+  /* V10: los codales de la pantalla, con su luz real (antes una luz vacía o nula se tomaba como
+     0,5 m y el pandeo no significaba nada) */
+  if (!foso && (m.geom.apoyos || []).some(a => a && a.tipo !== 'anclaje')) {
+    const L = (m.codal || {}).luz;
+    if (!num(L) || !(L > 0) || L > 60) err.push('Codales: falta la luz del codal (el ancho de la excavación que cruza), entre 0 y 60 m.');
+  }
   err.push(...coeficientesPantalla(m.normativa).errores);         // GT-02
+  return err;
+}
+
+/** VI02: errores de los datos del anclaje (vacío si valen tal cual). */
+export function validarAnclaje(A) {
+  const err = [], num = x => typeof x === 'number' && Number.isFinite(x);
+  if (!num(A.beta) || A.beta < 0 || A.beta > 60)
+    err.push('Anclaje: la inclinación de los tirantes debe estar entre 0 y 60° sobre la horizontal.');
+  if (!num(A.sh) || A.sh < 0.5)
+    err.push('Anclaje: la separación horizontal entre tirantes debe ser de 0,5 m o más.');
+  if (!num(A.dp) || A.dp < 60 || A.dp > 400)
+    err.push('Anclaje: el diámetro de perforación debe estar entre 60 y 400 mm.');
+  if (A.tau != null && A.tau !== '' && (!num(A.tau) || !(A.tau > 0)))
+    err.push('Anclaje: el rozamiento unitario impuesto debe ser mayor que cero (vacío: se estima del terreno).');
+  if (A.libreMin != null && (!num(A.libreMin) || A.libreMin < 0))
+    err.push('Anclaje: la longitud libre mínima no puede ser negativa.');
   return err;
 }

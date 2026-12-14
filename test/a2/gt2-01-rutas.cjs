@@ -56,6 +56,6 @@ app.whenReady().then(async () => {
   dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
   ok(await js('window.hinca.abrir()') === null, 'cancelar abrir devuelve nada');
   console.log(`\nGT2-01: ${total - fallos}/${total} comprobaciones correctas`);
-  fs.rmSync(tmp, { recursive: true, force: true });
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}   // Windows puede tener aún el perfil abierto
   app.exit(fallos ? 1 : 0);
 });

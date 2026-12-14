@@ -177,7 +177,7 @@ export function validar(m) {
   if (!(+g.D >= 0)) err.push('La profundidad de la cara inferior no puede ser negativa.');
   if (!(+g.malla >= 0.1 && +g.malla <= 2)) err.push('El tamaño de la malla debe estar entre 0,1 y 2 m.');
   /* GT-22: esquema común de los estratos */
-  err.push(...validarEstratos(m.estratos, ['e', 'g']));
+  err.push(...validarEstratos(m.estratos, ['e', 'g'], { cuCoh: true }));   // V03: el corto plazo necesita cu, como en zapatas y muros
   const S = m.subsuelo;
   if (S.modelo === 'c1c2' && !(+S.C1 > 0)) err.push('Falta C1 del terreno.');
   if (S.modelo === 'balasto' && !(+S.k > 0)) err.push('Falta el módulo de balasto.');

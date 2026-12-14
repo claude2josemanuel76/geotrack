@@ -28,6 +28,7 @@ import { S, $, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, envolver,
 import { tablaEstratos } from '../ui/estratos.js';
 import { selectorFormaTerreno } from '../ui/formasterreno.js';
 import { abajo, arriba, pareja } from '../core/formato.js';
+import { TOL } from '../core/tolerancia.js';                 // V13: solo el error numérico
 
 /* ============================================================
    Pasos, al estilo del raíl lateral de GEO5
@@ -952,7 +953,7 @@ function pintarResultados(p) {
     if (R.verif) dato(b1, nNec, isFinite(R.verif.Dnec) ? arriba(R.verif.Dnec) + ' m' : 'no hay equilibrio');
     dato(b1, 'Longitud por ' + nEl, arriba(car.L) + ' m');
     dato(b1, 'Separación', abajo(car.s) + ' m' + (R.verif && !R.alargada && !R.porEnfoque1 ? ' (dada)' : ''));
-    const [tMc, tMa] = pareja(car.M, car.c.W * R.sadmC / 1000, car.M <= car.c.W * R.sadmC / 1000 * 1.001, 1);
+    const [tMc, tMa] = pareja(car.M, car.c.W * R.sadmC / 1000, car.M <= car.c.W * R.sadmC / 1000 * TOL, 1);
     dato(b1, 'Momento por ' + nEl, tMc + ' kN·m');
     dato(b1, 'Admisible del ' + nEl, tMa + ' kN·m');
     filasMedicion(R.medicion).forEach(([k, v]) => dato(b1, k, v));
@@ -1135,8 +1136,8 @@ function bloqueFoso(p, F) {
       if (vg.punto) dato(b, 'Punto más desfavorable', describirPunto(vg.punto, x.escuadra), true);
       dato(b, 'Momento de cálculo', f1(vg.peor.M) + ' kN·m');
       dato(b, 'Axil de cálculo', f1(vg.peor.N) + ' kN · pandeo con ' + f2(vg.peor.luz) + ' m, χ ' + f2(vg.chi));
-      dato(b, 'σ = M/Wy + N/(χ·A)', pareja(vg.s, vg.sadm, vg.s <= vg.sadm * 1.001, 1).join(' de ') + ' MPa');
-      if (vg.cortante) dato(b, 'Cortante VEd / Vb,Rd', pareja(vg.cortante.VEd, vg.cortante.VRd, vg.cortante.usoV <= 1.001, 1).join(' de ')
+      dato(b, 'σ = M/Wy + N/(χ·A)', pareja(vg.s, vg.sadm, vg.s <= vg.sadm * TOL, 1).join(' de ') + ' MPa');
+      if (vg.cortante) dato(b, 'Cortante VEd / Vb,Rd', pareja(vg.cortante.VEd, vg.cortante.VRd, vg.cortante.usoV <= TOL, 1).join(' de ')
         + ' kN (' + Math.round(100 * vg.cortante.usoV) + ' %)' + (vg.cortante.rho > 0 ? ' · ρ ' + f2(vg.cortante.rho) : ''));
       dato(b, 'Aprovechamiento', Math.round(100 * vg.aprov) + ' %');
       dato(b, 'Acero del anillo', f2(x.acero) + ' t');
@@ -1155,16 +1156,16 @@ function bloqueFoso(p, F) {
         const plana = p.forma !== 'cuadrada', pie = !!p.dePie;
         dato(b, (plana ? 'Cordón ' : 'Angular ') + c.perfil.cordon.nom
           + (!plana ? '' : pie ? ' · de pie, en su plano' : ' · tumbada, en horizontal') + ', entre nudos ' + f2(p.a) + ' m',
-          'Nch ' + pareja(e.Nch, p.NbPl, e.uPl <= 1.001, 1).join(' de ') + ' kN');
+          'Nch ' + pareja(e.Nch, p.NbPl, e.uPl <= TOL, 1).join(' de ') + ' kN');
         /* de pie: fuera del plano, el cordón con todo el codal; tumbada,
            en vertical, además con su mitad del peso */
         if (plana && pie) dato(b, 'Cordón ' + c.perfil.cordon.nom + ' · fuera del plano, ' + f2(c.longitud) + ' m',
-          'Nch ' + pareja(e.Nch, p.NbFu, e.uFu <= 1.001, 1).join(' de ') + ' kN');
+          'Nch ' + pareja(e.Nch, p.NbFu, e.uFu <= TOL, 1).join(' de ') + ' kN');
         if (plana && !pie) dato(b, 'Cordón ' + c.perfil.cordon.nom + ' · en vertical, ' + f2(c.longitud) + ' m, con su peso',
           'Nch ' + f1(e.Nch) + ' kN + M ' + f1(e.Mv) + ' kN·m · '
-          + pareja(e.uFu * 100, 100, e.uFu <= 1.001, 0)[0] + ' %');
+          + pareja(e.uFu * 100, 100, e.uFu <= TOL, 0)[0] + ' %');
         dato(b, 'Diagonal ' + c.perfil.diagonal.nom + ' · ' + f2(p.d) + ' m',
-          'Nd ' + pareja(e.Nd, p.NbD, e.uD <= 1.001, 1).join(' de ') + ' kN');
+          'Nd ' + pareja(e.Nd, p.NbD, e.uD <= TOL, 1).join(' de ') + ' kN');
       }
     });
     if (x.aceroCodales > 0) dato(b, 'Acero de codales', f2(x.aceroCodales) + ' t');

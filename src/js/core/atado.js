@@ -24,6 +24,7 @@
 import { VIGAS, vigaPorNombre } from './catalogos.js';
 import { opciones } from './variante.js';
 import { comprobarViga } from './cortante.js';
+import { TOL } from './tolerancia.js';                 // V13: solo el error numérico
 
 /**
  * @param {object} R    resultado, ya con R.codales y R.tirantes
@@ -74,7 +75,7 @@ export function calcularAtado(R, cfg) {
       if (!v || !(v.Wy > 0)) return null;
       const sig = M * 1000 / v.Wy;
       const cortante = opciones.cortanteVigas ? comprobarViga(v, [{ V: Vapoyo, sM: sig, sN: 0 }], fy, sadm) : null;
-      return { v, sig, cortante, cumple: sig <= sadm * 1.001 && (!cortante || cortante.cumple),
+      return { v, sig, cortante, cumple: sig <= sadm * TOL && (!cortante || cortante.cumple),
                aprov: cortante ? Math.max(sig / sadm, cortante.usoV, cortante.usoMV) : sig / sadm };
     };
     let el = impuesta ? comprueba(impuesta) : null;

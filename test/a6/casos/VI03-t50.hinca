@@ -1,0 +1,146 @@
+{
+  "esquema": 15,
+  "tipo": "pantalla",
+  "obra": {
+    "obra": "",
+    "cliente": "",
+    "ubic": "",
+    "expte": "",
+    "nnc": "NC-01",
+    "elem": "Pantalla provisional de contención",
+    "redactor": "",
+    "fecha": "2026-12-14"
+  },
+  "geom": {
+    "H": 5,
+    "Lm": 20,
+    "apoyos": [
+      {
+        "z": 1.5,
+        "tipo": "anclaje",
+        "k": 20000
+      }
+    ],
+    "terreno": {
+      "forma": "horizontal",
+      "beta": 20,
+      "ht": 2,
+      "b": 1
+    }
+  },
+  "estratos": [
+    {
+      "n": "Arena",
+      "e": 100,
+      "phi": 35,
+      "c": 0,
+      "dr": "gran",
+      "cu": 0,
+      "dd": 0,
+      "g": 18,
+      "gs": 20,
+      "E": 30,
+      "Eoed": 30,
+      "nu": 0.3,
+      "kh": 15000,
+      "N": 25,
+      "k": 0.0001
+    }
+  ],
+  "agua": {
+    "nfT": 20,
+    "nfI": 20,
+    "sif": true
+  },
+  "cargas": {
+    "q": 10
+  },
+  "verif": {
+    "activa": false,
+    "L": null,
+    "s": null
+  },
+  "acero": {
+    "elemento": "tablestaca",
+    "orientacion": "intrados",
+    "fyT": 270,
+    "fyC": 300,
+    "gM": 1.5,
+    "sMax": 2.5,
+    "perfil": null,
+    "carril": null,
+    "perfilH": null,
+    "soloSBH": true,
+    "porDesp": false
+  },
+  "hip": {
+    "alfa": 0.5,
+    "optMin": true,
+    "optGrieta": false
+  },
+  "anclaje": {
+    "beta": 25,
+    "sh": 2.5,
+    "dp": 150,
+    "tau": 50,
+    "situacion": "provisional",
+    "libreMin": 5
+  },
+  "codal": {
+    "luz": 6,
+    "sep": 0,
+    "perfil": null,
+    "fy": 275,
+    "sepMax": 6,
+    "lambdaMax": 150
+  },
+  "atado": {
+    "usar": true,
+    "perfil": null,
+    "fy": 275
+  },
+  "foso": {
+    "B": 6,
+    "L": 8,
+    "zViga": 0.3,
+    "viga": true,
+    "perfil": null,
+    "fy": 275,
+    "arriostramiento": "ninguno",
+    "nB": 0,
+    "nL": 0,
+    "perfilCodal": null,
+    "posCelosia": "",
+    "escuadra": 0,
+    "perfilEscuadra": null,
+    "niveles": []
+  },
+  "normativa": {
+    "marco": "cte",
+    "da": "2",
+    "daGlobal": "3",
+    "situa": "pt",
+    "sensibles": true,
+    "glo": 1.8,
+    "sif": 2,
+    "fon": 2.5,
+    "pas": 1.67,
+    "des": 0.5,
+    "gPhi": 1.25,
+    "gC": 1.25,
+    "gCu": 1.4,
+    "gG": 1.35,
+    "gQ": 1.5,
+    "gR": 1.4,
+    "g5": {
+      "fs": 1,
+      "reduc": 0.6,
+      "minimo": true,
+      "pasiva": "caquot",
+      "pie": "empotrado",
+      "glo": 1.5,
+      "sif": 2,
+      "fon": 2
+    }
+  }
+}

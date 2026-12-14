@@ -1,0 +1,119 @@
+{
+  "modulo": "muro",
+  "esquema": 1,
+  "obra": {
+    "obra": "",
+    "cliente": "",
+    "ubic": "",
+    "expte": "",
+    "nnc": "NC-01",
+    "elem": "Muro de contención de hormigón armado",
+    "redactor": "",
+    "fecha": "2026-12-14"
+  },
+  "geom": {
+    "plantilla": "T",
+    "modo": "manual",
+    "H": 3,
+    "hf": 0.5,
+    "tc": 0.4,
+    "cara": "trasdos",
+    "L": 10,
+    "tb": 0.4,
+    "B": 2.6,
+    "Lp": 0.6,
+    "hz": 0.5,
+    "diente": {
+      "usar": true,
+      "b": 0.4,
+      "h": 0.1,
+      "pos": "talon"
+    },
+    "terreno": {
+      "forma": "horizontal",
+      "beta": 20,
+      "ht": 2,
+      "b": 1
+    }
+  },
+  "estratos": [
+    {
+      "n": "Arena",
+      "e": 100,
+      "phi": 34,
+      "c": 0,
+      "dr": "gran",
+      "cu": 0,
+      "dd": 0,
+      "g": 18,
+      "gs": 20,
+      "E": 30,
+      "Eoed": 30,
+      "nu": 0.3,
+      "kh": 15000,
+      "N": 25,
+      "k": 0.0001
+    }
+  ],
+  "agua": {
+    "nfT": 20,
+    "nfI": 20
+  },
+  "cargas": {
+    "q": 10,
+    "franja": {
+      "q": 0,
+      "a": 1,
+      "b": 2
+    },
+    "N": 0,
+    "Hc": 10,
+    "Mc": 0,
+    "reversible": true
+  },
+  "material": {
+    "hormigon": "HA-30",
+    "acero": "B500S",
+    "ambiente": "XC2",
+    "rec": 35,
+    "recZ": 50,
+    "diametros": [
+      10,
+      12,
+      16,
+      20,
+      25
+    ],
+    "peso": 25
+  },
+  "hip": {
+    "empuje": "activo",
+    "frente": "ninguna",
+    "redPasivo": 0.5,
+    "deltaBase": 0.67,
+    "adhBase": 0,
+    "adhCu": 0.5,
+    "tierrasPuntera": true,
+    "empotramiento": false,
+    "optMin": true,
+    "psi2": 0.3,
+    "juntas": true,
+    "rhoMax": 0.6,
+    "caraVista": "auto"
+  },
+  "cimiento": {
+    "modo": "analitico",
+    "sadm": 200
+  },
+  "normativa": {
+    "marco": "cte",
+    "vuelco": 2,
+    "desliz": 1.5,
+    "hund": 3,
+    "glo": 1.8,
+    "excentricidad": 6,
+    "gG": 1.35,
+    "gQ": 1.5,
+    "armado": "cte"
+  }
+}

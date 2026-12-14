@@ -116,12 +116,31 @@ function nuevoProyecto(mod) {
    ============================================================ */
 const serializar = () => JSON.stringify({ ...S.m, modulo: S.mod.id, esquema: S.mod.ESQUEMA }, null, 2);
 
+/* GT3-07: mientras se guarda (el diálogo puede tardar) el usuario puede seguir editando, abrir
+   otro proyecto o volver a guardar. Al acabar solo se da por guardado lo que se escribió: el
+   proyecto tiene que ser el mismo objeto y no haber cambiado desde que se serializó (S.rev); un
+   segundo guardado espera al primero y un error de escritura se dice. */
+let guardando = null;
 async function guardar(comoNuevo) {
-  if (!S.mod) return;
-  const r = await window.hinca.guardar(serializar(), comoNuevo, comoNuevo ? null : S.ruta);   // GT2-01
-  if (!r) return;
-  S.ruta = r.ruta; S.sucio = false;
-  $('#estadoArchivo').textContent = r.ruta;
+  if (!S.mod) return null;
+  if (guardando) return guardando;
+  guardando = (async () => {
+    const m0 = S.m, rev0 = S.rev || 0, texto = serializar();
+    let r;
+    try { r = await window.hinca.guardar(texto, comoNuevo, comoNuevo ? null : S.ruta); }   // GT2-01
+    catch (e) { alert('No se ha podido guardar el proyecto:\n' + ((e && e.message) || e)); return null; }
+    if (!r) return null;                                     // cancelado
+    if (S.m === m0) {
+      S.ruta = r.ruta;
+      const alDia = (S.rev || 0) === rev0;
+      if (alDia) S.sucio = false;
+      $('#estadoArchivo').textContent = r.ruta + (alDia ? '' : ' •');
+    }
+    /* el proceso principal toma como suya la ruta del proyecto que está abierto ahora */
+    if (window.hinca.rutaActiva) window.hinca.rutaActiva(S.ruta).catch(() => {});
+    return r;
+  })();
+  try { return await guardando; } finally { guardando = null; }
 }
 
 function cargarTexto(texto, ruta) {

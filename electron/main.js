@@ -180,8 +180,15 @@ canal('rutaActiva', r => [r == null ? null : S.texto(r, 4096, 'ruta')], (_e, rut
   return rutaActual;
 });
 
+/* GT3-07: un guardado a la vez (dos diálogos a la vez podían escribir en orden cambiado) */
+let guardandoMain = Promise.resolve();
 canal('guardar', (d, n, r) => [S.texto(d, S.LIMITES.proyecto, 'proyecto'), S.logico(n), r == null ? null : S.texto(r, 4096, 'ruta')],
-  async (_e, datos, comoNuevo, ruta) => {
+  (_e, datos, comoNuevo, ruta) => {
+  const turno = guardandoMain.then(() => guardarEn(datos, comoNuevo, ruta));
+  guardandoMain = turno.catch(() => {});
+  return turno;
+});
+async function guardarEn(datos, comoNuevo, ruta) {
   /* se guarda donde dice la interfaz (su proyecto), y solo si es una ruta conocida */
   let destino = comoNuevo ? null : (ruta && rutasConocidas.has(ruta) ? ruta : null);
   if (!destino) {
@@ -195,9 +202,10 @@ canal('guardar', (d, n, r) => [S.texto(d, S.LIMITES.proyecto, 'proyecto'), S.log
   }
   await escribirAtomico(destino, datos);                // GT-23: temporal + fsync + rename, con respaldo .bak
   rutasConocidas.add(destino);
-  rutaActual = destino; tituloVentana();
+  /* la ruta activa y el título los fija la interfaz (rutaActiva) con el proyecto que tenga
+     abierto al acabar: puede haber cambiado mientras tanto */
   return { ruta: destino };
-});
+}
 
 /* ---------------- fichas compartidas entre módulos ---------------- */
 canal('fichaExportar', (t, n) => [S.texto(t, S.LIMITES.ficha, 'ficha'), S.textoOpcional(n, S.LIMITES.nombre, 'nombre')], async (_e, texto, nombre) => {

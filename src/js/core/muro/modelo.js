@@ -17,7 +17,7 @@ import { coeficientesMuro } from '../coeficientes.js';
 import { SUELOS } from '../catalogos.js';
 import { terrenoDe } from '../calculo.js';
 
-export const ESQUEMA = 1;
+export const ESQUEMA = 2;                 // 2: V07, δ de la base 2/3 exacto
 
 export const PLANTILLAS = [
   { id: 'T', nom: 'Puntera y talón', desc: 'T invertida: la forma más económica cuando hay sitio a los dos lados.' },
@@ -70,7 +70,7 @@ export function modeloPorDefecto() {
        deja espesores del orden de H/12, los habituales. caraVista: la vertical de
        la cara vista, 'igual' que la del trasdós, a su 'separacion' con el diámetro
        de su cuantía, o 'auto' (el mismo diámetro si añade poco acero) */
-    hip: { empuje: 'activo', frente: 'ninguna', redPasivo: 0.5, deltaBase: 0.67, adhBase: 0,
+    hip: { empuje: 'activo', frente: 'ninguna', redPasivo: 0.5, deltaBase: 2 / 3, adhBase: 0,
            adhCu: 0.5, tierrasPuntera: true, empotramiento: false, optMin: true,
            psi2: 0.3, juntas: true, rhoMax: 0.6, caraVista: 'auto' },
     cimiento: { modo: 'analitico', sadm: 200 },
@@ -82,7 +82,11 @@ export function modeloPorDefecto() {
   };
 }
 
-const MIGRACIONES = {};
+const MIGRACIONES = {
+  /* 1 → 2 · V07 (Auditoría VI): el 0,67 que traían por defecto era 2/3 redondeado y con φ′ = 33°
+     daba 22,11° en vez de 22°. Solo se cambia ese valor exacto; uno distinto lo puso el usuario. */
+  1: p => { if (p.hip && p.hip.deltaBase === 0.67) p.hip.deltaBase = 2 / 3; return p; },
+};
 
 export function migrar(p) {
   validarProyecto(p, { modulo: 'muro', ESQUEMA, secciones: ['obra', 'geom', 'agua', 'cargas', 'acero', 'hip', 'foso', 'anclaje', 'codal', 'atado', 'normativa', 'verif', 'material', 'cimiento', 'subsuelo'], listas: ['estratos'] });   // GT-25

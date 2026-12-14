@@ -379,6 +379,7 @@ export function ajustarModo() {
 
 export function marcarSucio() {
   S.sucio = true;
+  S.rev = (S.rev || 0) + 1;            // GT3-07: cada edición cambia la revisión
   $('#estadoArchivo').textContent = (S.ruta ? S.ruta : 'Sin guardar') + ' •';
   alCambiar();                       // el resultado deja de valer hasta recalcular
 }

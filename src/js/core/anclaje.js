@@ -26,6 +26,7 @@
    idoneidad y aceptación de EN 1537: ningún tirante se da por
    bueno sin tirar de él.
    ============================================================ */
+import { TOL } from './tolerancia.js';                 // V13: solo el error numérico
 /* Se repite aquí en vez de importarla del motor: el motor va a importar
    este módulo, y una dependencia cruzada por una función de tres líneas no
    compensa. */
@@ -111,14 +112,6 @@ function tramosEntre(estratos, z1, z2) {
   return out;
 }
 
-/** Media del rozamiento unitario entre dos profundidades, ponderada por el espesor de cada capa. */
-function tauMedio(estratos, z1, z2) {
-  if (!(z2 - z1 > 0)) return tauLimite(estratoEn(estratos, z1));
-  const t = tramosEntre(estratos, z1, z2);
-  const l = t.reduce((s, x) => s + x.l, 0);
-  return l > 0 ? t.reduce((s, x) => s + tauLimite(x.L) * x.l, 0) / l : tauLimite(estratoEn(estratos, z1));
-}
-
 /** Estratos que atraviesa el bulbo, con su rozamiento. */
 function estratosDelBulbo(estratos, z1, z2) {
   const vistos = new Map();
@@ -177,22 +170,28 @@ export function calcularTirante(o) {
       + ' m, no la cuña activa.');
   }
 
-  /* --- longitud de bulbo: del rozamiento del terreno que atraviesa --- */
-  let Lb = 6, tau = 0;
-  for (let i = 0; i < 6; i++) {
-    const z1 = o.z + Lw * sinB, z2 = o.z + (Lw + Lb) * sinB;
-    tau = +o.tau > 0 ? +o.tau : tauMedio(o.estratos, z1, Math.max(z2, z1 + 0.05));
-    const nuevo = Pd * gA / Math.max(Math.PI * dp * tau, 1e-6);
-    if (Math.abs(nuevo - Lb) < 0.01) { Lb = nuevo; break; }
-    Lb = 0.5 * Lb + 0.5 * nuevo;
-  }
-  /* Cierre exacto con el rozamiento del tramo definitivo, y el mínimo
-     constructivo de EN 1537 antes de calcular lo que el bulbo aguanta: lo
-     que se comprueba tiene que ser lo que se va a ejecutar. */
+  /* --- longitud de bulbo: del rozamiento del terreno que atraviesa ---
+     GT3-08 · GT4-06 (Auditoría VI): el rozamiento se integra por estratos a lo largo de la
+     trayectoria real del bulbo y sobre la longitud que se adopta al final (antes se tomaba la
+     media de un tramo anterior y, al alargar por la adherencia o el mínimo de 3 m, la resistencia
+     no se volvía a integrar; casi horizontal, un mínimo ficticio de 5 cm alcanzaba otra capa). */
   const z1 = o.z + Lw * sinB;
-  tau = +o.tau > 0 ? +o.tau
-    : tauMedio(o.estratos, z1, Math.max(o.z + (Lw + Lb) * sinB, z1 + 0.05));
-  const LbArr = Pd * gA / Math.max(Math.PI * dp * tau, 1e-6);
+  const rozamiento = L => {                            // ∫ τ dl sobre el bulbo de longitud L, kN/m
+    if (+o.tau > 0) return +o.tau * L;
+    if (!(sinB > 1e-9)) return tauLimite(estratoEn(o.estratos, z1)) * L;
+    return tramosEntre(o.estratos, z1, z1 + L * sinB).reduce((t, x) => t + tauLimite(x.L) * x.l / sinB, 0);
+  };
+  const RdDe = L => Math.PI * dp * rozamiento(L) / gA;
+  /* la menor longitud con RdDe(L) ≥ Pd desde «desde» (RdDe crece con L) */
+  const longitudPara = desde => {
+    if (RdDe(desde) >= Pd) return desde;
+    let lo = desde, hi = Math.max(desde, 1) * 2;
+    while (RdDe(hi) < Pd && hi < 200) { lo = hi; hi *= 2; }
+    if (RdDe(hi) < Pd) return Infinity;
+    for (let k = 0; k < 80 && hi - lo > 1e-9; k++) { const mid = (lo + hi) / 2; if (RdDe(mid) >= Pd) hi = mid; else lo = mid; }
+    return hi;
+  };
+  const LbArr = longitudPara(0);
   /* --- tendón: P_d ≤ A_p·f_d --- */
   const fd = fdTendon();
   const Ap = Pd * 1000 / fd;                           // mm²
@@ -201,12 +200,14 @@ export function calcularTirante(o) {
   /* --- adherencia del tendón con la lechada a lo largo del bulbo --- */
   const fbpd = fbpdLechada();
   const LbAdh = Pd / Math.max(nCord * Math.PI * CORDON.phi / 1000 * fbpd * 1000, 1e-6);
-  Lb = Math.max(3, LbArr, LbAdh);
+  let Lb = longitudPara(Math.max(3, LbAdh));
+  if (!Number.isFinite(Lb)) Lb = Math.max(3, LbAdh, 200);     // ni con 200 m: no cumple y lo dice
   const RdAdh = nCord * Math.PI * CORDON.phi / 1000 * Lb * fbpd * 1000;
-  const z2 = o.z + (Lw + Lb) * sinB;
-  const capas = estratosDelBulbo(o.estratos, z1, Math.max(z2, z1 + 0.05));
-  const Rk = Math.PI * dp * Lb * tau;                  // arrancamiento característico, kN
+  const z2 = z1 + Lb * sinB;
+  const capas = estratosDelBulbo(o.estratos, z1, z2);
+  const Rk = Math.PI * dp * rozamiento(Lb);            // arrancamiento característico, kN, con la longitud adoptada
   const Rd = Rk / gA;
+  const tau = Rk / Math.max(Math.PI * dp * Lb, 1e-12);  // τ medio del bulbo adoptado
 
   /* rigidez horizontal que aporta el tirante, para el modelo de muelles */
   const kh = E_ACERO * nCord * CORDON.A * cosB * cosB / (Math.max(Lw, 0.5) * 1000 * sh);
@@ -229,13 +230,14 @@ export function calcularTirante(o) {
 
   return {
     z: o.z, zPie: o.zPie, beta, sh, dp: dp * 1000, tau, gA,
+    tauOrigen: +o.tau > 0 ? 'manual' : 'estimado',          // VI03: de dónde sale τ
     N, Nv, PN, Pd, F: SIT.F, FR: SIT.FR, situacion: SIT.nom, gF, theta, phi, aPlano, resguardo,
     Lw, Lb, Ltot: Lw + Lb, porMinimo,
     z1, z2, capas: capas.map(L => L.n), flojos: malos.map(L => L.n), Rk, Rd,
     /* Vale cuando el bulbo da el esfuerzo, se puede ejecutar y está en
        terreno competente: la longitud sale del arrancamiento, así que lo
        que de verdad se comprueba son las otras dos. */
-    cumple: Rd >= Pd * 0.999 && RdTendon >= Pd * 0.999 && RdAdh >= Pd * 0.999 && Lb <= 10.001 && !malos.length,
+    cumple: Rd * TOL >= Pd && RdTendon * TOL >= Pd && RdAdh * TOL >= Pd && Lb <= 10.001 && !malos.length,
     aprov: Pd / Math.max(Math.min(Rd, RdTendon, RdAdh), 1e-9),
     Ap, nCord, kh, fd, RdTendon, fbpd, RdAdh, LbArr, LbAdh,
     avisos,

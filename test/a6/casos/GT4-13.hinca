@@ -1,0 +1,96 @@
+{
+  "modulo": "zapata",
+  "esquema": 1,
+  "obra": {
+    "obra": "PRUEBA GT4-13 · Sin validez para obra",
+    "cliente": "",
+    "ubic": "",
+    "expte": "",
+    "nnc": "NC-01",
+    "elem": "Zapata aislada",
+    "redactor": "",
+    "fecha": "2026-12-14"
+  },
+  "geom": {
+    "tipo": "aislada",
+    "modo": "manual",
+    "B": 3,
+    "L": 3,
+    "h": 0.5,
+    "D": 0.5,
+    "cx": 0.5,
+    "cy": 0.5,
+    "relacion": 1,
+    "gRelleno": 20
+  },
+  "estratos": [
+    {
+      "n": "Arena",
+      "e": 100,
+      "phi": 35,
+      "c": 0,
+      "dr": "gran",
+      "dd": 0,
+      "g": 18,
+      "gs": 20,
+      "E": 30,
+      "Eoed": 30,
+      "nu": 0.3
+    }
+  ],
+  "agua": {
+    "nf": 100
+  },
+  "cargas": {
+    "casos": [
+      {
+        "n": "C1",
+        "NG": -200,
+        "NQ": 1000,
+        "MxG": 0,
+        "MxQ": 0,
+        "MyG": 0,
+        "MyQ": 0,
+        "HxG": 0,
+        "HxQ": 0,
+        "HyG": 0,
+        "HyQ": 0
+      }
+    ]
+  },
+  "material": {
+    "hormigon": "HA-25",
+    "acero": "B500S",
+    "ambiente": "XC2",
+    "rec": 50,
+    "diametros": [
+      12,
+      16,
+      20,
+      25
+    ],
+    "peso": 25
+  },
+  "cimiento": {
+    "modo": "admisible",
+    "sadm": 300
+  },
+  "normativa": {
+    "armado": "ce",
+    "hund": 3,
+    "desliz": 1.5,
+    "vuelco": 2,
+    "excentricidad": 6,
+    "psi2": 0.3,
+    "asiento": 8,
+    "giro": 0,
+    "giroRef": "",
+    "m": 0.2,
+    "estructura": "reticulada",
+    "distorsion": 0,
+    "vecino": {
+      "luz": 0,
+      "asiento": 0
+    }
+  }
+}

@@ -20,6 +20,20 @@
    ============================================================ */
 import { estratoEn, alturaTerreno } from '../calculo.js';
 import { empujePlano, resistenciaFrente, GW } from './empujes.js';
+
+/* V08: reparto de [a, b] en celdas de como mucho «paso», partido en los quiebros dados; cada
+   celda con su centro y su ancho real (la regla del punto medio es exacta en tramos rectos) */
+function celdas(cortes, paso) {
+  const xs = [...new Set(cortes.filter(Number.isFinite))].sort((a, b) => a - b);
+  const out = [];
+  for (let i = 1; i < xs.length; i++) {
+    const a = Math.max(xs[i - 1], xs[0]), b = xs[i], L = b - a;
+    if (!(L > 1e-12)) continue;
+    const n = Math.ceil(L / paso - 1e-9), dx = L / n;
+    for (let k = 0; k < n; k++) out.push({ x: a + (k + 0.5) * dx, dx });
+  }
+  return out;
+}
 import { xTrasdos, xIntrados } from './modelo.js';
 
 const rad = g => g * Math.PI / 180;
@@ -97,11 +111,11 @@ export function fuerzasMuro(ctx, fase, paso = 0.02) {
   /* tierras sobre el talón: hasta el plano por el extremo del talón y hasta la
      superficie del terreno, con su forma */
   {
-    const xi = Math.min(G.xB1, G.xB0), dx = 0.02;
     let W = 0, Mx = 0, My = 0;
-    for (let x = xi + dx / 2; x < G.B; x += dx) {
+    /* V08 (Auditoría VI): celdas que acaban justo en el borde del talón y en los quiebros de
+       la sección (antes la última celda de 2 cm se contaba entera aunque sobresaliera) */
+    for (const { x, dx } of celdas([G.xB1, G.B, ...(G.xB0 > G.xB1 && G.xB0 < G.B ? [G.xB0] : [])], 0.02)) {
       const yb = x >= G.xB0 ? G.hz : G.hz + (G.xB0 - x) / Math.max(G.xB0 - G.xB1, 1e-9) * G.H;
-      if (x < G.xB1) continue;                        // aún es hormigón
       const yt = G.Htot + alturaTerreno(G.terreno, x - G.xB1);
       if (yt <= yb) continue;
       const w = columna(ctx, yb, yt, G.Htot - ctx.agua.nfT) * dx;
@@ -111,10 +125,9 @@ export function fuerzasMuro(ctx, fase, paso = 0.02) {
   }
   /* tierras sobre la puntera, si se cuentan */
   if (hip.tierrasPuntera && G.hf > 0 && G.xF0 > 0) {
-    const dx = 0.02;
     let W = 0, Mx = 0, My = 0;
     const xMax = xIntrados(G, G.yF);
-    for (let x = dx / 2; x < xMax; x += dx) {
+    for (const { x, dx } of celdas([0, xMax, ...(G.xF0 > 0 && G.xF0 < xMax ? [G.xF0] : [])], 0.02)) {   // V08
       const yb = x <= G.xF0 ? G.hz : G.hz + (x - G.xF0) / Math.max(G.xF1 - G.xF0, 1e-9) * G.H;
       if (yb >= G.yF) continue;
       const w = columna(ctx, yb, G.yF, G.yF - ctx.agua.nfI) * dx;
@@ -297,8 +310,16 @@ export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
   };
   const des = listas.map(({ c, L: Lx }) => deslizDe(Lx, c)).reduce((a, b) => (b.FS < a.FS ? b : a));
   const { Nn, Bc, Rbase } = des, FSd = des.FS, HdD = des.H;
+  /* V06 (Auditoría VI): con diente, también en cada combinación (con su ancho comprimido, sus
+     horizontales con signo y sus verticales); antes solo con las horizontales positivas de la
+     lista sin combinar y una fuerza reversible escrita en negativo no se probaba hacia fuera */
   const desliz = G.diente
-    ? { ...deslizamientoDiente(ctx, fase, F, Bc, EX, paso), sinDiente: { FS: FSd, R: Rbase + Rfr, H: HdD } }
+    ? { ...listas.map(({ c, L: Lx }) => {
+          const b = resultanteDe(Lx, c);
+          const Bcc = Math.min(G.B, Number.isFinite(b.contacto) ? b.contacto : G.B);
+          return deslizamientoDiente(ctx, fase, F, Bcc, EX, paso, Lx, c);
+        }).reduce((a, b) => (b.FS < a.FS ? b : a)),
+        sinDiente: { FS: FSd, R: Rbase + Rfr, H: HdD } }
     : { FS: FSd, R: Rbase + Rfr, Rbase, Rfrente: Rfr, H: HdD, N: Nn, und, suelo: Lb.n, Bc,
         ok: FSd >= EX.desliz };
 
@@ -355,7 +376,7 @@ export function estabilidadMuro(ctx, fase, EX, paso = 0.02) {
    empuje llega hasta su pie. Si el diente está en la arista de delante no hay
    puntera que lo preceda: el plano es el horizontal de su pie y la resistencia del
    frente, si se cuenta, llega hasta él. El agua empuja normal a la superficie. */
-export function deslizamientoDiente(ctx, fase, F, Bc, EX, paso = 0.02) {
+export function deslizamientoDiente(ctx, fase, F, Bc, EX, paso = 0.02, Lc = null, comb = null) {
   const { G, estratos, hip, agua } = ctx;
   const D = G.diente, h = D.h;
   const enPunta = D.x0 < 0.05;
@@ -396,12 +417,30 @@ export function deslizamientoDiente(ctx, fase, F, Bc, EX, paso = 0.02) {
     }
   }
   /* empuje: hasta el pie del diente si este cierra el talón */
-  const L = F.lista;
-  const E = alTalon ? empujePlano(ctx, G.B - G.xB1, -h, fase, paso) : F.E;
   const esEmpuje = x => x.tipo === 'empuje';
-  const Hact = L.filter(x => x.H > 0 && !esEmpuje(x)).reduce((s, x) => s + x.H, 0) + E.EhG + E.EhQ;
-  const Vg = L.filter(x => x.V !== undefined && x.clase === 'G' && x.tipo !== 'agua' && !esEmpuje(x))
-    .reduce((s, x) => s + x.V, 0) + E.EvG;
+  let Hact, Vg, Ealto = null;
+  if (Lc) {
+    /* V06: la combinación dada, con signo; el empuje, el de la lista o, si el diente cierra el
+       talón, el de hasta su pie con el peso de la combinación para el de las sobrecargas */
+    const sumaH = Lc.filter(x => x.H !== undefined && !esEmpuje(x) && x.tipo !== 'frente' && (x.tipo !== 'agua' || x.H > 0))
+      .reduce((s, x) => s + x.H, 0);                  // el agua de delante, como antes, no se cuenta a favor
+    const sumaV = Lc.filter(x => x.V !== undefined && x.tipo !== 'agua' && !esEmpuje(x)).reduce((s, x) => s + x.V, 0);
+    if (alTalon) {
+      const E = empujePlano(ctx, G.B - G.xB1, -h, fase, paso);
+      Hact = sumaH + E.EhG + (comb ? comb.empuje : 1) * E.EhQ; Ealto = E.EhG + E.EhQ;
+      Vg = sumaV + E.EvG;
+    } else {
+      Hact = sumaH + Lc.filter(x => esEmpuje(x) && x.H !== undefined).reduce((s, x) => s + x.H, 0);
+      Vg = sumaV + Lc.filter(x => esEmpuje(x) && x.V !== undefined && x.clase === 'G').reduce((s, x) => s + x.V, 0);
+    }
+  } else {
+    const L = F.lista;
+    const E = alTalon ? empujePlano(ctx, G.B - G.xB1, -h, fase, paso) : F.E;
+    Hact = L.filter(x => x.H > 0 && !esEmpuje(x)).reduce((s, x) => s + x.H, 0) + E.EhG + E.EhQ;
+    if (alTalon) Ealto = E.EhG + E.EhQ;
+    Vg = L.filter(x => x.V !== undefined && x.clase === 'G' && x.tipo !== 'agua' && !esEmpuje(x))
+      .reduce((s, x) => s + x.V, 0) + E.EvG;
+  }
   const Rx = Hact + Hw, Ry = Vg + Wc + Vw;
   const N = Rx * Math.sin(alfa) + Ry * Math.cos(alfa);
   const T = Rx * Math.cos(alfa) - Ry * Math.sin(alfa);
@@ -424,6 +463,6 @@ export function deslizamientoDiente(ctx, fase, F, Bc, EX, paso = 0.02) {
   return {
     FS, R, Rbase: r.Rb, Rfrente: Rf, H: T, N, und: r.und, suelo: r.Ls.n, Bc, ok: FS >= EX.desliz,
     diente: { alfa: alfa * 180 / Math.PI, enPunta, alTalon, S, Wc, xWc: Wc > 0 ? MWc / Wc : 0,
-              Hact, Vg, Hw, Vw, Rx, Ry, Lp, Ealto: alTalon ? E.EhG + E.EhQ : null },
+              Hact, Vg, Hw, Vw, Rx, Ry, Lp, Ealto },
   };
 }

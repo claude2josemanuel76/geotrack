@@ -69,9 +69,22 @@ export function estadoDe(l) {
 }
 
 /** Añade `traza` a cada línea (sin cambiar nada más) y devuelve la misma lista. */
+/* VI04 (Auditoría VI): el deslizamiento según el módulo. En los muros, el apartado de muros con el
+   δ que usa el cálculo (antes se citaba δ = ¾·φ′ de las cimentaciones directas, que no es el
+   que se aplica); en zapatas y losas, la interfaz de la cimentación directa. */
+const f2t = x => (Math.round(x * 100) / 100).toFixed(2).replace('.', ',');
+function reglaDeslizamiento(o) {
+  if (o.modulo === 'muro') return [/Deslizamiento/i, EDICIONES.cte + ', 6.3.3.2.3',
+    'FS = (N·tan δ + c*·B* + resistencia del frente) / H, con δ = ' + (o.deltaBase > 0 ? f2t(o.deltaBase) : 'k') + '·φ′ (dato del proyecto)'];
+  if (o.modulo === 'zapata' || o.modulo === 'losa') return [/Deslizamiento/i, EDICIONES.cte + ', 4.2.3.1 (4)',
+    'FS = (N·tan δ + a·B*) / H, con δ = ¾·φ′ y a = 0 con drenaje; cu·B* sin drenaje'];
+  return null;
+}
+
 export function trazar(lineas, o = {}) {
+  const rDesliz = reglaDeslizamiento(o);
   for (const l of lineas || []) {
-    const regla = REGLAS.find(([re]) => re.test(l.c || ''));
+    const regla = (rDesliz && rDesliz[0].test(l.c || '') ? rDesliz : null) || REGLAS.find(([re]) => re.test(l.c || ''));
     const ref = tieneNorma(l.n) ? String(l.n).split(' · ')[0] : (regla ? regla[1] : (o.ref || 'Criterio de GeoTrack'));
     l.traza = {
       estado: estadoDe(l),

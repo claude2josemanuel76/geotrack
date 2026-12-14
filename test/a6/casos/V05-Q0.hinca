@@ -1,0 +1,115 @@
+{
+  "modulo": "losa",
+  "esquema": 4,
+  "obra": {
+    "obra": "",
+    "cliente": "",
+    "ubic": "",
+    "expte": "",
+    "nnc": "NC-01",
+    "elem": "Losa de cimentación",
+    "redactor": "",
+    "fecha": "2026-12-14"
+  },
+  "geom": {
+    "forma": "rect",
+    "Lx": 4,
+    "Ly": 5,
+    "a": 4,
+    "b": 4,
+    "lado": "ne",
+    "contorno": [],
+    "huecos": [],
+    "zonas": [],
+    "h": 0.6,
+    "D": 1.2,
+    "malla": 0.5,
+    "canto": "verificar",
+    "sinCercos": true
+  },
+  "estratos": [
+    {
+      "n": "Arena",
+      "e": 100,
+      "phi": 30,
+      "c": 0,
+      "dr": "gran",
+      "cu": 0,
+      "dd": 0,
+      "g": 18,
+      "gs": 20,
+      "E": 30,
+      "Eoed": 30,
+      "nu": 0.3,
+      "kh": 15000,
+      "N": 25,
+      "k": 0.0001
+    }
+  ],
+  "agua": {
+    "nf": 0
+  },
+  "subsuelo": {
+    "modelo": "balasto",
+    "m": 0.2,
+    "C1": 10000,
+    "C2": 5000,
+    "k": 20000,
+    "sinTraccion": true,
+    "borde": false,
+    "placa": {
+      "Dp": 300,
+      "entrada": "modulos",
+      "Ev1": 40,
+      "Ev2": 100,
+      "categoria": "E2",
+      "ciclo": "Ev1",
+      "terreno": "auto"
+    },
+    "pilotes": []
+  },
+  "cargas": {
+    "pilares": [],
+    "lineas": [],
+    "zonas": [],
+    "uniforme": {
+      "G": 5,
+      "Q": 0
+    }
+  },
+  "material": {
+    "hormigon": "HA-30",
+    "acero": "B500S",
+    "ambiente": "XC2",
+    "recInf": 50,
+    "recSup": 50,
+    "diametros": [
+      12,
+      16,
+      20,
+      25
+    ],
+    "peso": 25,
+    "nu": 0.2,
+    "phiPunz": 10
+  },
+  "normativa": {
+    "armado": "cte",
+    "sadm": 400,
+    "psi2": 0.3,
+    "distorsion": 500,
+    "asiento": 50,
+    "picos": "cara",
+    "simplificar": 25,
+    "esquema": "auto"
+  },
+  "trafico": {
+    "activo": false,
+    "vehiculos": [],
+    "zonas": [],
+    "direccion": "ambas",
+    "margen": 0,
+    "pavimento": 0,
+    "paso": null
+  }
+}

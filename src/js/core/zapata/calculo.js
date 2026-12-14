@@ -373,10 +373,25 @@ export function verificarTerreno(m, dims, EX, o = {}) {
   const ci = m.cimiento;
   const lim = 1 / EX.excentricidad;
   const casos = (m.cargas.casos || []).map(cs => {
-    /* característica, con y sin el axil variable (el que falte puede ser el peor) */
+    /* VI01 · GT4-12 (Auditoría VI): las combinaciones características de cada caso son G + Q, G sola
+       (la acción variable puede faltar entera) y, como hasta ahora, G + Q sin el axil variable.
+       Cada comprobación toma la pésima con sus propios N, H y M concomitantes: un axil variable
+       negativo (tiro) reduce N en G + Q y ahora entra en el deslizamiento y el vuelco (antes se
+       quitaba siempre el axil variable y un NQ < 0 resultaba favorable). */
     const conQ = resultante(cs, dims, 1, 1, true, P), sinQ = resultante(cs, dims, 1, 1, false, P);
-    const variantes = [conQ, sinQ].filter(r => r.N > 0);
-    const ver = r => {
+    const soloG = resultante(cs, dims, 1, 0, false, P);
+    const todas = [{ comb: 'G + Q', r: conQ }, { comb: 'G + Q sin el axil variable', r: sinQ }, { comb: 'G', r: soloG }];
+    const variantes = todas.filter(x => x.r.N > 0);
+    /* GT4-13: una combinación con N ≤ 0 levanta la zapata (pérdida de contacto): no cumple */
+    const levanta = todas.filter(x => !(x.r.N > 0));
+    /* GT4-13: si ninguna combinación comprime la base no hay nada que verificar: se dice */
+    if (!variantes.length) {
+      const nada = { r: conQ, T: { ok: false, smax: Infinity, smed: Infinity, contacto: 0 }, exc: Infinity, hund: null, util: Infinity, comb: 'G + Q' };
+      return { caso: cs, conQ, sinQ, soloG, sinContacto: true, levanta, peorH: nada, peorE: nada, debil: null,
+               desliz: { fase: 'LP', R: 0, H: conQ.H, FS: 0, N: Math.max(conQ.N, sinQ.N, soloG.N), A: 0, comb: 'G + Q' },
+               vuelco: { FS: 0, FSx: 0, FSy: 0, comb: 'G + Q' }, P };
+    }
+    const ver = ({ r, comb }) => {
       const T = contacto(r.N, r.ex, r.ey, dims.B, dims.L, dims.corrida);
       const exc = dims.corrida ? Math.abs(r.ex) / dims.B : (EX.excentricidad === 6
         ? Math.abs(r.ex) / dims.B + Math.abs(r.ey) / dims.L : Math.max(Math.abs(r.ex) / dims.B, Math.abs(r.ey) / dims.L));
@@ -389,46 +404,64 @@ export function verificarTerreno(m, dims, EX, o = {}) {
           HB: r.Hx, HL: r.Hy, corrida: dims.corrida, empotramiento: ci.empotramiento }) : { FS: 0, qh: 0, casos: [] };
         util = EX.hund / Math.max(hund.FS, 1e-9);
       }
-      return { r, T, exc, hund, util };
+      return { r, T, exc, hund, util, comb };
     };
     const vs = variantes.map(ver);
     const peorH = vs.reduce((a, b) => (b.util > a.util ? b : a));
     const peorE = vs.reduce((a, b) => (b.exc > a.exc ? b : a));
-    /* estrato débil, con la variante pésima */
-    const debil = ci.modo !== 'admisible' && ci.debil !== false && peorH.T.ok
-      ? estratoDebil({ estratos: est, nf, D: dims.D, B: dims.B, L: dims.L, corrida: dims.corrida, V: peorH.r.N,
-                       HB: peorH.r.Hx, HL: peorH.r.Hy, eB: peorH.r.ex, eL: peorH.r.ey }) : null;
-    /* deslizamiento: sin el axil variable, que estabiliza */
+    /* R63-01: el estrato débil, en cada combinación (antes solo en la pésima del estrato de
+       apoyo, y la otra podía gobernar abajo) */
+    let debil = null;
+    if (ci.modo !== 'admisible' && ci.debil !== false) vs.filter(v => v.T.ok).forEach(v => {
+      const d = estratoDebil({ estratos: est, nf, D: dims.D, B: dims.B, L: dims.L, corrida: dims.corrida, V: v.r.N,
+                               HB: v.r.Hx, HL: v.r.Hy, eB: v.r.ex, eL: v.r.ey });
+      if (d && (!debil || d.FS < debil.FS)) debil = { ...d, comb: v.comb };
+    });
+    /* deslizamiento, en cada combinación con su N, su H y su área eficaz */
     const sb = estratoA(est, dims.D + 0.01);
-    const A = sinQ.N > 0 ? Math.max(dims.B - 2 * Math.abs(sinQ.ex), 0) * (dims.corrida ? 1 : Math.max(dims.L - 2 * Math.abs(sinQ.ey), 0)) : 0;
-    const desliz = [];
-    if (sb.dr === 'coh' && +sb.cu > 0) desliz.push({ fase: 'CP', R: +sb.cu * A });
-    desliz.push({ fase: 'LP', R: Math.max(sinQ.N, 0) * Math.tan(0.75 * rad(+sb.phi || 0)) });
-    const dPeor = desliz.reduce((a, b) => (b.R < a.R ? b : a));
-    const FSd = conQ.H > 1e-6 ? dPeor.R / conQ.H : Infinity;
-    /* vuelco: estabiliza lo permanente (sin el axil variable), vuelca todo el momento */
-    const NG = sinQ.N;
-    const FSvx = Math.abs(conQ.Mx) > 1e-6 ? NG * dims.B / 2 / Math.abs(conQ.Mx) : Infinity;
-    const FSvy = !dims.corrida && Math.abs(conQ.My) > 1e-6 ? NG * dims.L / 2 / Math.abs(conQ.My) : Infinity;
-    return { caso: cs, conQ, sinQ, peorH, peorE, debil, desliz: { ...dPeor, H: conQ.H, FS: FSd, N: sinQ.N, A },
-             vuelco: { FS: Math.min(FSvx, FSvy), FSx: FSvx, FSy: FSvy }, P };
+    const deslizDe = ({ r, comb }) => {
+      const A = r.N > 0 ? Math.max(dims.B - 2 * Math.abs(r.ex), 0) * (dims.corrida ? 1 : Math.max(dims.L - 2 * Math.abs(r.ey), 0)) : 0;
+      const ds = [];
+      if (sb.dr === 'coh' && +sb.cu > 0) ds.push({ fase: 'CP', R: +sb.cu * A });
+      ds.push({ fase: 'LP', R: Math.max(r.N, 0) * Math.tan(0.75 * rad(+sb.phi || 0)) });
+      const dP = ds.reduce((a, b) => (b.R < a.R ? b : a));
+      return { ...dP, H: r.H, FS: r.H > 1e-6 ? dP.R / r.H : Infinity, N: r.N, A, comb };
+    };
+    const desliz = todas.map(deslizDe).reduce((a, b) => (b.FS < a.FS - 1e-12 ? b : a));
+    /* vuelco alrededor del borde: lo estabiliza el N de la misma combinación */
+    const vuelcoDe = ({ r, comb }) => {
+      const N = Math.max(r.N, 0);
+      const FSx = Math.abs(r.Mx) > 1e-6 ? N * dims.B / 2 / Math.abs(r.Mx) : Infinity;
+      const FSy = !dims.corrida && Math.abs(r.My) > 1e-6 ? N * dims.L / 2 / Math.abs(r.My) : Infinity;
+      return { FS: Math.min(FSx, FSy), FSx, FSy, comb };
+    };
+    const vuelco = todas.map(vuelcoDe).reduce((a, b) => (b.FS < a.FS - 1e-12 ? b : a));
+    return { caso: cs, conQ, sinQ, soloG, levanta, peorH, peorE, debil, desliz, vuelco, P };
   });
-  const okCaso = c => c.peorH.T.ok && c.peorH.util <= 1 + 1e-9 && c.peorE.exc <= lim + 1e-9
+  const okCaso = c => !c.levanta.length && c.peorH.T.ok && c.peorH.util <= 1 + 1e-9 && c.peorE.exc <= lim + 1e-9
     && c.desliz.FS >= EX.desliz - 1e-9 && c.vuelco.FS >= EX.vuelco - 1e-9 && (!c.debil || c.debil.FS >= EX.hund - 1e-9);
   return { casos, P, ok: casos.every(okCaso), okCaso, lim };
 }
 
-/* El asiento con la combinación casi permanente del caso de más axil. */
+/* GT4-08 (Auditoría VI): el asiento y el giro con la combinación casi permanente de cada caso;
+   cada uno, el mayor de todos, con el caso que lo da (antes solo el caso de más axil, que
+   olvidaba la excentricidad y dependía del orden de los casos). */
 function asientoDe(m, dims, EX, P, rapido = false) {
-  const cs = (m.cargas.casos || []).reduce((a, b) => ((+b.NG || 0) + (+b.NQ || 0) > (+a.NG || 0) + (+a.NQ || 0) ? b : a));
-  const r = resultante(cs, dims, 1, EX.psi2, true, P);
-  const T = contacto(r.N, r.ex, r.ey, dims.B, dims.L, dims.corrida);
-  if (!T.ok) return null;
-  /* la subpresión ya está descontada en N: la presión total en la base es N/A + u */
   const u = GW * Math.max(dims.D - (nfDe(m)), 0);
-  const as = asientoZapata({ estratos: m.estratos, nf: nfDe(m), D: dims.D, B: dims.B, L: dims.L, corrida: dims.corrida,
-                             sigma: (x, y) => T.sigma(x, y) + u, smed: T.smed + u, m: EX.m, rapido });
-  return { ...as, caso: cs, r, T };
+  let peorS = null, peorG = null;
+  for (const cs of (m.cargas.casos || [])) {
+    const r = resultante(cs, dims, 1, EX.psi2, true, P);
+    const T = contacto(r.N, r.ex, r.ey, dims.B, dims.L, dims.corrida);
+    if (!T.ok) return null;
+    /* la subpresión ya está descontada en N: la presión total en la base es N/A + u */
+    const as = asientoZapata({ estratos: m.estratos, nf: nfDe(m), D: dims.D, B: dims.B, L: dims.L, corrida: dims.corrida,
+                               sigma: (x, y) => T.sigma(x, y) + u, smed: T.smed + u, m: EX.m, rapido });
+    const x = { ...as, caso: cs, r, T };
+    if (!peorS || x.sChar > peorS.sChar + 1e-12) peorS = x;
+    if (!peorG || Math.max(x.giroX, x.giroY) > Math.max(peorG.giroX, peorG.giroY) + 1e-12) peorG = x;
+  }
+  if (!peorS) return null;
+  return { ...peorS, giroX: peorG.giroX, giroY: peorG.giroY, casoGiro: peorG.caso };
 }
 
 /* ---------------- armado ---------------- */
@@ -446,10 +479,12 @@ export function armarZapata(m, dims, EX) {
   const vx = (B - cx) / 2, vy = corrida ? 0 : (L - cy) / 2;
   const rigida = Math.max(vx, vy) <= 2 * h + 1e-9;
   /* los casos de cálculo, el pésimo en cada dirección */
-  const casos = (m.cargas.casos || []).map(cs => {
-    const r = resultante(cs, dims, EX.gG, EX.gQ, true, null);
+  /* GT4-12: γG·G + γQ·Q y γG·G sola (la variable puede faltar y su momento o su horizontal
+     pueden ser favorables) */
+  const casos = (m.cargas.casos || []).flatMap(cs => [[EX.gQ, true], [0, false]].map(([fQ, conNQ]) => {
+    const r = resultante(cs, dims, EX.gG, fQ, conNQ, null);
     return { cs, r, T: contacto(r.N, r.ex, r.ey, B, L, corrida) };
-  });
+  }));
   /* GT-01: un caso sin contacto resuelto no se aparta en silencio: bloquea el armado */
   if (!casos.length || casos.some(c => !c.T.ok)) return { ok: false, rigida,
     motivo: casos.some(c => c.T.convergido === false)
@@ -728,33 +763,44 @@ export function calcularZapata(m) {
   V.casos.forEach((c, i) => {
     const nom = (m.cargas.casos.length > 1 ? `${c.caso.n || 'Caso ' + (i + 1)} · ` : '');
     const H = c.peorH, T = H.T;
+    /* GT4-13: ninguna combinación comprime la base */
+    if (c.sinContacto) {
+      comp.push({ g: 'terreno', c: nom + 'Contacto con el terreno', ok: false, noResuelto: true,
+        v: `N = ${f1(c.desliz.N)} kN: la resultante no comprime la base en ninguna combinación (G + Q, G)`,
+        e: 'N > 0' });
+      return;
+    }
+    if (c.levanta.length) comp.push({ g: 'terreno', c: nom + 'Contacto con el terreno', ok: false,
+      v: c.levanta.map(x => `${x.comb}: N = ${f1(x.r.N)} kN`).join(' · ') + ' · la resultante tira de la zapata',
+      e: 'N > 0 en todas las combinaciones' });
+    const cb = x => (x && x.comb && V.casos.some(k => !k.sinContacto) ? ` (${x.comb})` : '');   // combinación que gobierna
     const okE = c.peorE.exc <= lim + 1e-9;
     const [eT, eLT] = dims.corrida ? pareja(Math.abs(c.peorE.r.ex), dims.B / EX.excentricidad, okE) : pareja(c.peorE.exc, lim, okE);
     comp.push({ g: 'terreno', c: nom + 'Excentricidad', ok: okE,
-      v: dims.corrida ? `e = ${eT} m · B/${EX.excentricidad} = ${eLT} m`
+      v: (dims.corrida ? `e = ${eT} m · B/${EX.excentricidad} = ${eLT} m`
         : EX.excentricidad === 6
           ? `eB/B + eL/L = ${eT} (eB ${f2(Math.abs(c.peorE.r.ex))} · eL ${f2(Math.abs(c.peorE.r.ey))} m)`
-          : `e/B = ${eT} (eB ${f2(Math.abs(c.peorE.r.ex))} · eL ${f2(Math.abs(c.peorE.r.ey))} m)`,
+          : `e/B = ${eT} (eB ${f2(Math.abs(c.peorE.r.ex))} · eL ${f2(Math.abs(c.peorE.r.ey))} m)`) + cb(c.peorE),
       e: EX.excentricidad === 6 ? (dims.corrida ? 'toda la base comprimida' : '≤ 1/6 · núcleo central') : `≤ 1/${EX.excentricidad}` });
     if (m.cimiento.modo === 'admisible') {
       comp.push({ g: 'terreno', c: nom + 'Tensión sobre el terreno', ok: H.util <= 1 + 1e-9,
-        v: `σmed ${arriba(T.smed, 1)} · σmáx ${arriba(T.smax, 1)} kPa · σadm ${f1(+m.cimiento.sadm)} kPa`, e: 'σmed ≤ σadm · σmáx ≤ 1,25·σadm' });
+        v: `σmed ${arriba(T.smed, 1)} · σmáx ${arriba(T.smax, 1)} kPa · σadm ${f1(+m.cimiento.sadm)} kPa` + cb(H), e: 'σmed ≤ σadm · σmáx ≤ 1,25·σadm' });
     } else {
       const [hF, hE] = minimo(H.hund.FS, EX.hund, H.hund.FS >= EX.hund - 1e-9);
       comp.push({ g: 'terreno', c: nom + 'Hundimiento', ok: T.ok && H.hund.FS >= EX.hund - 1e-9,
         v: T.ok ? `FS = ${hF} · qh ${f1(H.hund.qh)} frente a ${f1(H.hund.sigma)} kPa en B* × L* = ${f2(H.hund.Bs)}`
-          + (dims.corrida ? ' m' : ` × ${f2(H.hund.Ls)} m`) + (H.hund.fase === 'CP' ? ' (sin drenaje)' : '') : 'la resultante sale de la zapata',
+          + (dims.corrida ? ' m' : ` × ${f2(H.hund.Ls)} m`) + (H.hund.fase === 'CP' ? ' (sin drenaje)' : '') + cb(H) : 'la resultante sale de la zapata' + cb(H),
         e: '≥ ' + hE });
       if (c.debil) { const [dF, dE] = minimo(c.debil.FS, EX.hund, c.debil.FS >= EX.hund - 1e-9);
         comp.push({ g: 'terreno', c: nom + `Estrato inferior («${c.debil.nombre}»)`, ok: c.debil.FS >= EX.hund - 1e-9,
-          v: `FS = ${dF} a ${f2(c.debil.z)} m bajo la base, reparto 2:1`, e: '≥ ' + dE }); }
+          v: `FS = ${dF} a ${f2(c.debil.z)} m bajo la base, reparto 2:1` + cb(c.debil), e: '≥ ' + dE }); }
     }
     if (c.desliz.H > 1e-6) { const [sF, sE] = minimo(c.desliz.FS, EX.desliz, c.desliz.FS >= EX.desliz - 1e-9);
       comp.push({ g: 'terreno', c: nom + 'Deslizamiento', ok: c.desliz.FS >= EX.desliz - 1e-9,
-        v: `FS = ${sF} · resiste ${f1(c.desliz.R)} frente a ${f1(c.desliz.H)} kN` + (c.desliz.fase === 'CP' ? ' (sin drenaje)' : ''),
+        v: `FS = ${sF} · resiste ${f1(c.desliz.R)} frente a ${f1(c.desliz.H)} kN` + (c.desliz.fase === 'CP' ? ' (sin drenaje)' : '') + cb(c.desliz),
         e: '≥ ' + sE }); }
     if (isFinite(c.vuelco.FS)) { const [vF, vE] = minimo(c.vuelco.FS, EX.vuelco, c.vuelco.FS >= EX.vuelco - 1e-9);
-      comp.push({ g: 'terreno', c: nom + 'Vuelco', ok: c.vuelco.FS >= EX.vuelco - 1e-9, v: `FS = ${vF}`, e: '≥ ' + vE }); }
+      comp.push({ g: 'terreno', c: nom + 'Vuelco', ok: c.vuelco.FS >= EX.vuelco - 1e-9, v: `FS = ${vF}` + cb(c.vuelco), e: '≥ ' + vE }); }
   });
   if (as) {
     const okA = as.sChar * 1000 <= EX.asiento + 1e-9, [aT, aL] = pareja(as.sChar * 1000, EX.asiento, okA, 1);
