@@ -1479,11 +1479,16 @@ export function dictamen(R) {
         v: x.viga.nom + (x.pareja ? ' (hueco ' + x.hueco + ' mm)' : '') + ' · σ = ' + tS + ' frente a ' + tSa + ' MPa'
           + (cv ? ' · VEd = ' + f1(cv.VEd) + ' frente a Vb,Rd = ' + f1(cv.VRd) + ' kN'
             + (cv.usoMV > 0 ? ' · flexión con el alma reducida ' + f2(cv.usoMV) : '') : ''),
-        e: cv ? 'σ ≤ fy/γM · VEd ≤ Vb,Rd' : 'σ ≤ fy/γM', ok: x.cumple,
-        n: 'Continua sobre los apoyos cada ' + f2(x.s) + ' m, M = q·s²/10 = ' + f1(x.M)
-         + ' kN·m, flectando en horizontal sobre el eje fuerte'
+        e: cv ? 'σ ≤ fy/γM · VEd ≤ Vb,Rd' : 'σ ≤ fy/γM (cortante no comprobado en esta versión)', ok: x.cumple,
+        /* VIII-02: el esquema real; VIII-03: en producción se dice que el cortante no se comprueba */
+        n: (x.esquema
+          ? 'Viga continua de ' + f2(x.esquema.L) + ' m sobre ' + x.esquema.n + ' apoyos cada ' + f2(x.s) + ' m con vuelos de ' + f2(x.esquema.a)
+            + ' m, en envolvente con el tramo interior (q·s²/10 y 0,6·q·s): M = ' + f1(x.M) + ' kN·m (' + x.esquema.gobierna + '), V = ' + f1(x.V) + ' kN (' + x.esquema.enV + ')'
+          : 'Tramo interior de viga continua, sin longitud de muro: M = q·s²/10 = ' + f1(x.M) + ' kN·m; no vale para los extremos, que hay que comprobar aparte')
+         + ', flectando en horizontal sobre el eje fuerte'
+         + (cv ? '' : '. El cortante de la viga no se comprueba en esta versión (sí en GeoTrack Pruebas): la viga queda comprobada solo a flexión')
          + (x.pareja ? '; dos perfiles iguales con el tendón entre ellos: doble módulo resistente y dos almas' : '')
-         + (cv ? '; cortante en el apoyo 0,6·q·s = ' + f1(x.Vapoyo) + ' kN (UNE-EN 1993-1-1, 6.2.6 y 6.2.8)' : '') });
+         + (cv ? '; cortante ' + f1(x.Vapoyo) + ' kN con la interacción con la flexión (UNE-EN 1993-1-1, 6.2.6 y 6.2.8)' : '') });
     });
   } else if (R.atado && !R.atado.usar) {
     L.push({ g: 'elemento', c: 'Viga de atado', v: 'no se dispone', e: '—', ok: true,

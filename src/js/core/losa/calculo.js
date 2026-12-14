@@ -437,7 +437,9 @@ function calcularConCanto(m, op = {}) {
   };
   /* V02 · V04 (Auditoría VI): G sola, si hay acción variable que pueda faltar (un Q horizontal o un
      momento favorable con el que la losa se queda corta sin él); solo para el terreno */
-  const hayQ = Math.abs(cQ.total) > 1e-9 || cQ.puntos.some(p => Math.abs(p.P) > 1e-9)
+  /* VIII-01 (Auditoría VIII): también una variable repartida cuya suma es cero (zonas que se
+     compensan): se mira cada celda, no solo el total */
+  const hayQ = Math.abs(cQ.total) > 1e-9 || cQ.puntos.some(p => Math.abs(p.P) > 1e-9) || cQ.qe.some(v => Math.abs(v) > 1e-9)
     || pil.some(p => ['HxQ', 'HyQ', 'MxQ', 'MyQ'].some(k => Math.abs(+p[k] || 0) > 1e-9));
   const CG = hayQ ? combinar(1, 0) : null;
   /* VII-01 (Auditoría VII): la acción variable puede faltar (DB SE 4.2.2: favorable, γQ = 0). El ELU
@@ -627,7 +629,12 @@ function calcularConCanto(m, op = {}) {
     const r = localizar(malla, x, y);
     return r ? esfuerzosEn(malla, cmb.sol, r.ie, r.xi, r.eta).w : 0;
   };
-  const dist = distorsion(pil, pil.map(p => wEn(p.x, p.y)));
+  /* VIII-04 (Auditoría VIII): la distorsión de cada estado con sus propios asientos (nunca mezclando
+     estados), y la mayor, con su combinación */
+  const dist = [[C.CAR, 'G + Q'], ...(CG ? [[CG, 'G']] : [])].map(([cmb, comb]) => {
+    const d = distorsion(pil, pil.map(p => wEn(p.x, p.y, cmb)));
+    return d ? { ...d, comb, wi: wEn(pil[d.i].x, pil[d.i].y, cmb), wj: wEn(pil[d.j].x, pil[d.j].y, cmb) } : null;
+  }).filter(Boolean).reduce((a, b) => (!a || b.beta > a.beta + 1e-15 ? b : a), null);
   const asientos = { wmax: wE.max, enMax: wE.enMax, wmin: wE.min, dist,
                      ok: wE.max * 1000 <= EX.asiento + 1e-9 && (!dist || dist.beta <= 1 / EX.distorsion + 1e-12) };
   const despegue = { CAR: C.CAR.sol.despegue, ELU: C.ELU.sol.despegue };
@@ -831,7 +838,8 @@ function calcularConCanto(m, op = {}) {
     /* GT2-34: con tráfico, también la reacción mínima (un vehículo al otro lado puede levantarlo) */
     const RcarMin = Math.min(T && T.pilotes.RcarMin ? T.pilotes.RcarMin[it] : RcarQ, CG ? RG : Infinity);
     const ReluMin = Math.min(T && T.pilotes.ReluMin ? T.pilotes.ReluMin[it] : ReluQ, CGu ? RGu : Infinity);
-    return { ...p, Rcar, Rcp, Relu, RcarMin, ReluMin, combR, w: wEn(p.x, p.y), util: p.Radm > 0 ? Rcar / p.Radm : null,
+    /* VIII-05: el asiento del mismo estado que la reacción que manda */
+    return { ...p, Rcar, Rcp, Relu, RcarMin, ReluMin, combR, w: wEn(p.x, p.y, combR === 'G' ? CG : C.CAR), util: p.Radm > 0 ? Rcar / p.Radm : null,
              ok: (!(p.Radm > 0) || Rcar <= p.Radm + 1e-9) && RcarMin >= -1e-6 };
   });
   resPilotes.filter(p => p.RcarMin < -1e-6).forEach(p => avisos.push(`El pilote ${p.i + 1} trabaja a tracción en servicio `
@@ -948,10 +956,11 @@ function calcularConCanto(m, op = {}) {
     v: `0,9·G = ${minimo(0.9 * flotacion.G, flotacion.destab, flotacion.ok, 0).join(' kN frente a ' + (flotacion.Qup > 0.01 ? 'U + 1,5·Q↑' : 'U') + ' = ')} kN`,
     e: flotacion.Qup > 0.01 ? '0,9·G ≥ U + 1,5·Q ascendente' : '0,9·G ≥ U' });
   const [wT, wL] = pareja(wE.max * 1000, EX.asiento, wE.max * 1000 <= EX.asiento + 1e-9, 1);
-  comp.push({ g: 'terreno', c: 'Asiento máximo', ok: wE.max * 1000 <= EX.asiento + 1e-9, els: true,
+  comp.push({ g: 'terreno', c: 'Asiento máximo', ok: wE.max * 1000 <= EX.asiento + 1e-9, els: true, comb: CG ? 'servicio (característica, envolvente de G + Q y G)' : 'servicio (característica)',
     v: `${wT} mm en (${f2(wE.enMax.x)}; ${f2(wE.enMax.y)})`, e: `≤ ${wL} mm` });
   if (dist) comp.push({ g: 'terreno', c: 'Distorsión angular entre pilares', ok: dist.beta <= 1 / EX.distorsion + 1e-12, els: true,
-    v: `1/${Math.floor(1 / Math.max(dist.beta, 1e-9) + 1e-9)} entre P${dist.i + 1} y P${dist.j + 1}`, e: `≤ 1/${f0(EX.distorsion)}` });
+    v: `1/${Math.floor(1 / Math.max(dist.beta, 1e-9) + 1e-9)} entre P${dist.i + 1} y P${dist.j + 1}` + (CG ? ` (${dist.comb})` : ''), e: `≤ 1/${f0(EX.distorsion)}`,
+    comb: 'servicio (característica, ' + dist.comb + ')' });
   if (cons) {
     const [cT, cL] = pareja(cons.wmax * 1000, EX.asiento, cons.wmax * 1000 <= EX.asiento + 1e-9, 1);
     comp.push({ g: 'terreno', c: 'Asiento a largo plazo, con la consolidación', ok: cons.wmax * 1000 <= EX.asiento + 1e-9, els: true,
@@ -960,6 +969,7 @@ function calcularConCanto(m, op = {}) {
       v: `1/${Math.floor(1 / Math.max(cons.dist.beta, 1e-9) + 1e-9)} entre P${cons.dist.i + 1} y P${cons.dist.j + 1}`, e: `≤ 1/${f0(EX.distorsion)}` });
   }
   resPilotes.forEach(p => { if (p.Radm > 0) comp.push({ g: 'terreno', c: `Carga del pilote ${p.i + 1}`, ok: p.ok, els: true,
+    comb: 'servicio (característica, ' + p.combR + ')',
     v: `${pareja(p.Rcar, p.Radm, p.ok, 0)[0]} kN en servicio` + (CG ? ` (${p.combR})` : ''), e: `≤ ${pareja(p.Rcar, p.Radm, p.ok, 0)[1]} kN` }); });
   arm.capas.forEach(c => comp.push({ g: 'armado', c: 'Flexión · ' + c.nom, ok: !!c.base && c.AsTotal >= c.AsMax - 1e-6 && isFinite(c.AsMax),   // GT4-11: sin malla no cumple
     v: `As nec ${pareja(c.AsMax, c.AsTotal, c.AsTotal >= c.AsMax - 1e-6, 0).join(' mm²/m, dispuesta ')} mm²/m`, e: 'As ≥ As nec' }));

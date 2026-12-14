@@ -256,7 +256,7 @@ function pasoApoyos(c) {
       const n3 = document.createElement('p');
       n3.className = 'ayuda';
       n3.textContent = 'Recoge la reacción repartida del muro y la lleva a cada codal o '
-        + 'tirante. Se calcula como viga continua sobre ellos, M = q·s²/10, y se tumba con '
+        + 'tirante. Se calcula como viga continua sobre ellos en toda la pantalla, con vuelos en los extremos, y se tumba con '
         + 'el alma horizontal porque el empuje es horizontal: así flecta sobre su eje fuerte. '
         + 'Con tirantes son dos perfiles iguales, uno encima del otro, con un hueco entre ellos '
         + 'por donde pasa el tendón; el tirante se tesa contra una chapa de anclaje apoyada en los dos.';
@@ -1029,8 +1029,9 @@ function bloqueAtado(p, A) {
     dato(b, 'Perfil', x.viga.nom + (x.pareja ? ', dos perfiles con hueco de ' + x.hueco + ' mm para el tendón' : '') + (x.impuesta ? ' (impuesto)' : ''), true);
     dato(b, 'Carga repartida q', f1(x.q) + ' kN/m');
     dato(b, 'Separación entre apoyos', f2(x.s) + ' m');
-    dato(b, 'Momento de cálculo', f1(x.M) + ' kN·m · vano ' + f1(x.Mvano) + ' kN·m');
-    dato(b, 'Cortante en el apoyo', f1(x.V) + ' kN');
+    if (x.esquema) dato(b, 'Esquema', 'continua de ' + f2(x.esquema.L) + ' m, ' + x.esquema.n + ' apoyos, vuelos de ' + f2(x.esquema.a) + ' m');
+    dato(b, 'Momento de cálculo', f1(x.M) + ' kN·m · apoyo ' + f1(x.Mapoyo) + ' · vano ' + f1(x.Mvano) + ' kN·m');
+    dato(b, 'Cortante de cálculo', f1(x.V) + ' kN' + (x.esquema ? ' (' + x.esquema.enV + ')' : '') + (x.cortanteComprobado ? '' : ' · no se comprueba en esta versión'));
     dato(b, 'σ = M/Wy', pareja(x.sig, x.sadm, x.cumple, 1).join(' de ') + ' MPa');
     dato(b, 'Aprovechamiento', Math.round(100 * x.aprov) + ' %');
     dato(b, 'Acero', f1(x.kgm) + ' kg/m de muro'

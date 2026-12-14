@@ -209,9 +209,16 @@ console.log('15 óptimo → ' + libre.perfil.nom + ' con ' + f1(libre.kgm)
 const RA = conCodal(8);
 const a1 = RA.atado.niveles[0];
 ok(RA.atado.usar && !a1.nula, 'con apoyos tiene que salir viga de atado');
-ok(Math.abs(a1.M - a1.q * a1.s * a1.s / 10) < 1e-6, 'M de viga continua, q·s²/10');
-ok(Math.abs(a1.Mvano - a1.q * a1.s * a1.s / 14) < 1e-6, 'y q·s²/14 en el vano');
-ok(Math.abs(a1.V - a1.q * a1.s / 2) < 1e-6, 'el cortante es la mitad del vano cargado');
+/* Auditoría VIII (VIII-02, criterio del usuario 2026-12-14): viga continua en toda la pantalla, con vuelos */
+{ const e = a1.esquema, qq = a1.q, ss = a1.s;
+  ok(e && e.n >= 1 && Math.abs(e.L - (e.n - 1) * ss - 2 * e.a) < 1e-9, 'apoyos centrados con vuelos iguales');
+  ok(Math.abs(a1.M - Math.max(a1.Mapoyo, a1.Mvano)) < 1e-9 && a1.Mapoyo + 1e-9 >= Math.max(qq * e.a * e.a / 2, qq * ss * ss / 10) && a1.Mvano + 1e-9 >= qq * ss * ss / 14, 'M es el mayor y cubre el vuelo, q·a²/2, y el tramo interior, q·s²/10');
+  ok(Math.abs(a1.V - a1.Vapoyo) < 1e-12 && a1.V + 1e-9 >= Math.max(qq * e.a, 0.6 * qq * ss), 'un solo cortante, el comprobado, que cubre el vuelo');
+  /* independiente: viga de dos vanos iguales sin vuelos (L = 2s, apoyos en 0, s, 2s): M apoyo = q·s²/8, V = 5/8·q·s */
+  const { vigaContinua } = await import('../src/js/core/atado.js');
+  const b2 = vigaContinua(10, 2, 4 + 1e-4);   // 3 apoyos con vuelos de 0,05 mm
+  ok(b2.n === 3 && Math.abs(b2.Mapoyo - 10 * 4 / 8) < 1e-3 && Math.abs(b2.V - 0.625 * 20) < 1e-3 && Math.abs(b2.Mvano - 9 / 128 * 40) < 1e-3,
+    'dos vanos sin vuelos: q·s²/8, 9/128·q·s² y 5/8·q·s'); }
 ok(a1.sig <= a1.sadm * 1.001 && a1.cumple, 'la sección elegida tiene que cumplir');
 ok(Math.abs(a1.sig - a1.M * 1000 / a1.viga.Wy) < 1e-6, 'la tensión sale del eje fuerte, Wy');
 ok(Math.abs(a1.s - RA.codales.niveles[0].sep) < 1e-9,

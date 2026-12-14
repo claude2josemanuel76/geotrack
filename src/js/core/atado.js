@@ -14,9 +14,12 @@
    eso, cuando se dice que no la hay, el programa lo advierte en
    vez de callárselo.
 
-   La viga se calcula como continua sobre los codales o tirantes:
-   M = q·s²/10 en el apoyo y q·s²/14 en el vano, con q la
-   reacción por metro y s la separación entre apoyos. Flecta en
+   La viga se calcula como continua sobre los codales o tirantes
+   a lo largo de toda la pantalla, con sus vuelos en los extremos
+   (vigaContinua, Auditoría VIII), con q la reacción por metro y s
+   la separación entre apoyos, en envolvente con el tramo interior
+   (q·s²/10 en el apoyo, q·s²/14 en el vano y 0,6·q·s): se toma el
+   mayor. Sin longitud de pantalla, solo el tramo interior. Flecta en
    el plano HORIZONTAL, porque horizontal es el empuje, así que
    se tumba con el alma horizontal y trabaja sobre su eje fuerte:
    es lo que aprovecha toda la inercia del perfil.
@@ -72,6 +75,45 @@ export function chapaTipo(b, hueco, Pd) {
   return { a, t, kg: a * a * t * 7850e-9 };
 }
 
+/* VIII-08 (Auditoría VIII): cuántos apoyos caben en L a paso s, sin que la coma flotante sume uno
+   (8,40 / 1,40 son 6, no 7) ni pierda el centímetro de más (8,41 / 1,40 son 7) */
+export const numeroApoyos = (L, s) => Math.max(1, Math.ceil(Math.round((L / s) * 1e6) / 1e6));
+
+/**
+ * VIII-02 (Auditoría VIII, criterio del usuario): la viga de atado como viga continua de verdad.
+ * n apoyos (tirantes o codales) a paso s, centrados en la longitud L del muro, con vuelos iguales
+ * a = (L − (n − 1)·s)/2 en los dos extremos y la carga q en toda la longitud. Momentos en los
+ * apoyos por la ecuación de los tres momentos (vanos iguales, EI constante): M0 = M(n−1) = −q·a²/2
+ * y M(i−1) + 4·M(i) + M(i+1) = −q·s²/2. Devuelve el momento negativo mayor (apoyos y arranque de
+ * los vuelos), el positivo mayor (vanos) y el cortante mayor, con su posición.
+ */
+export function vigaContinua(q, s, L) {
+  const n = numeroApoyos(L, s), a = Math.max(0, (L - (n - 1) * s) / 2);
+  const Ms = new Array(n).fill(0);
+  Ms[0] = -q * a * a / 2; Ms[n - 1] = -q * a * a / 2;
+  if (n > 2) {
+    /* tridiagonal (Thomas) para los apoyos interiores 1..n−2 */
+    const m = n - 2, cp = new Array(m), dp = new Array(m);
+    for (let k = 0; k < m; k++) {
+      let d = -q * s * s / 2;
+      if (k === 0) d -= Ms[0];
+      if (k === m - 1) d -= Ms[n - 1];
+      const den = 4 - (k ? cp[k - 1] : 0);
+      cp[k] = 1 / den; dp[k] = (d - (k ? dp[k - 1] : 0)) / den;
+    }
+    for (let k = m - 1; k >= 0; k--) Ms[k + 1] = dp[k] - (k < m - 1 ? cp[k] * Ms[k + 2] : 0);
+  }
+  let Mneg = q * a * a / 2, Mpos = 0, V = q * a, enV = a > 0 ? 'arranque del vuelo' : '—';
+  Ms.forEach(x => { if (-x > Mneg) Mneg = -x; });
+  for (let i = 0; i < n - 1; i++) {
+    const Ml = Ms[i], Mr = Ms[i + 1], x = Math.min(Math.max(s / 2 + (Mr - Ml) / (q * s || 1e-12), 0), s);
+    Mpos = Math.max(Mpos, Ml + (Mr - Ml) * x / s + q * x * (s - x) / 2);
+    const Vl = Math.abs((Mr - Ml) / s + q * s / 2), Vr = Math.abs((Mr - Ml) / s - q * s / 2);
+    if (Math.max(Vl, Vr) > V + 1e-12) { V = Math.max(Vl, Vr); enV = 'apoyo ' + (Vl >= Vr ? i + 1 : i + 2) + ' de ' + n; }
+  }
+  return { n, a, L, Mapoyo: Mneg, Mvano: Mpos, M: Math.max(Mneg, Mpos), V, enV, Msoporte: Ms };
+}
+
 /**
  * @param {object} R    resultado, ya con R.codales y R.tirantes
  * @param {object} cfg  m.atado: usar, perfil, fy
@@ -90,7 +132,8 @@ export function calcularAtado(R, cfg) {
     ] };
   }
 
-  const fy = +cfg.fy || 275;
+  /* VIII-07: solo un valor vacío toma el de defecto (un cero lo rechaza la validación) */
+  const fy = cfg.fy == null || cfg.fy === '' ? 275 : +cfg.fy;
   const gM = +((R.modelo && R.modelo.acero && R.modelo.acero.gM)) || 1.05;
   const sadm = fy / gM;
   const Lm = +R.inp.Lm || 0;
@@ -112,12 +155,16 @@ export function calcularAtado(R, cfg) {
       return { z: a.z, tipo: a.tipo, nula: true, motivo: 'sin separación de ' + (esTirante ? 'tirantes' : 'codales') };
     }
     const q = Math.max(a.R, 0);                       // kN por metro de muro
-    const M = q * s * s / 10, Mvano = q * s * s / 14, V = q * s / 2;
-
-    /* M2-21: en la variante de pruebas, como las vigas del foso, el cortante frente a Vb,Rd con
-       la interacción con la flexión (cortante.js). El cortante del apoyo de una viga continua,
-       coherente con M = q·s²/10: 0,6·q·s (el V = q·s/2 de la tabla es el de un vano aislado) */
-    const Vapoyo = 0.6 * q * s;
+    /* VIII-02: con la longitud del muro, la viga continua exacta con sus vuelos; sin ella, el tramo
+       interior de una viga continua (q·s²/10, q·s²/14 y 0,6·q·s), solo válido lejos de los extremos */
+    /* Criterio del usuario (2026-12-14): envolvente del cálculo exacto y del tramo interior, para que
+       ningún resultado baje respecto a la 3.16.0 (la viga puede tener empalmes y no ser continua) */
+    const vc = Lm > 0 ? vigaContinua(q, s, Lm) : null;
+    const Mapoyo = Math.max(vc ? vc.Mapoyo : 0, q * s * s / 10), Mvano = Math.max(vc ? vc.Mvano : 0, q * s * s / 14);
+    const M = Math.max(Mapoyo, Mvano);
+    /* M2-21 y VIII-06: un solo cortante, el que se comprueba y el que se escribe */
+    const Vapoyo = Math.max(vc ? vc.V : 0, 0.6 * q * s), V = Vapoyo;
+    const gobierna = vc && (vc.Mapoyo > q * s * s / 10 + 1e-9 ? 'vuelo extremo' : 'tramo interior');
     /* con tirantes, la pareja con su hueco */
     const hueco = esTirante ? (huecoFijo || Math.ceil(((+pieza.dp || 150) + 20) / 10) * 10) : null;
     if (esTirante && huecoFijo && huecoFijo < (+pieza.dp || 0)) avisos.push('Nivel ' + (i + 1) + ': el hueco entre los '
@@ -147,8 +194,10 @@ export function calcularAtado(R, cfg) {
     if (!el) return { z: a.z, tipo: a.tipo, nula: true, motivo: 'ninguna viga del catálogo' };
 
     /* chapas de anclaje y cuñas: una por tirante */
-    const chapa = esTirante ? { ...chapaTipo(el.v.b, hueco, +pieza.Pd || 0), n: Lm > 0 ? Math.max(1, Math.ceil(Lm / s)) : null } : null;
+    const chapa = esTirante ? { ...chapaTipo(el.v.b, hueco, +pieza.Pd || 0), n: Lm > 0 ? numeroApoyos(Lm, s) : null } : null;
     return {
+      esquema: vc ? { n: vc.n, a: vc.a, L: vc.L, enV: vc.V >= 0.6 * q * s - 1e-9 ? vc.enV : 'tramo interior, 0,6·q·s', gobierna } : null, Mapoyo,
+      cortanteComprobado: !!el.cortante,
       pareja: esTirante, hueco, chapa, kgmChapas: chapa ? chapa.kg / s : 0,
       kgChapas: chapa && chapa.n ? chapa.kg * chapa.n : null,
       z: a.z, tipo: a.tipo, q, s, M, Mvano, V,

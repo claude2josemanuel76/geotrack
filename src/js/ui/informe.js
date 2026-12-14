@@ -521,8 +521,12 @@ function atado(R) {
   }
   const utiles = A.niveles.filter(x => !x.nula);
   s += `<p class="nota">Recoge la reacción repartida del muro y la lleva a cada codal o
-    tirante. Se calcula como viga continua sobre ellos: M = q·s²/10 en el apoyo y q·s²/14 en
-    el vano. El empuje es horizontal, así que flecta en el plano horizontal y se tumba con el
+    tirante. Se calcula como viga continua sobre ellos a lo largo de toda la pantalla, con los
+    apoyos centrados y vuelos iguales en los dos extremos (ecuación de los tres momentos): se
+    toman el mayor momento de apoyos, vanos y arranque de los vuelos, y el mayor cortante, en
+    envolvente con el tramo interior (q·s²/10, q·s²/14 y 0,6·q·s), por si la viga tiene empalmes. Sin
+    longitud de pantalla se usa el tramo interior, q·s²/10, que no vale para los extremos.${utiles.some(x => !x.cortanteComprobado)
+    ? ' En esta versión el cortante de la viga no se comprueba (sí en GeoTrack Pruebas): queda comprobada solo a flexión.' : ''} El empuje es horizontal, así que flecta en el plano horizontal y se tumba con el
     alma horizontal para hacerlo sobre su eje fuerte, que es lo que aprovecha toda su
     inercia.</p>`;
   if (utiles.some(x => x.pareja)) s += `<p class="nota">Con tirantes la viga son dos perfiles iguales, uno
@@ -533,10 +537,10 @@ function atado(R) {
     comprobación: se miden, pero hay que dimensionarlas con el sistema de anclaje elegido.</p>`;
   /* GT2-23: los niveles sin viga dimensionada siguen en la tabla, con su número */
   s += tabla(['Nivel', 'z (m)', 'q (kN/m)', 'Separación (m)', 'M apoyo (kN·m)',
-              'M vano (kN·m)', 'V (kN)', 'Perfil', 'σ (MPa)', 'kg/m'],
+              'M vano (kN·m)', 'V de cálculo (kN)', 'Perfil', 'σ (MPa)', 'kg/m'],
     A.niveles.map((x, i) => x.nula
       ? ['Nivel ' + (i + 1), f2(x.z), '—', '—', '—', '—', '—', 'SIN SOLUCIÓN: ' + (x.motivo || ''), '—', '—']
-      : ['Nivel ' + (i + 1), f2(x.z), f1(x.q), f2(x.s), f1(x.M),
+      : ['Nivel ' + (i + 1), f2(x.z), f1(x.q), f2(x.s), f1(x.Mapoyo),
       f1(x.Mvano), f1(x.V), x.viga.nom + (x.pareja ? ' · hueco ' + x.hueco + ' mm' : ''), f1(x.sig), f1(x.kgm)]));
   const conChapa = utiles.filter(x => x.chapa);
   if (conChapa.length) s += tabla(['Nivel', 'Chapa de anclaje (mm)', 'kg por chapa', 'Chapas', 'kg', 'Cuñas'],

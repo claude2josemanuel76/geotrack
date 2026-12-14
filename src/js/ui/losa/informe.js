@@ -64,7 +64,8 @@ function entradaDatos(R, m) {
       + (R.pilotes.length ? `; ${R.pilotes.length} pilotes como muelles` : '')],
     ['Combinaciones', `ELU ${f2(EX.gG)}·G + ${f2(EX.gQ)}·Q (armado y punzonamiento) · característica G + Q `
       + `(terreno, asientos y pilotes) · casi permanente G + ${f2(EX.psi2)}·Q (fisuración y consolidación)`
-      + (R.trafico ? '; el tráfico, como acción variable con su coeficiente de impacto, en la envolvente de las tres (en la casi permanente, con su ψ2)' : '')],
+      + (R.trafico ? '; el tráfico, como acción variable con su coeficiente de impacto, en la envolvente de las tres (en la casi permanente, con su ψ2)' : '')
+      + (R.CG ? `; la variable puede faltar (DB SE 4.2.2): envolvente con ${f2(EX.gG)}·G sola en ELU y con G sola en el terreno, los asientos, la distorsión y los pilotes, y en cada resultado se indica el estado que manda` : '')],
     ['Acciones en el armado', EX.armado],
     ['Armado', 'momentos de Wood-Armer en las cuatro capas; flexión con el diagrama rectangular y fisuración según '
       + 'el apartado 7.3.4 del Código Estructural (UNE-EN 1992-1-1)'

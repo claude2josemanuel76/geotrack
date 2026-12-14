@@ -224,6 +224,12 @@ export function validar(m) {
     if (m.acero && m.acero.elemento !== 'tablestaca' && !(+V.s >= 0.30))
       err.push('Verificación: la separación entre elementos debe ser de 0,30 m o más.');
   }
+  /* VIII-07 (Auditoría VIII): un cero o un negativo no son «automático»: solo el vacío lo es */
+  const AT = m.atado || {}, vacio = x => x === null || x === undefined || x === '';
+  if (AT.usar !== false && !foso) {
+    if (!vacio(AT.fy) && (!num(AT.fy) || !(AT.fy > 0))) err.push('Viga de atado: el límite elástico fy debe ser un número mayor que cero (vacío: 275 MPa).');
+    if (!vacio(AT.hueco) && (!num(AT.hueco) || !(AT.hueco > 0))) err.push('Viga de atado: el hueco entre los dos perfiles debe ser un número mayor que cero (vacío: Ø de perforación + 20 mm).');
+  }
   const esp = m.estratos.reduce((a, s) => a + ((s && +s.e) || 0), 0);
   if (esp < m.geom.H) err.push('Los estratos definidos no alcanzan el fondo de excavación.');
   if (foso) {
