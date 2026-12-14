@@ -76,7 +76,8 @@ export function filtracion(inp, estratos, D, o = {}) {
   const rUp = arriba.reduce((s, t) => s + t.e / kDe(t.s), 0);
   const rDown = abajo.reduce((s, t) => s + t.e / kDe(t.s), 0);
   const ks = [...arriba, ...abajo].map(t => kDe(t.s));
-  const homogeneo = Math.max(...ks) / Math.min(...ks) <= 10;
+  const contraste = Math.max(...ks) / Math.min(...ks);
+  const homogeneo = contraste <= 10;
   const hToe = dh * rDown / Math.max(rUp + rDown, 1e-30);
   const FS1d = hToe > 1e-9 ? (D * gSum) / (GW * hToe) : Infinity;
   /* gradiente de salida medio en la columna de delante */
@@ -114,5 +115,5 @@ export function filtracion(inp, estratos, D, o = {}) {
   }
   if (o.foso && estrecho) hipotesis.push(`Foso con el lado menor (${lado.toFixed(2).replace('.', ',')} m) menor que 2·D: modelo plano, la confluencia de los flujos de las paredes opuestas no se recoge`);
   else if (o.foso) hipotesis.push('Modelo plano: la concentración del flujo en las esquinas del foso no se recoge');
-  return { dh, FSsif, FSter, FS1d, hToe, iSal, gSum, homogeneo, estrecho, metodo, hipotesis, upl, alcance: true };
+  return { dh, FSsif, FSter, FS1d, hToe, iSal, gSum, homogeneo, contraste, estrecho, metodo, hipotesis, upl, alcance: true };
 }

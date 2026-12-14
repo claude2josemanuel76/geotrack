@@ -1394,7 +1394,7 @@ export function dictamen(R) {
     e: EX.teoria === 'lsd' ? 'existe equilibrio con los valores de cálculo' : '≥ ' + f2(inp.voladizoExtraordinario ? inp.FS : EX.pas),
     ok: inp.FS >= EX.pas - 0.005,
     n: inp.voladizoExtraordinario   // V09
-      ? EX.ref + '. En voladizo la tabla 2.1 no da coeficiente para el equilibrio límite en situación extraordinaria: se toma el de la situación persistente, 1/0,6 = ' + f2(inp.FS)
+      ? EX.ref + '. En voladizo la tabla 2.1 no da coeficiente para el equilibrio límite en situación extraordinaria: se toma, como criterio adoptado y no como prescripción de la tabla, el de la situación persistente, 1/0,6 = ' + f2(inp.FS) + '; su aplicabilidad la justifica el técnico responsable'
       : EX.ref });
   const fsLinea = (FS, ex) => { const [a, b] = minimo(FS, ex); return { v: 'FS = ' + a, e: '≥ ' + b, ok: FS >= ex }; };
   /* GT-06: un pésimo con círculos sin converger por debajo no se da por bueno */
@@ -1434,7 +1434,8 @@ export function dictamen(R) {
   else if (C.FSsif !== null) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
     /* V12 (Auditoría VI, criterio del usuario): se mantiene el prisma o el recorrido 1D, que
        son promedios; el alcance se declara */
-    ...fsLinea(C.FSsif, EX.sif), n: EX.ref + hip + (fl.homogeneo ? '' : '. Es un gradiente medio en el prisma: no certifica el gradiente local en una capa de salida poco permeable, que con un contraste fuerte pide una red de flujo') });
+    /* VII (reserva V12): el alcance se declara con cualquier contraste de permeabilidad, no solo por encima de 10 */
+    ...fsLinea(C.FSsif, EX.sif), n: EX.ref + hip + (!(fl.contraste > 1 + 1e-9) ? '' : `. Es un gradiente medio en el prisma (contraste de permeabilidad ${fl.contraste.toFixed(1).replace(".", ",")}): no certifica el gradiente local en una capa de salida poco permeable, que pide una red de flujo; esa conclusión queda pendiente de un cálculo hidráulico aparte`) });
   else if (fl.alcance !== false) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
     v: inp.sinAgua ? 'No procede (sin nivel freático)' : 'No procede (sin desnivel de agua)', e: '—', ok: true,
     n: inp.sinAgua ? 'El agua no se considera en el cálculo (paso Agua)' : 'CTE DB SE-C, 6.3.2.2' });

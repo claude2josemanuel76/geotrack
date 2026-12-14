@@ -250,6 +250,9 @@ function verificaciones(R, m, version) {
   s += `<h3>El terreno</h3>` + tabla(CAB, filas(x => x.g === 'terreno'), 'verif') + veredicto(R.okTerreno, 'El terreno');
   s += `<h3>El asiento</h3>` + tabla(CAB, filas(x => x.g === 'asiento'), 'verif') + veredicto(R.okAsiento, 'El asiento (servicio, no limita)');
   s += `<h3>El armado</h3>` + tabla(CAB, filas(x => x.g === 'armado'), 'verif') + veredicto(R.okArmado, 'El armado');
+  /* VII (reserva V11): las notas de las comprobaciones (criterios adoptados) también en la nota de cálculo */
+  const conNota = R.comp.filter(x => x.n);
+  if (conNota.length) s += `<h3>Criterios de las comprobaciones</h3>` + conNota.map(x => `<p class="nota"><b>${esc(x.c)}.</b> ${esc(x.n)}.</p>`).join('');
   s += veredicto(R.ok, 'La zapata');
   if (!R.okServicio) s += `<p class="nota">Hay comprobaciones de servicio sin cumplir: se informan y no limitan la valoración final.</p>`;   // R30
   if ((R.avisos || []).length) {

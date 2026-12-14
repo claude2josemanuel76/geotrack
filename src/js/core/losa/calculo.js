@@ -230,7 +230,7 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
     if (Az - dentroZ > 1e-6) fuera += v * (Az - dentroZ);
   }
   /* el pilar reparte en su sección el axil y, linealmente, los momentos */
-  for (const p of c.pilares || []) {
+  for (const [ip, p] of (c.pilares || []).entries()) {
     const F = fuerzasPilar(p, grupo, cantoEn(g, p.x, p.y));
     if (!F.P && !F.Mx && !F.My) continue;
     const n = 6, pts = [];
@@ -252,7 +252,7 @@ export function cargasDeGrupo(m, malla, grupo, pesoEl = null) {
     if (det > 1e-12) { bx = (rx * Syy - ry * Sxy) / det; by = (ry * Sxx - rx * Sxy) / det; }
     else if (Sxx > 1e-12) bx = rx / Sxx;
     else if (Syy > 1e-12) by = ry / Syy;
-    for (const q of dentro) puntos.push({ x: q.x, y: q.y, P: F.P / k + bx * (q.x - xm) + by * (q.y - ym) });
+    for (const q of dentro) puntos.push({ x: q.x, y: q.y, P: F.P / k + bx * (q.x - xm) + by * (q.y - ym), pilar: ip });
   }
   for (const l of c.lineas || []) {
     const v = +l[grupo] || 0;
@@ -440,7 +440,11 @@ function calcularConCanto(m, op = {}) {
   const hayQ = Math.abs(cQ.total) > 1e-9 || cQ.puntos.some(p => Math.abs(p.P) > 1e-9)
     || pil.some(p => ['HxQ', 'HyQ', 'MxQ', 'MyQ'].some(k => Math.abs(+p[k] || 0) > 1e-9));
   const CG = hayQ ? combinar(1, 0) : null;
-  Object.values(C).concat(CG ? [CG] : []).forEach(c => { if (!c.sol.convergido) avisos.push('El reparto del terreno sin tracciones no ha terminado de estabilizarse.'); });
+  /* VII-01 (Auditoría VII): la acción variable puede faltar (DB SE 4.2.2: favorable, γQ = 0). El ELU
+     estructural es la envolvente de G + Q y de G sola con su γG: armado, cortante y punzonamiento */
+  const CGu = hayQ ? combinar(EX.gG, 0) : null;
+  const combsELU = [C.ELU, ...(CGu ? [CGu] : [])];
+  Object.values(C).concat(CG ? [CG, CGu] : []).forEach(c => { if (!c.sol.convergido) avisos.push('El reparto del terreno sin tracciones no ha terminado de estabilizarse.'); });
 
   /* --- el tráfico rodado: cada vehículo en sus posiciones pésimas, sumado a las tres
      combinaciones con la misma factorización; la envolvente sustituye a los campos --- */
@@ -547,7 +551,6 @@ function calcularConCanto(m, op = {}) {
     V: Math.max(rt.Pt, 1e-6), HB: rt.Hx, HL: rt.Hy, ...extra });
   const rtCAR = resultanteTerreno(C.CAR, 1, 1);
   const combsTerreno = [{ comb: 'G + Q', rt: rtCAR }, ...(CG ? [{ comb: 'G', rt: resultanteTerreno(CG, 1, 0) }] : [])];
-  const Vterreno = rtCAR.Pt;
   const hund0 = combsTerreno.map(c => ({ ...hundDe(c.rt), comb: c.comb })).reduce((a, b) => (b.FS < a.FS ? b : a));
   /* con el tráfico, cada posición calculada con su carga y su excentricidad (el reparto con los
      pilotes, el de la combinación sin tráfico: el incremento lo toma entero el terreno) */
@@ -583,10 +586,16 @@ function calcularConCanto(m, op = {}) {
      parte de la carga como una reacción lineal y la presión del modelo bajo la losa
      puede quedar por debajo de la media. --- */
   const car = C.CAR.campos.nodo;
-  const pE = extremos(T ? T.env.p : car.p, malla.nodos), wE = extremos(car.w, malla.nodos);
-  /* la media, con la mayor carga de tráfico que pueda haber a la vez */
+  /* VII-03/04 (Auditoría VII): en servicio, la envolvente de G + Q y de G sola (la variable puede faltar) */
+  const envMax = (a, b) => (b ? Float64Array.from(a, (x, i) => Math.max(x, b[i])) : a);
+  const pE = extremos(envMax(T ? T.env.p : car.p, CG && CG.campos.nodo.p), malla.nodos);
+  const wE = extremos(envMax(car.w, CG && CG.campos.nodo.w), malla.nodos);
+  /* la media, con la mayor carga de tráfico que pueda haber a la vez; VII-03: también con G sola,
+     cada estado con su propia resultante (antes solo la de G + Q: una variable favorable la rebajaba) */
   const extraTrafico = T && T.casos.length ? Math.max(...T.casos.map(cs => cs.q * T.Azona + cs.V)) : 0;
-  const pmed = Math.max(Vterreno + extraTrafico, 0) / A;
+  const medias = combsTerreno.map(c => ({ comb: c.comb, p: Math.max(c.rt.Pt + (c.comb === 'G + Q' ? extraTrafico : 0), 0) / A }));
+  const mediaGob = medias.reduce((a, b) => (b.p > a.p + 1e-9 ? b : a));
+  const pmed = mediaGob.p;
   const xg = Ax / Amalla, yg = Ay / Amalla;
   let Ixx = 0, Iyy = 0, Ixy = 0;
   malla.elementos.forEach(e => {
@@ -611,7 +620,7 @@ function calcularConCanto(m, op = {}) {
   }
   const porLineal = lineal.max > pE.max;
   const pmax = porLineal ? lineal.max : pE.max, enMax = porLineal ? lineal.en : pE.enMax;
-  const presiones = { pmax, enMax, porLineal, pmaxModelo: pE.max, pmaxLineal: lineal.max, pmin: pE.min, pmed, sadm, origenSadm,
+  const presiones = { pmax, enMax, porLineal, pmaxModelo: pE.max, pmaxLineal: lineal.max, pmin: pE.min, pmed, combMedia: mediaGob.comb, medias, sadm, origenSadm,
                       ok: pmed <= sadm + 1e-9 && pmax <= 1.25 * sadm + 1e-9 };
   /* --- asientos y distorsión entre pilares (característica) --- */
   const wEn = (x, y, cmb = C.CAR) => {
@@ -640,12 +649,17 @@ function calcularConCanto(m, op = {}) {
   /* --- momentos de cálculo en cada nodo; bajo pilares y pilotes, con el criterio
      elegido: el de la cara (EC2 5.3.2.2) o el de pico --- */
   const elu = C.ELU.campos.nodo, cp = C.CP.campos.nodo;
+  /* VII-01: envolvente con G sola (γG en ELU; casi permanente sin la variable para la fisura) */
+  const envWA = (a, b) => (b ? { xb: Math.max(a.xb, b.xb), yb: Math.max(a.yb, b.yb), xt: Math.min(a.xt, b.xt), yt: Math.min(a.yt, b.yt) } : a);
+  const eluG = CGu && CGu.campos.nodo, cpG = CG && CG.campos.nodo;
   const Atrib = new Float64Array(malla.nodos.length);
   malla.elementos.forEach(e => e.n.forEach(nd => { Atrib[nd] += e.a * e.b * (e.frac ?? 1) / 4; }));
   const nodosM = malla.nodos.map((nd, i) => ({
     ...nd, A: Atrib[i], h: isFinite(hNodo[i]) ? hNodo[i] : h,
-    wa: T ? { xb: T.env.E[0][i], yb: T.env.E[1][i], xt: T.env.E[2][i], yt: T.env.E[3][i] } : woodArmer(elu.mx[i], elu.my[i], elu.mxy[i]),
-    wq: T ? { xb: T.env.Q[0][i], yb: T.env.Q[1][i], xt: T.env.Q[2][i], yt: T.env.Q[3][i] } : woodArmer(cp.mx[i], cp.my[i], cp.mxy[i]),
+    wa: envWA(T ? { xb: T.env.E[0][i], yb: T.env.E[1][i], xt: T.env.E[2][i], yt: T.env.E[3][i] } : woodArmer(elu.mx[i], elu.my[i], elu.mxy[i]),
+              eluG && woodArmer(eluG.mx[i], eluG.my[i], eluG.mxy[i])),
+    wq: envWA(T ? { xb: T.env.Q[0][i], yb: T.env.Q[1][i], xt: T.env.Q[2][i], yt: T.env.Q[3][i] } : woodArmer(cp.mx[i], cp.my[i], cp.mxy[i]),
+              cpG && woodArmer(cpG.mx[i], cpG.my[i], cpG.mxy[i])),
   }));
   const huellas = [...pil.map((p, i) => ({ nombre: 'P' + (i + 1), x: p.x, y: p.y, bx: p.bx, by: p.by })),
                    ...pilotes.filter(p => p.nodo !== undefined).map(p => ({ nombre: 'Pt' + (p.i + 1), x: p.x, y: p.y, bx: 0.886 * p.D, by: 0.886 * p.D }))];
@@ -722,26 +736,31 @@ function calcularConCanto(m, op = {}) {
 
   /* --- punzonamiento en cada pilar (ELU) y de cada pilote hacia arriba --- */
   const dentro = (x, y) => dentroDeLosa(g, x, y);
-  const presionELU = (x, y) => {
+  const presionDe = sol => (x, y) => {
     const r = localizar(malla, x, y);
     if (!r) return 0;
-    const v = esfuerzosEn(malla, C.ELU.sol, r.ie, r.xi, r.eta);
+    const v = esfuerzosEn(malla, sol, r.ie, r.xi, r.eta);
     return v.w > 0 ? v.p : 0;
   };
+  const presionELU = presionDe(C.ELU.sol);
   const rhoDe = (cara, hc) => {
     const [cx2, cy2] = arm.capas.filter(c => c.cara === cara);
     const dx = cantoUtil(CAPAS[cara === 'inf' ? 0 : 2], hc, mat, arm.phiCanto) / 1000, dy = cantoUtil(CAPAS[cara === 'inf' ? 1 : 3], hc, mat, arm.phiCanto) / 1000;
     return Math.sqrt((cx2.AsTotal / (1e6 * dx)) * (cy2.AsTotal / (1e6 * dy)));
   };
   const pesoLosa = hc => EX.gG * (mat.peso * hc - GW * Math.max(D0 + (hc - h) - nf, 0));
-  const punzPilar = (i, presion, cargaSup = null) => {
+  const punzPilar = (i, presion, cargaSup = null, fQ = EX.gQ) => {
     const p = pil[i], hc = cantoEn(g, p.x, p.y), Fg = fuerzasPilar(p, 'G', hc), Fq = fuerzasPilar(p, 'Q', hc);
-    const VEd = EX.gG * Fg.P + EX.gQ * Fq.P;
-    const M = { x: EX.gG * Fg.Mx + EX.gQ * Fq.Mx, y: EX.gG * Fg.My + EX.gQ * Fq.My };
-    return { i, p, VEd, M, hc, ...punzonamiento({ p, VEd, M, presion, pesoLosa: pesoLosa(hc), dentro, d: dMedio(hc), h: hc,
+    const VEd = EX.gG * Fg.P + fQ * Fq.P;
+    const M = { x: EX.gG * Fg.Mx + fQ * Fq.Mx, y: EX.gG * Fg.My + fQ * Fq.My };
+    return { i, p, VEd, M, hc, ...(fQ === EX.gQ ? {} : { comb: 'G' }), ...punzonamiento({ p, VEd, M, presion, pesoLosa: pesoLosa(hc), dentro, d: dMedio(hc), h: hc,
       rho: rhoDe('inf', hc), H: mat.H, phiCerco: mat.phiPunz, fyk: mat.A.fyk, ...(cargaSup ? { cargaSup } : {}) }) };
   };
-  const punz = pil.map((p, i) => punzPilar(i, presionELU));
+  /* VII-01: en cada pilar, el peor de G + Q y de G sola, cada uno con su presión */
+  const presionG = CGu ? presionDe(CGu.sol) : null;
+  const punzE = pil.map((p, i) => punzPilar(i, presionELU));
+  const punzG = presionG ? pil.map((p, i) => punzPilar(i, presionG, null, 0)) : null;
+  const punz = punzE.map((z, i) => (punzG && peorPunz(punzG[i], z) ? punzG[i] : z));
   /* con el tráfico: bajo cada rueda (y las que van juntas) en sus posiciones pésimas, y en
      los pilares con ruedas al lado, que cargan dentro de su perímetro */
   let punzRuedas = [];
@@ -761,14 +780,19 @@ function calcularConCanto(m, op = {}) {
     const cols = pil.map((p, i) => i).filter(i => enRect(z, pil[i].x, pil[i].y));
     if (!cols.length) return null;
     const pz = { x: (+z.x0 + +z.x1) / 2, y: (+z.y0 + +z.y1) / 2, bx: Math.abs(z.x1 - z.x0), by: Math.abs(z.y1 - z.y0) };
-    const VEd = cols.reduce((t, i) => t + punz[i].VEd, 0);
     const u0 = GW * Math.max(D0 - nf, 0);
-    return { zona: z, cols, VEd, p: pz, ...punzonamiento({ p: pz, VEd, presion: presionELU, pesoLosa: EX.gG * (mat.peso * h - u0),
-      dentro, d: dMedio(h), h, rho: rhoDe('inf', h), H: mat.H, phiCerco: mat.phiPunz, fyk: mat.A.fyk }) };
+    /* VII-01: con cada combinación, sus axiles y su presión */
+    const de = (lista, presion, comb) => {
+      const VEd = cols.reduce((t, i) => t + lista[i].VEd, 0);
+      return { zona: z, cols, VEd, p: pz, ...(comb ? { comb } : {}), ...punzonamiento({ p: pz, VEd, presion, pesoLosa: EX.gG * (mat.peso * h - u0),
+        dentro, d: dMedio(h), h, rho: rhoDe('inf', h), H: mat.H, phiCerco: mat.phiPunz, fyk: mat.A.fyk }) };
+    };
+    const a = de(punzE, presionELU), b = punzG ? de(punzG, presionG, 'G') : null;
+    return b && peorPunz(b, a) ? b : a;
   }).filter(Boolean);
   const punzPilotes = pilotes.filter(p => p.ap !== undefined).map(p => {
     const hc = cantoEn(g, p.x, p.y);
-    const VEd = Math.max(C.ELU.sol.reaccionesApoyo[p.ap], T ? T.pilotes.Relu[pilConNodo.indexOf(p)] : 0, 0);
+    const VEd = Math.max(...combsELU.map(c => c.sol.reaccionesApoyo[p.ap]), T ? T.pilotes.Relu[pilConNodo.indexOf(p)] : 0, 0);
     const pp = { x: p.x, y: p.y, bx: 0.886 * p.D, by: 0.886 * p.D };
     return { i: p.i, p: pp, VEd, hc, ...punzonamiento({ p: pp, VEd, presion: () => 0, pesoLosa: 0, dentro, d: dMedio(hc), h: hc,
       rho: rhoDe('sup', hc), H: mat.H, phiCerco: mat.phiPunz, fyk: mat.A.fyk }) };
@@ -789,7 +813,7 @@ function calcularConCanto(m, op = {}) {
     if (apoyosPunz.some(p => Math.max(Math.abs(xc - p.x) - p.bx / 2, 0) ** 2 + Math.max(Math.abs(yc - p.y) - p.by / 2, 0) ** 2 < (2 * dloc) ** 2)) return;
     if (cercaMuro(xc, yc, 2 * dloc)) return;
     if (esquinas.some(s => Math.hypot(xc - s.x, yc - s.y) < Math.max(s.r || 0, dloc))) return;
-    const v = Math.max(Math.abs(C.ELU.campos.centro.qx[ie]), Math.abs(C.ELU.campos.centro.qy[ie]), T ? T.env.v[ie] : 0);
+    const v = Math.max(...combsELU.map(c => Math.max(Math.abs(c.campos.centro.qx[ie]), Math.abs(c.campos.centro.qy[ie]))), T ? T.env.v[ie] : 0);
     const VRd = cortanteSinArmadura(Math.min(cantoUtil(CAPAS[0], hEl[ie], mat, arm.phiCanto), cantoUtil(CAPAS[1], hEl[ie], mat, arm.phiCanto)), arm.base.As, mat.H);
     if (v / VRd > uMax) { uMax = v / VRd; vMax = v; vEn = { x: xc, y: yc }; VRdEn = VRd; }
   });
@@ -799,12 +823,15 @@ function calcularConCanto(m, op = {}) {
   /* --- pilotes: lo que lleva cada uno en servicio y en cálculo --- */
   const resPilotes = pilotes.filter(p => p.ap !== undefined).map(p => {
     const it = pilConNodo.indexOf(p);
-    const Rcar = T ? T.pilotes.Rcar[it] : C.CAR.sol.reaccionesApoyo[p.ap], Rcp = C.CP.sol.reaccionesApoyo[p.ap];
-    const Relu = T ? T.pilotes.Relu[it] : C.ELU.sol.reaccionesApoyo[p.ap];
+    const RcarQ = T ? T.pilotes.Rcar[it] : C.CAR.sol.reaccionesApoyo[p.ap], Rcp = C.CP.sol.reaccionesApoyo[p.ap];
+    const ReluQ = T ? T.pilotes.Relu[it] : C.ELU.sol.reaccionesApoyo[p.ap];
+    /* VII-04 (Auditoría VII): en servicio y en cálculo, también con G sola (la variable puede faltar) */
+    const RG = CG ? CG.sol.reaccionesApoyo[p.ap] : -Infinity, RGu = CGu ? CGu.sol.reaccionesApoyo[p.ap] : -Infinity;
+    const Rcar = Math.max(RcarQ, RG), Relu = Math.max(ReluQ, RGu), combR = RG > RcarQ + 1e-9 ? 'G' : 'G + Q';
     /* GT2-34: con tráfico, también la reacción mínima (un vehículo al otro lado puede levantarlo) */
-    const RcarMin = T && T.pilotes.RcarMin ? T.pilotes.RcarMin[it] : Rcar;
-    const ReluMin = T && T.pilotes.ReluMin ? T.pilotes.ReluMin[it] : Relu;
-    return { ...p, Rcar, Rcp, Relu, RcarMin, ReluMin, w: wEn(p.x, p.y), util: p.Radm > 0 ? Rcar / p.Radm : null,
+    const RcarMin = Math.min(T && T.pilotes.RcarMin ? T.pilotes.RcarMin[it] : RcarQ, CG ? RG : Infinity);
+    const ReluMin = Math.min(T && T.pilotes.ReluMin ? T.pilotes.ReluMin[it] : ReluQ, CGu ? RGu : Infinity);
+    return { ...p, Rcar, Rcp, Relu, RcarMin, ReluMin, combR, w: wEn(p.x, p.y), util: p.Radm > 0 ? Rcar / p.Radm : null,
              ok: (!(p.Radm > 0) || Rcar <= p.Radm + 1e-9) && RcarMin >= -1e-6 };
   });
   resPilotes.filter(p => p.RcarMin < -1e-6).forEach(p => avisos.push(`El pilote ${p.i + 1} trabaja a tracción en servicio `
@@ -815,8 +842,16 @@ function calcularConCanto(m, op = {}) {
   /* --- equilibrio frente a la subpresión (CTE 7.4.3: 0,9·G ≥ U + 1,5·Q ascendente) ---
      V05 (Auditoría VI): una carga variable hacia arriba (succión) desestabiliza con su 1,5 y nunca
      cuenta como lastre; antes solo se comparaba con U */
+  /* VII-05 (Auditoría VII): la acción ascendente física, antes de repartir los momentos. Un pilar
+     cuenta por su axil (la resultante de sus puntos: el par de un momento suma cero); antes cada
+     punto negativo del par contaba como levantamiento. El momento sigue en el contacto y el armado */
   let Qup = 0;
-  cQ.puntos.forEach(p => { if (p.P < 0) Qup -= p.P; });
+  const porPilar = new Map();
+  cQ.puntos.forEach(p => {
+    if (p.pilar !== undefined) porPilar.set(p.pilar, (porPilar.get(p.pilar) || 0) + p.P);
+    else if (p.P < 0) Qup -= p.P;
+  });
+  porPilar.forEach(P => { if (P < -1e-9) Qup -= P; });
   malla.elementos.forEach((e, ie) => { const F = cQ.qe[ie] * e.a * e.b * (e.frac ?? 1); if (F < 0) Qup -= F; });
   const destab = U + 1.5 * Qup;
   const flotacion = destab > 0.01 ? { U, Qup, destab, G: cG.totalBruto, u: Math.max(0, ...uEl), FS: 0.9 * cG.totalBruto / destab,
@@ -830,9 +865,11 @@ function calcularConCanto(m, op = {}) {
     pil.forEach(p => { hx += fG * (+p.HxG || 0) + fQ * (+p.HxQ || 0); hy += fG * (+p.HyG || 0) + fQ * (+p.HyQ || 0); });
     return Math.hypot(hx, hy);
   };
-  const partTerreno = 1 - (C.CAR.sol.reaccionApoyos || 0) / Math.max(C.CAR.total, 1e-9);
-  const NGt = cG.total * partTerreno, NQt = cQ.total * partTerreno;
-  const combsDesliz = [{ comb: 'G + Q', N: NGt + NQt, H: Hde(1, 1) }, { comb: 'G + Q sin la vertical variable', N: NGt, H: Hde(1, 1) },
+  /* VII-02 (Auditoría VII): la normal sobre el terreno de cada combinación, con su propio reparto
+     con los pilotes (antes la fracción de G + Q aplicada a G: con un pilote excéntrico cambia) */
+  const NCAR = C.CAR.total - (C.CAR.sol.reaccionApoyos || 0);
+  const NGt = CG ? CG.total - (CG.sol.reaccionApoyos || 0) : NCAR;
+  const combsDesliz = [{ comb: 'G + Q', N: NCAR, H: Hde(1, 1) }, { comb: 'G + Q sin la vertical variable', N: NGt, H: Hde(1, 1) },
                        { comb: 'G', N: NGt, H: Hde(1, 0) }].filter(c => c.H > 0.01);
   let desliz = null;
   if (combsDesliz.length) {
@@ -874,7 +911,7 @@ function calcularConCanto(m, op = {}) {
   /* GT-07: el contacto con el terreno tiene que haber convergido y equilibrar la carga (1 %)
      en las tres combinaciones; si no, ningún resultado de la losa es fiable */
   {
-    const cs = Object.entries(C).map(([k, c]) => ({ k, conv: c.sol.convergido, sing: c.sol.singular, err: c.sol.errorEquilibrio ?? 0, it: c.sol.iter }));
+    const cs = Object.entries({ ...C, ...(CG ? { G: CG, 'ELU G': CGu } : {}) }).map(([k, c]) => ({ k, conv: c.sol.convergido, sing: c.sol.singular, err: c.sol.errorEquilibrio ?? 0, it: c.sol.iter }));
     const malos = cs.filter(x => !x.conv || x.err > 0.01);
     const peor = Math.max(...cs.map(x => x.err));
     comp.push({ g: 'terreno', c: 'Contacto con el terreno (convergencia y equilibrio)', ok: !malos.length,
@@ -891,7 +928,7 @@ function calcularConCanto(m, op = {}) {
       noRepresentadas.M > 0.5 ? f0(noRepresentadas.M) + ' kN·m de momento' : ''].filter(Boolean).join(' y '),
     e: 'todas dentro', n: 'Una carga que no se representa no se comprueba: hay que corregir su posición o la planta de la losa' });
   comp.push({ g: 'terreno', c: 'Tensión media sobre el terreno', ok: pmed <= sadm + 1e-9,
-    v: `σmed ${pmT} kPa${conT}`, e: `≤ σadm ${saT} kPa (${deDonde})` });
+    v: `σmed ${pmT} kPa${mediaGob.comb === 'G + Q' ? conT : ''}` + (medias.length > 1 ? ` (${mediaGob.comb})` : ''), e: `≤ σadm ${saT} kPa (${deDonde})` });
   comp.push({ g: 'terreno', c: 'Tensión máxima sobre el terreno', ok: pmax <= 1.25 * sadm + 1e-9,
     v: `σmáx ${pxT} kPa en (${f2(enMax.x)}; ${f2(enMax.y)})${porLineal ? ', reparto lineal con la excentricidad' : ''}${conT}`,
     e: `≤ 1,25·σadm ${sxT} kPa` });
@@ -923,7 +960,7 @@ function calcularConCanto(m, op = {}) {
       v: `1/${Math.floor(1 / Math.max(cons.dist.beta, 1e-9) + 1e-9)} entre P${cons.dist.i + 1} y P${cons.dist.j + 1}`, e: `≤ 1/${f0(EX.distorsion)}` });
   }
   resPilotes.forEach(p => { if (p.Radm > 0) comp.push({ g: 'terreno', c: `Carga del pilote ${p.i + 1}`, ok: p.ok, els: true,
-    v: `${pareja(p.Rcar, p.Radm, p.ok, 0)[0]} kN en servicio`, e: `≤ ${pareja(p.Rcar, p.Radm, p.ok, 0)[1]} kN` }); });
+    v: `${pareja(p.Rcar, p.Radm, p.ok, 0)[0]} kN en servicio` + (CG ? ` (${p.combR})` : ''), e: `≤ ${pareja(p.Rcar, p.Radm, p.ok, 0)[1]} kN` }); });
   arm.capas.forEach(c => comp.push({ g: 'armado', c: 'Flexión · ' + c.nom, ok: !!c.base && c.AsTotal >= c.AsMax - 1e-6 && isFinite(c.AsMax),   // GT4-11: sin malla no cumple
     v: `As nec ${pareja(c.AsMax, c.AsTotal, c.AsTotal >= c.AsMax - 1e-6, 0).join(' mm²/m, dispuesta ')} mm²/m`, e: 'As ≥ As nec' }));
   arm.capas.forEach(c => { if (c.Mqp > 0) comp.push({ g: 'armado', c: 'Fisuración · ' + c.nom, ok: c.wk <= mat.amb.wmax + 1e-9, els: true,
@@ -967,11 +1004,11 @@ function calcularConCanto(m, op = {}) {
   });
 
   /* las factorizaciones no se guardan con el resultado: pesan lo que la banda entera */
-  Object.values(C).forEach(c => { delete c.sol.factor; delete c.sol.sistema; });
+  Object.values(C).concat(CG ? [CG, CGu] : []).forEach(c => { delete c.sol.factor; delete c.sol.sistema; });
   sistema.memoria.clear();
 
   return {
-    modelo: m, geom: g, h, EX, mat, malla, A, Amalla, D, hEl, sub, C, presiones, hund, asientos, despegue, arm, plano, punz, punzPilotes, punzRecrecidos,
+    modelo: m, geom: g, h, EX, mat, malla, A, Amalla, D, hEl, sub, C, CG, CGu, presiones, hund, asientos, despegue, arm, plano, punz, punzPilotes, punzRecrecidos,
     punzRuedas, trafico: T, momentosCalculo,
     cortante, med, comp, avisos, cG, cQ, U, flotacion, desliz, cons, picos, esquinas, pilotes: resPilotes, repartoPilotes, vigas, tablaPilares,
     ok: comp.filter(x => !x.els).every(x => x.ok),
