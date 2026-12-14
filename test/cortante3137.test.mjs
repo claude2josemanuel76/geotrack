@@ -47,7 +47,9 @@ ok(comprobarViga(heb, [{ V: 10, sM: 80, sN: 20 }], 275, sadm).cumple && !comprob
 const cv = comprobarViga(heb, [{ V: 80, sM: 200, sN: 47 }], 275, sadm);
 ok(cv.rho <= 1 && cerca(cv.usoMV, cv.usoV) && cv.usoMV < 2 && !cv.cumple, 'VEd > Vb,Rd: ρ acotado y uso finito (antes daba 10¹³ %)');
 const c3 = comprobarLey(E, 90, 320);
-ok(c3.interaccion.rho <= 1 && c3.interaccion.uso < 2 && !c3.cumple, 'ley con VEd > Vb,Rd: uso finito');
+/* Auditoría VI (GT3-01): con ρ = 1 la resistencia residual a flexión es nula y el uso es infinito
+   de forma explícita (antes de 3.13.7 salía 10¹³ % por la división; en 3.13.7–3.14.1 se acotaba) */
+ok(c3.interaccion.rho <= 1 && c3.interaccion.uso === Infinity && !c3.cumple, 'ley con VEd > Vb,Rd: resistencia residual nula, uso infinito y no cumple');
 const m = P.modeloPorDefecto(), R = calcular(m);
 const lin = R.dic.R.find(l => l.c === 'Cortante de la tablestaca');
 ok(lin && /VEd = .* frente a Vb,Rd/.test(lin.v), 'la pantalla lleva la línea de cortante');
@@ -77,7 +79,10 @@ const RH = vRdElemento(heb280, 275, 275 / 1.05);
 ok(RH.fAlma > 0.05 && RH.fAlma < 0.12, 'HEB 280: el alma aporta un ' + (100 * RH.fAlma).toFixed(1) + ' % del módulo');
 const Ei = { zs: [0, 1], Ms: [0, 100], Vs: [0, 0.875 * 400] };        // ρ = 0,5625
 const ci = comprobarLey(Ei, 400, 200, 1, 0.1);
-ok(cerca(ci.interaccion.uso, 100 / ((1 - 0.5625 * 0.1) * 200)), 'MEd/((1 − ρ·fAlma)·Mc,Rd) y no MEd/((1 − ρ)·Mc,Rd)');
+/* Auditoría VI (GT3-01): el uso es el mayor de V/VRd y de la flexión reducida, sin saltos
+   favorables al pasar de 0,5·VRd; la flexión reduce solo el alma */
+ok(cerca(ci.interaccion.uso, Math.max(0.875, 100 / ((1 - 0.5625 * 0.1) * 200))) && 100 / ((1 - 0.5625 * 0.1) * 200) < 0.875,
+   'uso = máx(V/VRd, MEd/((1 − ρ·fAlma)·Mc,Rd)), con la reducción solo del alma');
 /* 3.13.11 · almas por pila: U dos, Z una, dudosas una */
 ok(almasTablestaca({ fam: 'PU', nom: 'PU 18' }) === 2 && almasTablestaca({ fam: 'GU', nom: 'GU 6N' }) === 2
   && almasTablestaca({ fam: 'Larssen', nom: 'Larssen 603' }) === 2 && almasTablestaca({ fam: 'Omega', nom: 'Omega 2' }) === 2, 'U: dos almas por pila');

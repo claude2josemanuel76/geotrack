@@ -830,7 +830,7 @@ function pintarResultados(p) {
   dato(b2, 'Tensión media · máxima', `${f1(R.presiones.pmed)} · ${f1(R.presiones.pmax)} kPa`);
   dato(b2, 'Hundimiento', `FS = ${abajo(R.hund.FS)}`);
   if (R.desliz) dato(b2, 'Deslizamiento', `FS = ${abajo(R.desliz.FS)}`);
-  if (R.flotacion) dato(b2, 'Subpresión', `U = ${f0(R.flotacion.U)} kN · 0,9·G/U = ${abajo(R.flotacion.FS)}`);
+  if (R.flotacion) dato(b2, 'Subpresión', `${R.flotacion.Qup > 0.01 ? 'U + 1,5·Q↑' : 'U'} = ${f0(R.flotacion.destab)} kN · FS = ${abajo(R.flotacion.FS)}`);
   if (R.asientos.dist) dato(b2, 'Distorsión angular', `1/${f0(1 / Math.max(R.asientos.dist.beta, 1e-9))}`);
   if (R.cons) dato(b2, 'Asiento a largo plazo', `${f1(R.cons.wmax * 1000)} mm, con la consolidación`);
   if (R.C.CAR.sol.reaccionBorde > 0) dato(b2, 'Reacción en el borde', `${f0(100 * R.C.CAR.sol.reaccionBorde / R.C.CAR.total)} % de la carga`);

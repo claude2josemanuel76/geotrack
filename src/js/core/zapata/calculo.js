@@ -307,13 +307,22 @@ export function asientoZapata({ estratos, nf, D, B, L, corrida, sigma, smed, m, 
     ? [['centro', 0, 0], ['característico', 0.37 * B, 0], ['borde x−', -B / 2, 0], ['borde x+', B / 2, 0]]
     : [['centro', 0, 0], ['característico', 0.37 * B, 0.37 * L], ['borde x−', -B / 2, 0], ['borde x+', B / 2, 0],
        ['borde y−', 0, -L / 2], ['borde y+', 0, L / 2]];
-  const nz = rapido ? 30 : 60, dz = H / nz;
+  /* GT4-07 (Auditoría VI): las subcapas se parten en los contactos entre estratos, para que una
+     capa blanda fina entre dos puntos de cálculo cuente con su espesor (antes, con 60 subcapas
+     iguales, una de 25 mm entre dos centros no aparecía y el asiento no cambiaba) */
+  const nz = rapido ? 30 : 60;
+  const cortes = [0];
+  { let a = 0; for (const e of estratos) { a += +e.e || 0; const zr = a - D; if (zr > 1e-6 && zr < H - 1e-6) cortes.push(zr); } }
+  cortes.push(H);
   const capas = [];
-  for (let k = 0; k < nz; k++) {
-    const z = (k + 0.5) * dz, st = estratoA(estratos, D + z);
-    const pre = tensionPrevia(estratos, nf, D + z).efectiva;
-    const d = deformabilidad(st);
-    capas.push({ z, st, pre, Eoed: eoedSuelo(st, d.E, d.nu) });
+  for (let t = 0; t < cortes.length - 1; t++) {
+    const z0 = cortes[t], z1 = cortes[t + 1], n = Math.max(1, Math.round(nz * (z1 - z0) / H)), dzt = (z1 - z0) / n;
+    for (let k = 0; k < n; k++) {
+      const z = z0 + (k + 0.5) * dzt, st = estratoA(estratos, D + z);
+      const pre = tensionPrevia(estratos, nf, D + z).efectiva;
+      const d = deformabilidad(st);
+      capas.push({ z, dz: dzt, st, pre, Eoed: eoedSuelo(st, d.E, d.nu) });
+    }
   }
   const res = puntos.map(([nombre, x, y]) => {
     let s = 0;
@@ -325,9 +334,9 @@ export function asientoZapata({ estratos, nf, D, B, L, corrida, sigma, smed, m, 
         const Cs = +c.st.Cs > 0 ? +c.st.Cs : Cc / 6, OCR = Math.max(+c.st.OCR || 1, 1);
         const sp = OCR * c.pre, sf = c.pre + ds;
         const de = sf <= sp ? Cs * Math.log10(sf / c.pre) : Cs * Math.log10(sp / c.pre) + Cc * Math.log10(sf / sp);
-        s += de / (1 + e0) * dz;
+        s += de / (1 + e0) * c.dz;
       } else {
-        s += ds / c.Eoed * dz;
+        s += ds / c.Eoed * c.dz;
       }
     }
     return { nombre, x, y, s };
@@ -790,7 +799,9 @@ export function calcularZapata(m) {
       comp.push({ g: 'terreno', c: nom + 'Hundimiento', ok: T.ok && H.hund.FS >= EX.hund - 1e-9,
         v: T.ok ? `FS = ${hF} · qh ${f1(H.hund.qh)} frente a ${f1(H.hund.sigma)} kPa en B* × L* = ${f2(H.hund.Bs)}`
           + (dims.corrida ? ' m' : ` × ${f2(H.hund.Ls)} m`) + (H.hund.fase === 'CP' ? ' (sin drenaje)' : '') + cb(H) : 'la resultante sale de la zapata' + cb(H),
-        e: '≥ ' + hE });
+        e: '≥ ' + hE,
+        /* V11 (Auditoría VI): el criterio de corto plazo se mantiene y se declara */
+        ...(H.hund.fase === 'CP' && nfDe(m) < dims.D ? { n: 'Sin drenaje: la presión de cálculo es la neta de subpresión y la resistencia, en tensiones totales (q0 total), criterio adoptado' } : {}) });
       if (c.debil) { const [dF, dE] = minimo(c.debil.FS, EX.hund, c.debil.FS >= EX.hund - 1e-9);
         comp.push({ g: 'terreno', c: nom + `Estrato inferior («${c.debil.nombre}»)`, ok: c.debil.FS >= EX.hund - 1e-9,
           v: `FS = ${dF} a ${f2(c.debil.z)} m bajo la base, reparto 2:1` + cb(c.debil), e: '≥ ' + dE }); }

@@ -326,7 +326,8 @@ const conMarco = nor => {
 
 /* 28 · el CTE sigue dando exactamente el resultado auditado */
 const Rcte = conMarco({ marco: 'cte', situa: 'pt' });
-ok(Math.abs(Rcte.D - 4.77) < 0.005, 'el resultado del CTE ha cambiado: D = ' + f2(Rcte.D));
+/* Auditoría VI (GT4-02): 4,766 → 4,765 m con la integración exacta del empotramiento */
+ok(Math.abs(Rcte.D - 4.765) < 0.005, 'el resultado del CTE ha cambiado: D = ' + f2(Rcte.D));
 ok(Rcte.EX.teoria === 'asd', 'el CTE es un marco de factor de seguridad');
 ok(Rcte.estratos[0].phi === Rcte.estratosCar[0].phi, 'en ASD no se minora el terreno');
 console.log('28 CTE → D', f2(Rcte.D), '· γpas', f2(Rcte.inp.FS), '· terreno sin minorar');
@@ -433,7 +434,9 @@ console.log('35 DA2 → M sin mayorar', f2(RSin.gob.tab.E.Mmax), '× γG', gG,
 
 /* 36 · con factor de seguridad global no puede cambiar nada */
 const RCte2 = calcular(modeloPorDefecto());
-ok(Math.abs(RCte2.gob.tab.E.Mmax - 114.19) < 0.05,
+/* Auditoría VI (GT4-01, GT4-02): 114,19 → 114,01 con la integración exacta del voladizo y del
+   empotramiento (antes, un paso de más en el cortante y las cotas redondeadas a 0,02 m) */
+ok(Math.abs(RCte2.gob.tab.E.Mmax - 114.01) < 0.05,
    'el resultado auditado del CTE se ha movido: ' + f2(RCte2.gob.tab.E.Mmax));
 ok(RCte2.inp.gAccion === 1, 'en ASD el coeficiente de acciones debe ser la unidad');
 console.log('36 CTE → M', f2(RCte2.gob.tab.E.Mmax), 'kN·m/m, sin cambios');

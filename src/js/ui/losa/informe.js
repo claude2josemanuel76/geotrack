@@ -273,10 +273,13 @@ function terreno(R, m) {
       + (P.porLineal ? `, la del reparto lineal con la excentricidad de la resultante (el modelo da ${f1(P.pmaxModelo)} kPa bajo la losa)` : '')
       + ` · 1,25·σadm ${f0(1.25 * P.sadm)} kPa · ${cumple(P.pmax <= 1.25 * P.sadm)}`],
     ['Hundimiento (CTE anejo F)', `qh ${f0(R.hund.qh)} kPa sobre ${f2(R.hund.Bs)} × ${f2(R.hund.Ls)} m en «${R.hund.estrato}»`
-      + `${R.hund.fase === 'CP' ? ', sin drenaje' : ''} · FS = ${abajo(R.hund.FS)} · ${cumple(R.hund.FS >= 3)}`],
+      + `${R.hund.fase === 'CP' ? ', sin drenaje' : ''}`
+      + (R.hund.tB > 1e-9 || R.hund.tL > 1e-9 ? ` · inclinación H/V ${f2(R.hund.tB)} y ${f2(R.hund.tL)}` : '')
+      + (R.hund.comb ? ` · ${R.hund.comb}` : '') + ` · FS = ${abajo(R.hund.FS)} · ${cumple(R.hund.FS >= 3)}`],
     ...(R.desliz ? [['Deslizamiento (CTE 4.2.3.1)', `H = ${f0(R.desliz.H)} kN; resiste ${f0(R.desliz.R)} kN `
-      + (R.desliz.und ? `(cu·A, sin drenaje)` : `(N·tan(¾·φ′) con N = ${f0(R.desliz.N)} kN)`) + ` · FS = ${abajo(R.desliz.FS)} · ${cumple(R.desliz.ok)}`]] : []),
-    ...(R.flotacion ? [['Subpresión (CTE 7.4.3)', `U = ${f0(R.flotacion.U)} kN frente a 0,9·G = ${f0(0.9 * R.flotacion.G)} kN · `
+      + (R.desliz.und ? `(cu·A, sin drenaje)` : `(N·tan(¾·φ′) con N = ${f0(R.desliz.N)} kN)`) + ` · ${R.desliz.comb || 'G + Q'} · FS = ${abajo(R.desliz.FS)} · ${cumple(R.desliz.ok)}`]] : []),
+    ...(R.flotacion ? [['Subpresión (CTE 7.4.3)', `U = ${f0(R.flotacion.U)} kN`
+      + (R.flotacion.Qup > 0.01 ? ` + 1,5·Q ascendente (${f0(R.flotacion.Qup)} kN) = ${f0(R.flotacion.destab)} kN` : '') + ` frente a 0,9·G = ${f0(0.9 * R.flotacion.G)} kN · `
       + `${cumple(R.flotacion.ok)}`]] : []),
     ['Asiento máximo', `${f1(A.wmax * 1000)} mm en (${f2(A.enMax.x)}; ${f2(A.enMax.y)}) · límite ${f0(EX.asiento)} mm`],
     ...(A.dist ? [['Distorsión angular', `1/${f0(1 / Math.max(A.dist.beta, 1e-9))} entre P${A.dist.i + 1} y P${A.dist.j + 1} · límite 1/${f0(EX.distorsion)}`]] : []),

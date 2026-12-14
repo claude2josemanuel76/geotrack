@@ -63,7 +63,9 @@ export function chiPandeo(lambdaBarra) {
  * GT2-20 · Una celosía con menos de tres recuadros queda fuera del método de EN 1993-1-1, 6.4:
  * no se afirma que cumpla (antes, impuesta, podía salir «cumple» con un aviso al lado).
  */
-export const cumplePandeo = (N, p) => !!p && p.aplicable !== false && !(p.usoM >= 1) && N <= p.NbRdEf * TOL;
+/* GT4-05 (Auditoría VI): una pieza que no resiste ni su propio peso (axil útil nulo: la celosía
+   agotada con N = 0) no cumple aunque el axil sea cero; antes 0 ≤ 0 la daba por buena */
+export const cumplePandeo = (N, p) => !!p && p.aplicable !== false && !(p.usoM >= 1) && p.NbRdEf > 0 && N <= p.NbRdEf * TOL;
 export function pandeoBarra(v, longitud, sadm, fy) {
   if (!v || !(v.Iz > 0) || !(v.A > 0)) return null;
   const i = Math.sqrt(v.Iz / v.A);                       // cm

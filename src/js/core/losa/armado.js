@@ -101,7 +101,7 @@ function necesidades(nodosM, mat, h, rhoCara, phiC = 16) {
     let peor = null, AsMax = 0, Mmax = 0, Mqp = 0, hqp = h, ok = true;
     const req = nodosM.map(nd => {
       const hn = nd.h || h;
-      const AsMinN = hn > h + 1e-9 ? rhoCara * hn * 1e6 : 0;
+      const AsMinN = Math.max(AsMin, hn > h + 1e-9 ? rhoCara * hn * 1e6 : 0);     // GT4-09 · GT4-11: también el mínimo general
       const M = sgn * nd.wa[capa.id];
       if (!(M > 0)) return AsMinN;
       const fl = armaduraFlexion(M, cantoUtil(capa, hn, mat, phiC), mat.H, mat.A);
@@ -112,6 +112,11 @@ function necesidades(nodosM, mat, h, rhoCara, phiC = 16) {
       return As;
     });
     nodosM.forEach(nd => { const m = sgn * nd.wq[capa.id]; if (m > Mqp) { Mqp = m; hqp = nd.h || h; } });
+    /* GT4-09 · GT4-11 (Auditoría VI): lo exigido a la capa incluye la cuantía mínima, la general y
+       la de las zonas más gruesas aunque allí no haya flexión (antes solo contaba donde M > 0 y
+       una malla por debajo del mínimo, o ninguna, pasaba si la flexión era ínfima) */
+    const AsMinZonas = Math.max(AsMin, ...req.filter(Number.isFinite));
+    if (AsMinZonas > AsMax) { AsMax = AsMinZonas; if (!peor) peor = nodosM[req.indexOf(AsMinZonas)] || null; }
     const d0 = cantoUtil(capa, hqp, mat, phiC);
     /* abertura de fisura con barras φ cada s (o una mezcla de As total con la barra mayor) */
     const fisura = (phiEq, As) => {
@@ -293,11 +298,24 @@ export function punzonamiento(o) {
     beta = 1 + Math.sqrt(tx * tx + ty * ty);
     betaMomentos = true;
   }
+  /* GT4-10 (Auditoría VI): con momento y sin cortante (o casi) el pilar sigue transmitiendo el
+     momento por tensiones tangenciales: k·M/(W1·d) en u1, que es el límite de β·VEd/(u1·d) cuando
+     VEd → 0. Antes, con VEd = 0, la tensión salía 0 y cumplía cualquier momento. */
+  let vMom = 0;
+  if (posicion === 'interior' && (Mx > 0 || My > 0) && !(VEd > 0)) {
+    const mx = kTabla61(p.bx / p.by) * Mx / W1rect(p.bx, p.by, d), my = kTabla61(p.by / p.bx) * My / W1rect(p.by, p.bx, d);
+    vMom = Math.hypot(mx, my) / d / 1000;                               // MPa en u1
+    betaMomentos = true;
+  }
+  const u1M = vMom > 0 ? per(R).u : 0;
+  const tension = (V, u) => beta * V / (u * d) / 1000 + (vMom > 0 ? vMom * u1M / u : 0);
   /* la reacción del terreno que se descuenta dentro de la distancia a */
   const Vred = (a) => {
     let dV = 0;
     for (const s of muestras) if (dentroRedondeado(p, a, s.x, s.y)) dV += s.q;
-    return { dV, V: Math.max(VEd - Math.max(dV, 0), 0) };
+    /* GT3-05 (Auditoría VI): con signo. Si dentro del perímetro hay más carga hacia abajo (peso,
+       carga superior) que reacción del terreno, dV < 0 y el cortante sube; antes se tomaba 0 */
+    return { dV, V: Math.max(VEd - dV, 0) };
   };
   /* el perímetro pésimo entre la cara y 2d */
   let peor = null;
@@ -306,7 +324,7 @@ export function punzonamiento(o) {
     const { u } = per(a);
     if (!(u > 0)) continue;
     const { dV, V } = Vred(a);
-    const vEd = beta * V / (u * d) / 1000;                             // MPa
+    const vEd = tension(V, u);                                         // MPa
     const vRd = vbase * 2 * d / a;
     const r = vEd > 0 ? vRd / vEd : Infinity;
     if (!peor || r < peor.r) peor = { a, u, dV, Vred: V, vEd, vRd, r };
@@ -314,7 +332,7 @@ export function punzonamiento(o) {
   /* en la cara del pilar: biela comprimida, vRd,max = 0,4·ν·fcd */
   const u0 = per(0.0001).u || 2 * (p.bx + p.by);
   const nuC = 0.6 * (1 - H.fck / 250);
-  const vEd0 = beta * VEd / (u0 * d) / 1000, vRdMax = 0.4 * nuC * H.fcd;
+  const vEd0 = tension(VEd, u0), vRdMax = 0.4 * nuC * H.fcd;
   const sinArmadura = !peor || peor.vEd <= peor.vRd + 1e-9;
   const caraOk = vEd0 <= vRdMax + 1e-9;
 
@@ -325,7 +343,7 @@ export function punzonamiento(o) {
   if (!sinArmadura && caraOk) {
     const dmm = d * 1000, fyk = +o.fyk || 500;
     const fywdef = Math.min(250 + 0.25 * dmm, fyk / GAMMA_S);
-    const u1 = per(R).u, V1 = Vred(R).V, vEd1 = beta * V1 / (u1 * d) / 1000;
+    const u1 = per(R).u, V1 = Vred(R).V, vEd1 = tension(V1, u1);
     const sr = 0.75 * d;
     const Asw = Math.max((vEd1 - 0.75 * vbase) * u1 * 1000 * dmm / (1.5 * (d / sr) * fywdef), 0);   // mm² por perímetro
     /* ramas: las que pide Asw, sin pasar de 1,5d de separación en el primer perímetro (9.4.3) */
@@ -341,7 +359,7 @@ export function punzonamiento(o) {
     for (let i = 0; i <= 120; i++) {
       const a = R + 6 * d * i / 120, { u } = per(a);
       if (!(u > 0)) continue;
-      if (beta * Vred(a).V / (u * d) / 1000 <= vbase + 1e-9) { aOut = a; break; }
+      if (tension(Vred(a).V, u) <= vbase + 1e-9) { aOut = a; break; }
     }
     if (aOut === null) aOut = 8 * d;
     const aIni = 0.5 * d, aFin = Math.max(aOut - 1.5 * d, aIni);

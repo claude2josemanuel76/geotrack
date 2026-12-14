@@ -101,7 +101,9 @@ export function filtracion(inp, estratos, D, o = {}) {
       G += t.s.gs * t.e; zTope = t.z2;
       const debajo = capas[i + 1];
       if (kDe(t.s) * 100 <= kDe(debajo.s)) {
-        const U = GW * Math.max(0, t.z2 - Math.max(inp.nfT, 0));
+        /* GT4-04 (Auditoría VI): con el nivel del trasdós por encima de la coronación (nfT < 0)
+           la carga de agua cuenta desde ese nivel; antes se recortaba a la coronación */
+        const U = GW * Math.max(0, t.z2 - inp.nfT);
         if (U > 0) {
           const FS = G / U;
           if (!upl || FS < upl.FS) upl = { FS, z: t.z2, G, U, capa: t.s.n };

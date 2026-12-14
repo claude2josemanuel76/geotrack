@@ -520,7 +520,11 @@ let interior27 = 0;
   const razones = Rp.arm.capas.map((c, i) => c.AsMax / Math.max(Rb.arm.capas[i].AsMax, 1e-9));
   ok(razones.every(r => r >= 0.97 && r <= 1.25), `armado necesario frente a la fuerza bruta: ${razones.map(r => r.toFixed(3)).join(' · ')}`);
   const pp = Rp.trafico.vehiculos[0].punz, pb = Rb.trafico.vehiculos[0].punz;
-  ok(pp && pb && rel(pp.vEd / pp.vRd, pb.vEd / pb.vRd) < 0.02, `punzonamiento bajo las ruedas ${(pp.vEd / pp.vRd).toFixed(3)} frente a ${(pb.vEd / pb.vRd).toFixed(3)}`);
+  /* GT4-14 (Auditoría VI): el canto útil sale ahora del diámetro armado, que puede no ser el mismo
+     en las dos búsquedas (Ø16 y Ø20 aquí); lo que se contrasta es la posición y la carga pésimas,
+     y la tensión con el mismo canto */
+  ok(pp && pb && rel(pp.VEd, pb.VEd) < 0.02 && Math.hypot(pp.x - pb.x, pp.y - pb.y) < 1e-6
+     && rel(pp.vEd * pp.d, pb.vEd * pb.d) < 0.02, `punzonamiento bajo las ruedas: VEd ${pp.VEd.toFixed(1)} frente a ${pb.VEd.toFixed(1)} kN en la misma posición`);
   ok(Rp.trafico.vehiculos[0].posiciones < Rb.trafico.vehiculos[0].posiciones / 5, `${Rp.trafico.vehiculos[0].posiciones} posiciones en vez de ${Rb.trafico.vehiculos[0].posiciones}`);
   console.log('29 contraste →', razones.map(r => r.toFixed(3)).join(' · '), '·', tp, 'ms');
 }

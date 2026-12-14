@@ -65,7 +65,7 @@ const E = empujePlano(ctx, G.B - G.xB1, 0, 'LP', 0.01);
 ok(cerca(E.EhG, 60.75, 0.05) && cerca(E.MyG / E.EhG, 1.5, 0.01), 'empuje sobre el trasdós virtual: ' + E.EhG.toFixed(2) + ' kN/m a ' + (E.MyG / E.EhG).toFixed(2) + ' m');
 const S6 = estabilidadMuro(ctx, 'LP', EX, 0.01);
 ok(cerca(S6.vuelco.FS, 365.19 / 91.125, 0.02), 'vuelco: FS = 365,2/91,1 = 4,01 → ' + S6.vuelco.FS.toFixed(3));
-ok(cerca(S6.desliz.FS, 204.3 * Math.tan(0.67 * 30 * Math.PI / 180) / 60.75, 0.01), 'deslizamiento: FS = 204,3·tan 20,1°/60,75 = 1,23 → ' + S6.desliz.FS.toFixed(3));
+ok(cerca(S6.desliz.FS, 204.3 * Math.tan(2 / 3 * 30 * Math.PI / 180) / 60.75, 0.01), 'deslizamiento: FS = 204,3·tan 20°/60,75 (δ = ⅔·φ′, V07) → ' + S6.desliz.FS.toFixed(3));
 ok(cerca(S6.base.e, 1.5 - 274.065 / 204.3, 0.01), 'excentricidad 1,5 − 274,07/204,3 = 0,159 m → ' + S6.base.e.toFixed(3));
 ok(cerca(S6.base.smax, 204.3 / 3 * (1 + 6 * 0.1585 / 3), 0.6), 'σmáx = 68,1·(1 + 6·0,159/3) = 89,7 kPa → ' + S6.base.smax.toFixed(1));
 console.log('6 muro a mano → vuelco', S6.vuelco.FS.toFixed(2), '· deslizamiento', S6.desliz.FS.toFixed(2), '· e', S6.base.e.toFixed(3), 'm');
@@ -141,7 +141,8 @@ console.log('11 proyectos → migración y validación');
    0,40 × 0,40 en el extremo del talón. A mano:
    pesos 40 + 37,5 + 4 + 129,6 = 211,1; cuña bajo la zapata ½·2,6·0,4·18 = 9,36;
    empuje hasta el pie del diente ½·⅓·18·4,9² = 72,03; α = atan(0,4/2,6);
-   N = 72,03·sen α + 220,46·cos α; T = 72,03·cos α − 220,46·sen α; FS = N·tan(0,67·30°)/T */
+   N = 72,03·sen α + 220,46·cos α; T = 72,03·cos α − 220,46·sen α; FS = N·tan(δ)/T con δ = ⅔·30° = 20°
+   (V07, Auditoría VI: antes 0,67·30° = 20,1°, el ⅔ redondeado que traía el valor por defecto) */
 {
   const md = modeloPorDefecto();
   md.estratos = [{ n: 'Arena', dr: 'gran', e: 30, g: 18, gs: 20, phi: 30, c: 0, cu: 0, N: 20, dd: 0.5, kh: 20000 }];
@@ -152,12 +153,12 @@ console.log('11 proyectos → migración y validación');
   const Rd = calcularMuro(md), Dz = Rd.V.desliz;
   const a = Math.atan(0.4 / 2.6), Rx = 72.03, Ry = 211.1 + 9.36;
   const N = Rx * Math.sin(a) + Ry * Math.cos(a), T = Rx * Math.cos(a) - Ry * Math.sin(a);
-  const FSm = N * Math.tan(0.67 * 30 * Math.PI / 180) / T;
+  const FSm = N * Math.tan(2 / 3 * 30 * Math.PI / 180) / T;
   ok(Dz.diente && cerca(Dz.diente.alfa, a * 180 / Math.PI, 1e-6), 'plano de la puntera al pie del diente a ' + (a * 180 / Math.PI).toFixed(2) + '°');
   ok(cerca(Dz.diente.Wc, 9.36, 0.05) && cerca(Dz.diente.Ealto, 72.03, 0.15), 'cuña ' + Dz.diente.Wc.toFixed(2) + ' kN/m y empuje hasta el pie ' + Dz.diente.Ealto.toFixed(2) + ' kN/m');
   ok(cerca(Dz.N, N, 0.4) && cerca(Dz.H, T, 0.3), `N ${Dz.N.toFixed(2)} (a mano ${N.toFixed(2)}) y T ${Dz.H.toFixed(2)} (${T.toFixed(2)})`);
   ok(cerca(Dz.FS, FSm, 0.01), `FS ${Dz.FS.toFixed(3)} frente a ${FSm.toFixed(3)} a mano`);
-  ok(cerca(Dz.sinDiente.FS, 211.1 * Math.tan(0.67 * 30 * Math.PI / 180) / 60.75, 0.01), 'sin contar el diente, por la base: ' + Dz.sinDiente.FS.toFixed(3));
+  ok(cerca(Dz.sinDiente.FS, 211.1 * Math.tan(2 / 3 * 30 * Math.PI / 180) / 60.75, 0.01), 'sin contar el diente, por la base: ' + Dz.sinDiente.FS.toFixed(3));
   ok(!Rd.V.porFase[0].fuerzas.some(f => /diente/i.test(f.n) && f.H), 'el pasivo delante del diente ya no se cuenta');
   /* bajo el alzado y con la puntera corta el plano sale tan inclinado que el muro no sube por él */
   const mb = { ...md, geom: { ...md.geom, diente: { usar: true, b: 0.4, h: 0.3, pos: 'alzado' } } };

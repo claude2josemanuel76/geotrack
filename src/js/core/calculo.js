@@ -183,16 +183,39 @@ export function perfilEmpujes(inp, estratos, fase) {
 function pivote(inp, D) {
   return inp.apoyos.length ? inp.apoyos[inp.apoyos.length - 1].z : inp.H + D;
 }
-export function momentos(P, inp, D, f) {
-  const iT = Math.min(Math.round((inp.H + D) / DZ), P.n - 1);
-  const anc = inp.apoyos.length > 0, zp = pivote(inp, D);
-  let Md = 0, Mr = 0;
-  for (let i = 0; i <= iT; i++) {
-    const z = i * DZ, br = anc ? (z - zp) : (zp - z);
-    Md += (P.pa[i] + P.uw[i]) * DZ * br;
-    if (i >= P.iH) Mr += P.pp[i] * f * DZ * br;
+/* GT4-02 (Auditoría VI): integración exacta entre las cotas reales. Las presiones son lineales
+   entre los puntos de la rejilla (DZ) y el brazo es lineal: Simpson en cada tramo es exacto. El
+   límite inferior H + D no tiene por qué caer en la rejilla, y el pasivo empieza en la cota real
+   de excavación H (no en el punto de la rejilla más próximo): su perfil, que se acumula desde iH,
+   se lee a la profundidad z − H bajo el fondo. Antes, con sumas de rectángulos y las cotas
+   redondeadas a 0,02 m, con H = 1,009 salía D = 0,697 y FS 1,46 < 1,5. */
+const interp = (a, x, n) => {
+  if (x <= 0) return a[0];
+  if (x >= n - 1) return a[n - 1];
+  const i = Math.floor(x), t = x - i;
+  return a[i] + (a[i + 1] - a[i]) * t;
+};
+function integrarLineal(fz, br, z0, z1) {
+  if (!(z1 > z0)) return 0;
+  let s = 0;
+  const cortes = [z0];
+  for (let k = Math.floor(z0 / DZ) + 1; k * DZ < z1 - 1e-12; k++) cortes.push(k * DZ);
+  cortes.push(z1);
+  for (let j = 1; j < cortes.length; j++) {
+    const a = cortes[j - 1], b = cortes[j], m = (a + b) / 2, h = b - a;
+    s += h / 6 * (fz(a) * br(a) + 4 * fz(m) * br(m) + fz(b) * br(b));
   }
-  return { Md, Mr };
+  return s;
+}
+export function momentos(P, inp, D, f) {
+  const zT = Math.min(inp.H + D, (P.n - 1) * DZ), H = Math.min(inp.H, zT);
+  const anc = inp.apoyos.length > 0, zp = pivote(inp, D);
+  const br = z => (anc ? (z - zp) : (zp - z));
+  /* en un punto de la rejilla, el lado de arriba del salto (pa + uw son continuas salvo en los
+     cambios de estrato, que ya se reparten así en la rejilla) */
+  const act = z => interp(P.pa, z / DZ, P.n) + interp(P.uw, z / DZ, P.n);
+  const pas = z => interp(P.pp, P.iH + (z - inp.H) / DZ, P.n) * f;
+  return { Md: integrarLineal(act, br, 0, zT), Mr: integrarLineal(pas, br, H, zT) };
 }
 export function resolverD(P, inp, f) {
   const g = D => { const m = momentos(P, inp, D, f); return m.Mr - inp.FS * m.Md; };
@@ -248,8 +271,15 @@ export function esfuerzosVoladizo(P, inp, D0, f) {
      cada 5 pasos y su pendiente media se queda corta donde la presión cambia deprisa */
   const zs = [], Ms = [], ps = [], Vs = [];
   let Vt = 0;
+  /* GT4-01 (Auditoría VI): integración exacta para una presión lineal entre puntos (trapecios en
+     V y su momento en M). Antes, V += net·DZ en cada punto contaba un paso de más (con 100 kPa,
+     +2 kN/m en cualquier altura) y M iba retrasado medio paso */
   for (let i = 0; i <= iT; i++) {
-    M += V * DZ; V += net[i] * DZ;
+    if (i > 0) {
+      const a = net[i - 1], b = net[i];
+      M += V * DZ + (2 * a + b) * DZ * DZ / 6;
+      V += (a + b) / 2 * DZ;
+    }
     Vmax = Math.max(Vmax, Math.abs(V));
     if (Math.abs(V) > Math.abs(Vt)) Vt = V;
     if (Math.abs(M) > Math.abs(Mmax)) { Mmax = M; zMmax = i * DZ; }
@@ -479,9 +509,20 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns, o = {}) {
   const x1 = xc - Math.sqrt(a), x2 = xc + Math.sqrt(b2);
   if (!(x1 < -0.05) || !(x2 > 0.05)) return null;
   const bw = (x2 - x1) / ns; if (bw <= 0) return null;
+  /* GT4-03 (Auditoría VI): la pantalla (x = 0, donde el terreno salta de 0 a −H) es siempre una
+     interfaz entre rebanadas: cada lado se reparte por separado, en tantas rebanadas como le
+     tocan por su anchura. Antes una rebanada podía montar sobre la pantalla y tomar el peso de un
+     solo lado. La cohesión actúa sobre la longitud exacta del arco de cada rebanada. */
+  const nI = Math.max(1, Math.round(ns * (-x1) / (x2 - x1))), nD = Math.max(1, ns - nI);
+  const cortes = [];
+  for (let k = 0; k <= nI; k++) cortes.push(x1 + (0 - x1) * k / nI);
+  for (let k = 1; k <= nD; k++) cortes.push(x2 * k / nD);
+  const ang = x => Math.asin(Math.max(-1, Math.min(1, (x - xc) / R)));
   const sl = [];
-  for (let k = 0; k < ns; k++) {
-    const x = x1 + bw * (k + 0.5), dx = x - xc, s2 = R*R - dx*dx;
+  for (let k = 0; k < cortes.length - 1; k++) {
+    const xa = cortes[k], xb = cortes[k + 1], bw = xb - xa;
+    const x = (xa + xb) / 2, dx = x - xc, s2 = R*R - dx*dx;
+    const arco = R * Math.abs(ang(xb) - ang(xa));
     if (s2 <= 0) return null;
     const yb = yc - Math.sqrt(s2), ysup = x < 0 ? 0 : -H, zb = -yb;
     if (ysup - yb <= 0.01) continue;
@@ -496,7 +537,7 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns, o = {}) {
     // α positivo cuando la base desciende en el sentido del deslizamiento (giro antihorario)
     const sa = -dx / R, ca = Math.sqrt(Math.max(1 - sa*sa, 1e-6));
     if (ca < 0.18) continue;
-    sl.push({ b: bw, W, c, tp: Math.tan(rad(ph)), u, sa, ca });
+    sl.push({ b: bw, W, c, tp: Math.tan(rad(ph)), u, sa, ca, arco });
   }
   if (sl.length < 6) return null;
   let mot = 0; sl.forEach(q => mot += q.W * q.sa);
@@ -507,7 +548,7 @@ export function bishopFS(inp, estratos, P, xc, yc, R, ns, o = {}) {
     let res = 0;
     for (const q of sl) {
       const ma = Math.max(q.ca + q.sa * q.tp / FS, 0.20);
-      res += (q.c * q.b + (q.W - q.u * q.b) * q.tp) / ma;
+      res += (q.c * q.arco * q.ca + (q.W - q.u * q.b) * q.tp) / ma;    // c·b → c·arco·cos α (GT4-03)
     }
     const nf = res / mot;
     residuo = Math.abs(nf - FS);
@@ -1350,8 +1391,11 @@ export function dictamen(R) {
       ? 'D = ' + f2(R.D != null ? R.D : tab.D) + ' m con el pasivo dividido por '
         + f2(inp.FS) + ' (γG·γR)'
       : 'FS = ' + f2(inp.FS) + ' sobre el empuje pasivo',
-    e: EX.teoria === 'lsd' ? 'existe equilibrio con los valores de cálculo' : '≥ ' + f2(EX.pas),
-    ok: inp.FS >= EX.pas - 0.005, n: EX.ref });
+    e: EX.teoria === 'lsd' ? 'existe equilibrio con los valores de cálculo' : '≥ ' + f2(inp.voladizoExtraordinario ? inp.FS : EX.pas),
+    ok: inp.FS >= EX.pas - 0.005,
+    n: inp.voladizoExtraordinario   // V09
+      ? EX.ref + '. En voladizo la tabla 2.1 no da coeficiente para el equilibrio límite en situación extraordinaria: se toma el de la situación persistente, 1/0,6 = ' + f2(inp.FS)
+      : EX.ref });
   const fsLinea = (FS, ex) => { const [a, b] = minimo(FS, ex); return { v: 'FS = ' + a, e: '≥ ' + b, ok: FS >= ex }; };
   /* GT-06: un pésimo con círculos sin converger por debajo no se da por bueno */
   /* GT-14: el dominio de búsqueda se escribe; un pésimo en el borde tras ampliar no se da por bueno */
@@ -1388,7 +1432,9 @@ export function dictamen(R) {
     ...fsLinea(C.FSsif, EX.sif), off: true,
     n: 'No se tiene en cuenta por decisión del redactor (paso Agua): no cuenta en el veredicto ni alarga la hinca' });
   else if (C.FSsif !== null) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
-    ...fsLinea(C.FSsif, EX.sif), n: EX.ref + hip });
+    /* V12 (Auditoría VI, criterio del usuario): se mantiene el prisma o el recorrido 1D, que
+       son promedios; el alcance se declara */
+    ...fsLinea(C.FSsif, EX.sif), n: EX.ref + hip + (fl.homogeneo ? '' : '. Es un gradiente medio en el prisma: no certifica el gradiente local en una capa de salida poco permeable, que con un contraste fuerte pide una red de flujo') });
   else if (fl.alcance !== false) L.push({ g: 'sistema', c: 'Sifonamiento en el fondo',
     v: inp.sinAgua ? 'No procede (sin nivel freático)' : 'No procede (sin desnivel de agua)', e: '—', ok: true,
     n: inp.sinAgua ? 'El agua no se considera en el cálculo (paso Agua)' : 'CTE DB SE-C, 6.3.2.2' });
@@ -1738,6 +1784,12 @@ function calcularUna(m, opciones = {}) {
      permanente y la minoración de la resistencia; la sobrecarga entra con
      gQ/gG para que su mayoración resulte la suya y no la permanente. */
   inp.FS = EX.manual ? +m.normativa.pas : Math.round(EX.pas * 100) / 100;
+  /* V09 (Auditoría VI, criterio del usuario): la tabla 2.1 del DB SE-C no da coeficiente para el
+     equilibrio límite en situación extraordinaria (guiones). En voladizo, que se resuelve solo por
+     equilibrio límite, se toma el de la situación persistente (1/0,6), del lado de la seguridad;
+     antes se aplicaba el 0,8 de la fila de Winkler */
+  inp.voladizoExtraordinario = !EX.manual && EX.marco === 'cte' && EX.situa === 'ex' && !inp.apoyos.length;
+  if (inp.voladizoExtraordinario) inp.FS = Math.round(100 / 0.6) / 100;
   inp.q = inp.q * (EX.gQ || 1) / (EX.gG || 1);
   inp.gAccion = EX.gG || 1;
   inp.geo5 = EX.geo5 || null;

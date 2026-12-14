@@ -335,7 +335,7 @@ export function envolventeTrafico(ctx) {
   const fijoN = Uint8Array.from(nodos, nd => (enEsquina(nd.x, nd.y) ? 1 : 0));
   const fijoE = Uint8Array.from(elems, (e, ie) => (enEsquina(xcE[ie], ycE[ie]) ? 1 : 0));
   const parecidos = (dt, ds) => (dt >= Dlejos && ds >= Dlejos) || Math.abs(dt - ds) <= 0.3 * Math.min(dt, ds) + tolT;
-  const salida = { vehiculos: [], env, pilotes, casos: [], reps: [], despegues: [], avisos, zonas, Azona, xgZona: Azona > 0 ? AxZ / Azona : 0,
+  const salida = { vehiculos: [], env, pilotes, casos: [], reps: [], despegues: [], avisos, zonas, Azona, qZona, xgZona: Azona > 0 ? AxZ / Azona : 0,
                    ygZona: Azona > 0 ? AyZ / Azona : 0, lc: Lc };
 
   vehs.forEach((v, vi) => {

@@ -104,7 +104,8 @@ const arena = (H, fs, apoyos = [], pie = 'empotrado') => {
 {
   const m = modeloPorDefecto();
   const R = calcular(m);
-  ok(cerca(R.gob.tab.E.Mmax, 114.19, 0.05) && !R.gob.tab.geo5, 'el resultado auditado del CTE sigue en 114,19 kN·m/m');
+  /* 114,19 hasta la Auditoría VI; 114,01 con la integración exacta (GT4-01, GT4-02) */
+  ok(cerca(R.gob.tab.E.Mmax, 114.01, 0.05) && !R.gob.tab.geo5, 'el resultado del CTE sigue en 114,01 kN·m/m');
 }
 
 /* 8 · los listados de GEO5 5.2020 del usuario (27-10-2026), con δ = 0 y reducción 0,60:

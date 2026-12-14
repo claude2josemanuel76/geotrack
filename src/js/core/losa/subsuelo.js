@@ -190,18 +190,25 @@ export function balastoDeLosa(k30, B, L, cohesivo) {
    efectivas, con el peso bajo la base interpolado con el agua
    (F.16). Sin coeficientes de profundidad (F.1.1.1.1.3).
    ============================================================ */
-export function hundimientoLosa({ estratos, D, nf, B, L, eB = 0, eL = 0, V }) {
-  const Bs = Math.max(B - 2 * Math.abs(eB), 0.01), Ls = Math.max(L - 2 * Math.abs(eL), 0.01);
-  const b = Math.min(Bs, Ls), l = Math.max(Bs, Ls);
+export function hundimientoLosa({ estratos, D, nf, B, L, eB = 0, eL = 0, V, HB = 0, HL = 0 }) {
+  /* V01 (Auditoría VI): con la inclinación de la resultante (SE-C anejo F, los mismos factores que
+     las zapatas: iq = (1 − 0,7·HB/V)³·(1 − HL/V), iγ = (1 − HB/V)³·(1 − HL/V), ic de iq; sin drenaje,
+     ic = ½·(1 + √(1 − H/(A·cu)))). «B» es el lado corto: si al girar cambia, cambian las H. */
+  const Bs0 = Math.max(B - 2 * Math.abs(eB), 0.01), Ls0 = Math.max(L - 2 * Math.abs(eL), 0.01);
+  const giro = Ls0 < Bs0;
+  const b = Math.min(Bs0, Ls0), l = Math.max(Bs0, Ls0);
+  const Hb = Math.abs(giro ? HL : HB), Hl = Math.abs(giro ? HB : HL);
   const s = estratoA(estratos, D + 0.01);
   const sigma = V / (b * l);
+  const tB = V > 0 ? Hb / V : 0, tL = V > 0 ? Hl / V : 0;
   const casos = [];
   /* sin drenaje, si el estrato de apoyo es cohesivo */
   if (s.dr === 'coh' && +s.cu > 0) {
     const q0 = tensionPrevia(estratos, nf, D).total;
     const sc = 1 + 0.2 * b / l;
-    const qh = (2 + Math.PI) * +s.cu * sc + q0;
-    casos.push({ fase: 'CP', qh, q0, sc, und: true, FS: qh / sigma });
+    const ic = 0.5 * (1 + Math.sqrt(Math.max(1 - Math.hypot(Hb, Hl) / (b * l * +s.cu), 0)));
+    const qh = (2 + Math.PI) * +s.cu * sc * ic + q0;
+    casos.push({ fase: 'CP', qh, q0, sc, ic, und: true, FS: qh / sigma });
   }
   /* con drenaje */
   {
@@ -213,9 +220,11 @@ export function hundimientoLosa({ estratos, D, nf, B, L, eB = 0, eL = 0, V }) {
     const gSum = (+s.gs || +s.g) - GW, z = nf - D;                       // agua bajo la base
     const gamma = z <= 0 ? gSum : z >= b ? +s.g : gSum + (z / b) * (+s.g - gSum);
     const sc = 1 + 0.2 * b / l, sq = 1 + 1.5 * Math.tan(f) * b / l, sg = 1 - 0.3 * b / l;
-    const qh = c * Nc * sc + q0 * Nq * sq + 0.5 * b * gamma * Ng * sg;
-    casos.push({ fase: 'LP', qh, q0, gamma, Nq, Nc, Ng, sc, sq, sg, und: false, FS: qh / sigma });
+    const iq = Math.max(1 - 0.7 * tB, 0) ** 3 * Math.max(1 - tL, 0), ig = Math.max(1 - tB, 0) ** 3 * Math.max(1 - tL, 0);
+    const ic = Nq > 1 ? Math.max((iq * Nq - 1) / (Nq - 1), 0) : 1;
+    const qh = c * Nc * sc * ic + q0 * Nq * sq * iq + 0.5 * b * gamma * Ng * sg * ig;
+    casos.push({ fase: 'LP', qh, q0, gamma, Nq, Nc, Ng, sc, sq, sg, ic, iq, ig, und: false, FS: qh / sigma });
   }
   const peor = casos.reduce((a, c2) => (c2.FS < a.FS ? c2 : a));
-  return { ...peor, casos, Bs: b, Ls: l, sigma, estrato: s.n };
+  return { ...peor, casos, Bs: b, Ls: l, sigma, estrato: s.n, tB, tL };
 }
