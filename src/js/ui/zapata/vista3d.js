@@ -84,6 +84,6 @@ export function zapata3D(m, R, cam = camaraZapataInicial(), terreno = 'transpare
   ];
   const N = R && R.V && R.V.peor ? R.V.peor.r.N : null;
   if (N > 0) rotulos.push({ p: [0, 0, Hc + 0.3], t: `N = ${Math.round(N)} kN`, color: '#8a4b12' });
-  return escenaSVG(caras, C, { zoom: cam.zoom, px: cam.px, py: cam.py, defs, rotulos,
+  return escenaSVG(caras, C, { zoom: cam.zoom, px: cam.px, py: cam.py, defs, rotulos, pie: cam.informe ? '' : undefined,
     titulo: `Zapata ${d.corrida ? 'corrida' : 'aislada'} en perspectiva` + (terreno === 'oculto' ? '' : ' con el terreno') });
 }

@@ -20,6 +20,7 @@ import { plantaLosa, mapaLosa, planoArmadoLosa, corteLosa, dibujoVehiculo, trafi
 import { huellasDe, cargaTotal, galiboDe } from '../../core/losa/vehiculos.js';
 import { abajo } from '../../core/formato.js';
 import { nfDe } from '../../core/agua.js';
+import { losa3D, camaraLosaInicial } from './vista3d.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -181,6 +182,11 @@ function cargasYPlanta(R, m) {
     pts.map((p, i) => [`Pt${i + 1}`, f2(+p.x), f2(+p.y), f2(+p.D), f0(+p.K), +p.Radm > 0 ? f0(+p.Radm) : '—']), 'numerica');
   s += figura(() => plantaLosa(m, R.malla, { alto: 430 }), 1, 'Planta de la losa con la malla, los pilares, los muros, las zonas '
     + 'cargadas, las zonas de canto y los pilotes.');
+  /* 3.14.2: la perspectiva de la losa, como se ve en la vista inicial */
+  s += `<div class="junto"><h3>Perspectiva de la losa</h3>`
+     + figura(() => losa3D(m, R, { ...camaraLosaInicial(), informe: true }, 'transparente') || '', 2,
+              'Perspectiva de la losa a su profundidad, con los pilares, los muros y los pilotes, y el terreno por estratos en transparencia.')
+     + `</div>`;
   return s;
 }
 
@@ -277,7 +283,7 @@ function terreno(R, m) {
     ['Superficie despegada', `${f1(100 * R.despegue.CAR)} % en servicio · ${f1(100 * R.despegue.ELU)} % en ELU`],
   ]);
   s += figura(() => mapaLosa(m, R, R.C.CAR.campos.nodo.w, { factor: 1000, unidad: 'mm', rampa: 'azul', alto: 450,
-    titulo: 'Asientos (combinación característica)' }), 2, 'Asientos con las cargas de servicio.');
+    titulo: 'Asientos (combinación característica)' }), 3, 'Asientos con las cargas de servicio.');
   return s;
 }
 
@@ -325,9 +331,9 @@ function cortes(R, m) {
   pil.forEach((p, i) => { if ((+p.G || 0) + (+p.Q || 0) > (+pil[k].G || 0) + (+pil[k].Q || 0)) k = i; });
   const p = pil[k];
   let s = `<h2>Resultados · cortes por el pilar P${k + 1}</h2>`;
-  s += figura(() => corteLosa(m, R, corte(R, 'x', p.y), { alto: 470 }), 3, `Corte por y = ${f2(p.y)} m: asiento y presión `
+  s += figura(() => corteLosa(m, R, corte(R, 'x', p.y), { alto: 470 }), 4, `Corte por y = ${f2(p.y)} m: asiento y presión `
     + 'sobre el terreno en servicio, y momentos de cálculo.');
-  s += figura(() => corteLosa(m, R, corte(R, 'y', p.x), { alto: 470 }), 4, `Corte por x = ${f2(p.x)} m.`);
+  s += figura(() => corteLosa(m, R, corte(R, 'y', p.x), { alto: 470 }), 5, `Corte por x = ${f2(p.x)} m.`);
   return s;
 }
 
@@ -344,9 +350,9 @@ function momentos(R, m) {
      + (R.picos.length ? ` Para armar se toma bajo cada pilar y pilote el momento de su cara (EC2 5.3.2.2): `
        + R.picos.map(p => `${p.nombre} ${f0(p.pico)} → ${f0(p.cara)}`).join(' · ') + ' kN·m/m.' : '') + '</p>';
   s += figura(() => mapaLosa(m, R, n.mx, { unidad: 'kN·m/m', divergente: true, alto: 400, titulo: 'Momento mx (ELU)' }),
-              5, 'Momento mx de cálculo.');
+              6, 'Momento mx de cálculo.');
   s += figura(() => mapaLosa(m, R, n.my, { unidad: 'kN·m/m', divergente: true, alto: 400, titulo: 'Momento my (ELU)' }),
-              6, 'Momento my de cálculo.');
+              7, 'Momento my de cálculo.');
   return s;
 }
 
@@ -415,8 +421,8 @@ function refuerzos(R, m) {
 function plano(R, m) {
   let s = `<h2>Plano de armado</h2>`;
   const conRef = R.plano.zonas.length > 0;
-  s += figura(() => planoArmadoLosa(m, R, 'inf', { alto: 470, titulo: false }), 7, `Cara inferior: malla${conRef ? ' y refuerzos' : ''}.`);
-  s += figura(() => planoArmadoLosa(m, R, 'sup', { alto: 470, titulo: false }), 8, `Cara superior: malla${conRef ? ' y refuerzos' : ''}.`);
+  s += figura(() => planoArmadoLosa(m, R, 'inf', { alto: 470, titulo: false }), 8, `Cara inferior: malla${conRef ? ' y refuerzos' : ''}.`);
+  s += figura(() => planoArmadoLosa(m, R, 'sup', { alto: 470, titulo: false }), 9, `Cara superior: malla${conRef ? ' y refuerzos' : ''}.`);
   return s;
 }
 

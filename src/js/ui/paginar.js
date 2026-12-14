@@ -71,9 +71,12 @@ export function paginarInforme(informe) {
   if (!fluyen.length) return;
 
   /* el banco de medida: hojas con el ancho y las reglas de la impresión */
+  /* 3.14.2: el banco va junto a la nota, no al final del documento: así le valen las mismas
+     reglas de estilo que a la nota impresa (las de #lienzo cambiaban el alto de las figuras a
+     media hoja, que se medían más bajas de lo que se imprimían) */
   const banco = document.createElement('div');
   banco.className = 'informe paginando';
-  document.body.appendChild(banco);
+  (informe.parentNode || document.body).appendChild(banco);
   const LIMITE = mmAPx(ALTO_UTIL_MM, banco);
 
   const cabecera = fluyen[0].querySelector('.hoja-cab');

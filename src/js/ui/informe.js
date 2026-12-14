@@ -21,6 +21,7 @@ import { GW, DZ, motivoAlargada, explicaAlargada } from '../core/calculo.js';
 import { vistaEsfuerzos, leyesEsfuerzos } from './esfuerzos.js';
 import { circuloPantalla } from './circulo.js';
 import { vistaPlanta, seccionFoso, vistaFoso3D, CAMARA_FOSO0 } from './fosovista.js';
+import { vista3D } from './vista3d.js';
 import { nivelesFoso } from '../core/foso.js';
 import { dibujarSeccion } from './dibujo.js';
 import { k0Suelo, gammaSumergido } from '../core/suelos.js';
@@ -567,14 +568,28 @@ function graficos(R, m, F) {
   let s = '', n = 1;
   /* Foso: antes de la sección, la perspectiva de la vista inicial (picado sobre la esquina,
      con el cuarto de terreno de delante retirado), sin los textos de manejo. */
+  /* 3.14.2: también la pantalla corrida, con su vista inicial */
+  let juntas = false;
   if (F && F.ok) {
     let p3 = '';
     try { p3 = vistaFoso3D(F, m, { ...CAMARA_FOSO0, informe: true }); } catch { /* sin la figura */ }
     if (p3) {
+      juntas = true;
       s += `<div class="junto"><h3>Perspectiva del foso</h3>`
          + `<figure class="fig mitad">${p3}<figcaption>Fig. ${n++} · Perspectiva del recinto con el terreno cortado `
          + `por un cuarto: pared hincada, ${nivelesFoso(m.foso || {}).length > 1 ? 'niveles de arriostramiento' : 'viga de reparto'}`
          + `${(F.codales && F.codales.length) || (F.niveles || []).some(x => (x.codales || []).length) ? ' y codales' : ''}.</figcaption></figure>`;
+    }
+  } else if (R && R.gob) {
+    let p3 = '';
+    try { p3 = vista3D(R, { az: null, el: null, zoom: 1, px: 0, py: 0, informe: true }); } catch { /* sin la figura */ }
+    if (p3 && !/Calcula para ver/.test(p3)) {
+      juntas = true;
+      const disc = R.elemento === 'carril' && R.mejorCarril;
+      s += `<div class="junto"><h3>Perspectiva de la pantalla</h3>`
+         + `<figure class="fig mitad">${p3}<figcaption>Fig. ${n++} · Perspectiva de un tramo de la pantalla `
+         + `(${disc ? (R.mejorCarril.c.familia === 'perfil' ? 'perfiles hincados' : 'carriles hincados') : 'tablestacas'})`
+         + `${(R.inp.apoyos || []).length ? ' con sus apoyos' : ''}, en el terreno.</figcaption></figure>`;
     }
   }
   s += `<h3>Sección transversal</h3>`;
@@ -587,13 +602,12 @@ function graficos(R, m, F) {
     svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     try { dibujarSeccion(svg, m, R); fig = svg.outerHTML; } catch { fig = ''; }
   }
-  const juntas = !!(F && F.ok && s.includes('Perspectiva del foso'));
   s += `<figure class="fig${juntas ? ' mitad' : ''}">${fig}<figcaption>Fig. ${n++} · Sección transversal`
      + (F && F.ok ? ' del recinto, con las dos paredes, la viga de coronación y el codal.'
                   : ' con estratos, niveles freáticos, sobrecarga y apoyos.')
      + `</figcaption></figure>` + (juntas ? `</div>` : '');
-  /* En el foso, la perspectiva y la sección comparten hoja (las dos a media hoja) y los
-     esfuerzos pasan a la siguiente: así ninguna figura se parte entre páginas. */
+  /* La perspectiva y la sección comparten hoja (las dos a media hoja) y los esfuerzos pasan
+     a la siguiente: así ninguna figura se parte entre páginas. */
   const paginas = [];
   if (juntas) { paginas.push(s); s = ''; }
 

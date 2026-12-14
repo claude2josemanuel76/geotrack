@@ -14,6 +14,7 @@ import { textoBarras } from '../../core/muro/seccion.js';
 import { seccionZapata, plantaZapata, armadoZapata, casoPesimo } from './dibujos.js';
 import { abajo } from '../../core/formato.js';
 import { nfDe } from '../../core/agua.js';
+import { zapata3D, camaraZapataInicial } from './vista3d.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -102,6 +103,11 @@ function terrenoYCargas(R, m) {
      + `sentido de los ejes, actúan en la cara superior y dan en la base un momento H·h. Sobre la base actúan además el peso `
      + `de la zapata (${f1(R.V.P.Wz)} kN${u}) y el del relleno (${f1(R.V.P.Wr)} kN${u})`
      + (R.V.P.U > 0 ? `, y la subpresión (${f1(R.V.P.U)} kN${u})` : '') + '.</p>';
+  /* 3.14.2: la perspectiva de la zapata, como se ve en la vista inicial */
+  s += `<div class="junto"><h3>Perspectiva de la zapata</h3>`
+     + figura(() => zapata3D(m, R, { ...camaraZapataInicial(), informe: true }, 'transparente') || '', 1,
+              `Perspectiva de la zapata ${R.dims.corrida ? 'corrida' : 'aislada'} a su profundidad, con el terreno por estratos en transparencia.`)
+     + `</div>`;
   return s;
 }
 
@@ -109,7 +115,7 @@ function terrenoYCargas(R, m) {
 function capacidad(R, m) {
   const { EX, dims: d } = R;
   let s = `<h2>Capacidad portante</h2>`;
-  s += figura(() => seccionZapata(m, R, { alto: 430 }), 1,
+  s += figura(() => seccionZapata(m, R, { alto: 430 }), 2,
     'Sección por el eje x con el terreno, la zapata, las tensiones de contacto del caso pésimo y la profundidad de influencia del asiento.');
   const u = d.corrida ? '/m' : '';
   s += tabla(['Caso', `V (kN${u})`, 'eB (m)', 'eL (m)', 'σmed (kPa)', 'σmáx (kPa)', 'Contacto', m.cimiento.modo === 'admisible' ? 'Uso' : 'FS hund.',
@@ -159,7 +165,7 @@ function asiento(R, m) {
   if (!R.as) return '';
   const { EX } = R;
   let s = `<h2>Asiento y giro</h2>`;
-  s += figura(() => plantaZapata(m, R, { alto: 400 }), 2,
+  s += figura(() => plantaZapata(m, R, { alto: 400 }), 3,
     'Planta con las tensiones de contacto del caso pésimo, el área equivalente, la resultante y los asientos.');
   s += tabla(['Punto', 'x (m)', 'y (m)', 'Asiento (mm)'],
     R.as.puntos.map(p => [p.nombre, f2(p.x), f2(p.y), f1(p.s * 1000)]), 'numerica');
@@ -203,7 +209,7 @@ function armado(R, m) {
       ['Cara del pilar', `vEd,0 = ${f2(p.vEd0)} MPa frente a vRd,máx = ${f2(p.vRdMax)} MPa`],
     ]);
   }
-  s += figura(() => armadoZapata(m, R, { alto: 430 }), 3, 'Plano de armado: sección por el eje x y parrilla inferior en planta.');
+  s += figura(() => armadoZapata(m, R, { alto: 430 }), 4, 'Plano de armado: sección por el eje x y parrilla inferior en planta.');
   return s;
 }
 

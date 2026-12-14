@@ -17,6 +17,7 @@ import { seccionZapata, plantaZapata, armadoZapata } from '../ui/zapata/dibujos.
 import { informeZapata } from '../ui/zapata/informe.js';
 import { zapata3D, camaraZapataInicial } from '../ui/zapata/vista3d.js';
 import { montarOrbitaLibre, selectorTerreno } from '../ui/escena3d.js';
+import { paginarInforme } from '../ui/paginar.js';
 import { S, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, ayuda, seccion, cuerpo,
          comprobaciones, dato, aviso, marcarSucio, pintarPaso, alCambiar, hacerCalculo, campoLogo } from '../ui/comun.js';
 import { tablaEstratos } from '../ui/estratos.js';
@@ -302,7 +303,7 @@ function pintarVista(c) {
   c.style.cursor = ''; c.style.touchAction = '';
   const R = S.R && S.R.V ? S.R : null;
   if (S.vista === '3d') { pintar3D(c); return; }
-  if (S.vista === 'informe') { c.innerHTML = informeZapata(R, S.m, S.version); return; }
+  if (S.vista === 'informe') { c.innerHTML = informeZapata(R, S.m, S.version); paginarInforme(c.querySelector('.informe')); return; }
   const Rv = S.caducado ? null : R;
   if (S.vista === 'seccion') c.innerHTML = seccionZapata(S.m, Rv);
   else if (S.vista === 'planta') c.innerHTML = plantaZapata(S.m, Rv);

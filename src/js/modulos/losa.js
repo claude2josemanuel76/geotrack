@@ -18,6 +18,9 @@ import { plantaLosa, mapaLosa, planoArmadoLosa, corteLosa, seccionLosa, dibujoVe
 import { GRUPOS_VEHICULO, vehiculoNuevo, copiaVehiculo, cargaTotal } from '../core/losa/vehiculos.js';
 import { corte, cortesPropuestos } from '../core/losa/cortes.js';
 import { informeLosa } from '../ui/losa/informe.js';
+import { losa3D, camaraLosaInicial } from '../ui/losa/vista3d.js';
+import { montarOrbitaLibre, selectorTerreno } from '../ui/escena3d.js';
+import { paginarInforme } from '../ui/paginar.js';
 import { S, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, ayuda, seccion, cuerpo,
          comprobaciones, dato, aviso, marcarSucio, pintarPaso, alCambiar, campoLogo } from '../ui/comun.js';
 import { tablaEstratos } from '../ui/estratos.js';
@@ -667,6 +670,7 @@ function resumen(c, cab, pares) {
 const VISTAS = [
   { id: 'planta',    t: 'Planta' },
   { id: 'seccion',   t: 'Sección transversal' },
+  { id: '3d',        t: 'Perspectiva 3D' },
   { id: 'asientos',  t: 'Asientos' },
   { id: 'momentos',  t: 'Momentos' },
   { id: 'presiones', t: 'Presiones' },
@@ -685,10 +689,24 @@ function selector(opciones, actual, atributo) {
     `<button type="button" data-${atributo}="${id}" class="${id === actual ? 'activo' : ''}">${t}</button>`).join('')}</div>`;
 }
 
+/* la perspectiva (3.14.2): su punto de vista y cómo se ve el terreno */
+const cam3D = camaraLosaInicial();
+let terreno3D = 'transparente';
+const en3D = () => !!S.mod && S.mod.id === 'losa' && S.vista === '3d';
+function pintar3D(c) {
+  const R = S.R && S.R.malla && !S.caducado ? S.R : null;
+  const svg = losa3D(S.m, R, cam3D, terreno3D);
+  if (!svg) { c.innerHTML = vacio('Faltan las dimensiones de la losa.'); return; }
+  c.innerHTML = `<div class="esfuerzos">${selectorTerreno(terreno3D)}${svg}</div>`;
+  c.style.cursor = 'grab'; c.style.touchAction = 'none';
+  c.querySelectorAll('[data-terreno]').forEach(b => { b.onclick = () => { terreno3D = b.dataset.terreno; pintar3D(c); }; });
+}
+
 function pintarVista(c) {
   c.style.cursor = ''; c.style.touchAction = '';
+  if (S.vista === '3d') { pintar3D(c); return; }
   const R = S.R && S.R.malla ? S.R : null;
-  if (S.vista === 'informe') { c.innerHTML = informeLosa(R, S.m, S.version); return; }
+  if (S.vista === 'informe') { c.innerHTML = informeLosa(R, S.m, S.version); paginarInforme(c.querySelector('.informe')); return; }
   if (S.vista === 'planta') {
     let malla = null;
     try { malla = R && !S.caducado ? R.malla : generarMalla(plantaDe(S.m.geom), S.m.cargas, { pilotes: S.m.subsuelo.pilotes || [] }); } catch { malla = null; }
@@ -889,6 +907,8 @@ export default {
   calculoLargo: m => m.geom.canto === 'calcular' || !!(m.trafico && m.trafico.activo && (m.trafico.vehiculos || []).length),
   pintarVista,
   pintarResultados,
+  montarOrbita: () => montarOrbitaLibre({ activa: en3D, camara: () => cam3D, inicial: camaraLosaInicial,
+    repintar: () => pintar3D(document.querySelector('#lienzoContenido')) }),
   trasCalcular: () => { if (S.paso === 'subsuelo' || S.paso === 'trafico') pintarPaso(); },
   /* el nivel freático del estudio, medido desde la superficie */
   aplicarFreatico(f) {

@@ -21,6 +21,7 @@ import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida, fuerzasMuroSV
 import { informeMuro } from '../ui/muro/informe.js';
 import { muro3D, camaraMuroInicial } from '../ui/muro/vista3d.js';
 import { montarOrbitaLibre, selectorTerreno } from '../ui/escena3d.js';
+import { paginarInforme } from '../ui/paginar.js';
 import { S, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, ayuda, seccion, cuerpo,
          comprobaciones, dato, aviso, marcarSucio, pintarPaso, hacerCalculo, campoLogo } from '../ui/comun.js';
 import { tablaEstratos } from '../ui/estratos.js';
@@ -497,6 +498,7 @@ function pintarVista(c) {
   if (S.vista === '3d') { pintar3D(c); return; }
   if (S.vista === 'informe') {
     c.innerHTML = informeMuro(R, S.m, S.version);
+    paginarInforme(c.querySelector('.informe'));   // 3.14.2: hojas llenas, como en las pantallas
   } else if (S.vista === 'estabilidad') {
     if (!R || !R.V) { c.innerHTML = vacio('Calcula el muro para ver sus fuerzas y su estabilidad global.'); return; }
     if (!R.glob) laminaEstabilidad = 'fuerzas';

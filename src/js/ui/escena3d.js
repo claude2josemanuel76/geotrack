@@ -159,8 +159,9 @@ export function escenaSVG(caras, C, o = {}) {
        + ` text-anchor="${r.anc || 'middle'}" stroke="#ffffff" stroke-width="3" paint-order="stroke">${esct(r.t)}</text>`;
   });
   if (o.titulo) s += `<text x="${mg.izq}" y="26" font-size="12.5" font-weight="700" fill="#1e3a32">${esct(o.titulo)}</text>`;
-  s += `<text x="${W - 12}" y="${HS - 12}" font-size="10" fill="#7b8694" text-anchor="end">`
-     + `${esct(o.pie || 'Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · doble clic para volver')}</text>`;
+  /* en la nota de cálculo (pie: '') no van las instrucciones de manejo */
+  const pie = o.pie ?? 'Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · doble clic para volver';
+  if (pie) s += `<text x="${W - 12}" y="${HS - 12}" font-size="10" fill="#7b8694" text-anchor="end">${esct(pie)}</text>`;
   return s + '</svg>';
 }
 

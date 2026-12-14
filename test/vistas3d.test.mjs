@@ -6,6 +6,7 @@ import { camaraOrbita, prismaSeccion, caja, entreCotas, escenaSVG } from '../src
 import { muro3D, contornoMuro, camaraMuroInicial } from '../src/js/ui/muro/vista3d.js';
 import { zapata3D } from '../src/js/ui/zapata/vista3d.js';
 import { seccionLosa } from '../src/js/ui/losa/dibujos.js';
+import { losa3D, camaraLosaInicial } from '../src/js/ui/losa/vista3d.js';
 import * as Muro from '../src/js/core/muro/modelo.js';
 import { calcularMuro } from '../src/js/core/muro/calculo.js';
 import * as Zap from '../src/js/core/zapata/modelo.js';
@@ -82,6 +83,31 @@ console.log('HINCA Suite · vistas 3D y sección de losas\n');
   const R = calcularLosa(m);
   const s1 = seccionLosa(m, R, k);
   ok(s1.includes('Inferior:') && s1.includes('Superior:'), 'con cálculo: las mallas de las dos caras en la leyenda');
+}
+
+/* 5 · la losa en perspectiva (3.14.2): rectangular y en L con hueco, foso de ascensor, muro y pilotes */
+{
+  const m = Losa.modeloPorDefecto();
+  const t = losa3D(m, null), o = losa3D(m, null, camaraLosaInicial(), 'opaco'), s = losa3D(m, null, camaraLosaInicial(), 'oculto');
+  ok(t && o && s && caras(t) > caras(s) && caras(o) > caras(s) && t.includes('Arrastra'), 'rectangular: con el terreno transparente, opaco y sin terreno; con las instrucciones de manejo');
+  const inf = losa3D(m, null, { ...camaraLosaInicial(), informe: true });
+  ok(inf && !inf.includes('Arrastra'), 'en la nota de cálculo, sin las instrucciones de manejo');
+  const mL = Losa.modeloPorDefecto();
+  Object.assign(mL.geom, { forma: 'L', a: 5, b: 4, lado: 'ne', huecos: [{ x: 3, y: 5, bx: 1.5, by: 1.2 }], zonas: [{ x: 10, y: 2.5, bx: 2.4, by: 2.4, h: 1.4 }] });
+  mL.cargas.lineas = [{ x0: 0.5, y0: 0.5, x1: 8, y1: 0.5, G: 30, Q: 10, t: 0.3, hw: 3 }];
+  mL.subsuelo.pilotes = [{ x: 2, y: 2, D: 0.6, K: 150, Radm: 0 }];
+  const sl = losa3D(mL, null, camaraLosaInicial(), 'oculto'), sr = losa3D({ ...m, cargas: { ...m.cargas, pilares: [] } }, null, camaraLosaInicial(), 'oculto');
+  ok(sl && sl.startsWith('<svg') && caras(sl) > caras(sr), 'en L con hueco, foso, muro y pilote: más caras que la rectangular sin pilares');
+  ok(losa3D(m, null, { az: 3.5, el: -0.3, zoom: 2 }), 'cualquier punto de vista, también por debajo');
+  ok(losa3D({ ...m, geom: { ...m.geom, h: 0 } }, null) === null, 'sin canto no se dibuja');
+}
+
+/* 6 · en la nota de cálculo de muros y zapatas, sin las instrucciones de manejo */
+{
+  const mm = Muro.modeloPorDefecto(), Rm = calcularMuro(mm);
+  ok(!muro3D(mm, Rm.G, { ...camaraMuroInicial(), informe: true }).includes('Arrastra') && muro3D(mm, Rm.G).includes('Arrastra'), 'muro: sin manejo en la nota, con él en la vista');
+  const mz = Zap.modeloPorDefecto(), Rz = calcularZapata(mz);
+  ok(!zapata3D(mz, Rz, { az: 0.7, el: 0.42, zoom: 1, informe: true }).includes('Arrastra'), 'zapata: sin manejo en la nota');
 }
 
 console.log(`${total - fallos}/${total} comprobaciones correctas`);

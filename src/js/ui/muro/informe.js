@@ -26,6 +26,7 @@ import { seccionMuro, planoArmado, esfuerzosMuro, verticalCorrida, momentoResist
          fuerzasMuroSVG, circuloMuroSVG } from './dibujos.js';
 import { abajo, textoFS, veredictoLinea } from '../../core/formato.js';
 import { nfDe } from '../../core/agua.js';
+import { muro3D, camaraMuroInicial } from './vista3d.js';
 
 const f1 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(1).replace('.', ','));
 const f2 = x => (x === null || x === undefined || !isFinite(x) ? '—' : x.toFixed(2).replace('.', ','));
@@ -220,6 +221,10 @@ function datosMuro(R, m) {
     ...(+k.Hc ? [['Fuerza horizontal en coronación', f1(+k.Hc) + ' kN/m', 'variable']] : []),
     ...(+k.Mc ? [['Momento en coronación', f1(+k.Mc) + ' kN·m/m', 'variable']] : []),
   ]);
+  /* 3.14.2: la perspectiva del muro, como se ve en la vista inicial */
+  s += `<div class="junto"><h3>Perspectiva del muro</h3>`
+     + figura(() => muro3D(m, R.G, { ...camaraMuroInicial(), informe: true }, 'transparente'), 1,
+              'Perspectiva de un tramo del muro, con el terreno por estratos en transparencia.') + `</div>`;
   return s;
 }
 
@@ -248,7 +253,7 @@ function optimizacion(D) {
 function fuerzas(R, m) {
   const { G, V } = R;
   let s = `<h2>Resultados del análisis</h2>`;
-  s += figura(() => seccionMuro(m, G, R), 1,
+  s += figura(() => seccionMuro(m, G, R), 2,
     'Sección del muro con los estratos, el agua y las cargas; empuje sobre el trasdós virtual y tensiones bajo la zapata.');
   if (R.dims) {
     s += R.dims.ok
@@ -400,11 +405,11 @@ function estabilidad(R, m) {
    ============================================================ */
 function figurasEstabilidad(R, m) {
   let s = `<h2>Equilibrio y estabilidad global</h2>`;
-  s += figura(() => fuerzasMuroSVG(m, R, { alto: 470 }), 2,
+  s += figura(() => fuerzasMuroSVG(m, R, { alto: 470 }), 3,
     'Fuerzas sobre el muro (kN/m) y su resultante en la base, con la excentricidad respecto del centro'
     + (R.V.desliz.diente ? '; en trazos, la superficie de deslizamiento con diente (CTE DB SE-C, figura 6.15).' : '.'));
   if (R.glob) {
-    s += figura(() => circuloMuroSVG(m, R, { alto: 470 }), 3,
+    s += figura(() => circuloMuroSVG(m, R, { alto: 470 }), 4,
       `Círculo pésimo de la estabilidad global (Bishop simplificado), FS = ${abajo(R.glob.FS)}.`);
   }
   return s;
@@ -464,7 +469,7 @@ function alzado(R, m) {
     ['Solape de las esperas', `${f0(Az.solape)} mm`],
   ]);
 
-  s += figura(() => esfuerzosMuro(m, R, { alto: 470 }), R.glob ? 4 : 3,
+  s += figura(() => esfuerzosMuro(m, R, { alto: 470 }), R.glob ? 5 : 4,
     'Empuje, momento y cortante de cálculo en el alzado, con el momento resistente de la armadura dispuesta; '
     + 'tensiones bajo la zapata en estado límite último.');
   return s;
@@ -498,7 +503,7 @@ function zapata(R, m) {
      + `${f0(mat.recZ)} mm de recubrimiento. Cuantía geométrica mínima de ${f1(1000 * cm.zapataCara)} ‰ en cada `
      + `cara y dirección; el reparto, además, con la quinta parte de la armadura principal.</p>`;
 
-  s += figura(() => planoArmado(m, R, { alto: 470 }), R.glob ? 5 : 4, 'Plano de armado de la sección tipo.');
+  s += figura(() => planoArmado(m, R, { alto: 470 }), R.glob ? 6 : 5, 'Plano de armado de la sección tipo.');
   return s;
 }
 

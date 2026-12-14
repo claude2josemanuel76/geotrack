@@ -584,12 +584,14 @@ export function vista3D(R, cam = {}) {
           + (tipo.startsWith('Sombrero')
              ? ` · cara ancha hacia ${orient === 'trasdos' ? 'el terreno' : 'la excavación'}` : ''))
      + `</text>`;
-  s += `<text x="12" y="${HS - 8}" font-size="9" fill="#66716B">`
-     + `Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · `
-     + `doble clic para la vista inicial.`
-     + (esCarril ? ' Entre ' + nomEl + 'es no se entiba: el terreno salva el vano por arqueo.' : '')
+  /* en la nota de cálculo (cam.informe) no van las instrucciones de manejo ni el ángulo */
+  const pieArqueo = esCarril ? 'Entre ' + nomEl + 'es no se entiba: el terreno salva el vano por arqueo.' : '';
+  if (!cam.informe || pieArqueo) s += `<text x="12" y="${HS - 8}" font-size="9" fill="#66716B">`
+     + (cam.informe ? '' : `Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · `
+     + `doble clic para la vista inicial. `)
+     + pieArqueo
      + `</text>`;
-  s += `<text x="${W - 12}" y="${HS - 8}" font-size="9" fill="#9aa6b4" text-anchor="end">`
+  if (!cam.informe) s += `<text x="${W - 12}" y="${HS - 8}" font-size="9" fill="#9aa6b4" text-anchor="end">`
      + `giro ${Math.round(az * 180 / Math.PI)}° · picado ${Math.round(C.el * 180 / Math.PI)}°`
      + (Math.abs(zoom - 1) > 0.02 ? ' · ×' + zoom.toFixed(2).replace('.', ',') : '')
      + `</text>`;

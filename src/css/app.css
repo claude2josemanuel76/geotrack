@@ -494,7 +494,8 @@ figure.fig { margin: 6px 0 10px; }
 figure.fig svg { width: 100%; height: auto; border: .7px solid var(--borde-suave); }
 figure.fig { break-inside: avoid; page-break-inside: avoid; }
 /* dos figuras en la misma hoja (perspectiva y sección del foso) */
-figure.fig.mitad svg { height: 104mm; width: auto; max-width: 100%; display: block; margin: 0 auto; }
+/* 3.14.2: con #lienzo delante, para que la regla «#lienzo svg» (alto 100 %) no la anule al imprimir */
+#lienzo figure.fig.mitad svg, figure.fig.mitad svg { height: 104mm; width: auto; max-width: 100%; display: block; margin: 0 auto; }
 /* paginación de la nota (ui/paginar.js): el banco de medida tiene el ancho y las
    reglas de la impresión (A4 menos los márgenes del @page) */
 .informe.paginando {
