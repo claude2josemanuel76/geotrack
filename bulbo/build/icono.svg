@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 120 120">
+  <!-- GeoTrack Bulbo: corte del terreno con tres estratos, la pantalla a la
+       izquierda, el tendón inclinado y el bulbo de lechada con las flechas del
+       rozamiento con el terreno. Fuera del círculo, transparente. -->
+  <defs>
+    <clipPath id="c"><circle cx="60" cy="60" r="56"/></clipPath>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="#e8eef5"/>
+  <g clip-path="url(#c)">
+    <rect x="0" y="0" width="120" height="34" fill="#e8eef5"/>
+    <rect x="0" y="34" width="120" height="24" fill="#e3c68d"/>
+    <rect x="0" y="58" width="120" height="26" fill="#c79a55"/>
+    <rect x="0" y="84" width="120" height="40" fill="#9b7442"/>
+    <line x1="0" y1="34" x2="120" y2="34" stroke="#1f3a5f" stroke-width="2"/>
+    <!-- excavación y pantalla -->
+    <rect x="0" y="34" width="22" height="44" fill="#f6f1e6"/>
+    <line x1="23" y1="24" x2="23" y2="96" stroke="#2b3b4d" stroke-width="4.5" stroke-linecap="round"/>
+    <rect x="17.5" y="41" width="7" height="8" rx="1" fill="#2b3b4d"/>
+    <!-- tendón -->
+    <line x1="24" y1="45" x2="62" y2="64" stroke="#f08a24" stroke-width="3" stroke-linecap="round"/>
+    <!-- bulbo -->
+    <g transform="rotate(26.6 83 74.5)">
+      <rect x="57" y="65.5" width="52" height="18" rx="9" fill="#d5dbe2" stroke="#1f3a5f" stroke-width="2.4"/>
+      <line x1="58" y1="74.5" x2="104" y2="74.5" stroke="#f08a24" stroke-width="2.4" stroke-linecap="round"/>
+      <!-- rozamiento: flechas a lo largo del contacto -->
+      <g stroke="#1f3a5f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M70 60 h-9 m3 -3 l-3 3 l3 3"/>
+        <path d="M90 60 h-9 m3 -3 l-3 3 l3 3"/>
+        <path d="M70 89 h-9 m3 -3 l-3 3 l3 3"/>
+        <path d="M90 89 h-9 m3 -3 l-3 3 l3 3"/>
+      </g>
+    </g>
+  </g>
+  <circle cx="60" cy="60" r="56" fill="none" stroke="#1f3a5f" stroke-width="2.5"/>
+</svg>
