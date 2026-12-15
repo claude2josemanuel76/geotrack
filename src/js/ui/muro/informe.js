@@ -571,6 +571,6 @@ function verificaciones(R, m, version) {
      + `geotécnico, del que deben salir los parámetros del terreno. No se consideran el sismo, las fases de `
      + `construcción, los asientos ni la socavación delante del muro. El drenaje del trasdós, las juntas y los `
      + `detalles de armado deben definirse en el proyecto.</p>`;
-  if (version) s += `<p class="nota">GeoTrack ${esc(version)} · Muros de hormigón en voladizo.</p>`;
+  if (version) s += `<p class="nota">Versión del cálculo ${esc(version)} · Muros de hormigón en voladizo.</p>`;
   return s;
 }

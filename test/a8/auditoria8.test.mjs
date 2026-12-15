@@ -48,7 +48,7 @@ for (const completo of [false, true]) {
 /* VIII-03 · en producción el cortante de la viga no se comprueba y se dice; en Pruebas, A3 no cumple */
 { const n = pantalla('A3', false), p = pantalla('A3', true);
   const fila = n.R.dic.R.find(t => t.c.startsWith('Viga de atado'));
-  ok(!n.x.cortanteComprobado && /cortante no comprobado/.test(fila.e) && /no se comprueba en esta versión/.test(fila.n), 'VIII-03', 'producción: la limitación se declara en la comprobación');
+  ok(!n.x.cortanteComprobado && /cortante no comprobado/.test(fila.e) && /no se comprueba: la viga queda comprobada solo a flexión/.test(fila.n), 'VIII-03', 'producción: la limitación se declara en la comprobación');
   ok(!p.R.atado.cumple && p.x.cortante && p.x.cortante.usoV > 1, 'VIII-03', `Pruebas: A3 no cumple a cortante (uso ${p.x.cortante.usoV.toFixed(3)})`);
   /* VIII-06 · el cortante escrito es el comprobado */
   ok(cerca(p.x.V, p.x.Vapoyo, 1e-12) && cerca(p.x.cortante.VEd, p.x.V, 1e-9), 'VIII-06', `V ${p.x.V.toFixed(2)} = VEd comprobado`); }

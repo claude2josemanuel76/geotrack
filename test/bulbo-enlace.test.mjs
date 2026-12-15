@@ -37,13 +37,15 @@ E.aplicarEnlaceBulbo(m.estratos, lec);
 const R3 = C.calcular(m), t3 = R3.tirantes.lista[0];
 ok(t3.tauOrigen === 'bulbo' && cerca(t3.tau, lec.cambios[0].tau, 1e-6) && cerca(t3.Rd, Math.PI * t3.dp / 1000 * t3.Lb * aAdm * 1000, 1e-2), ID,
   `arrancamiento ${t3.Rd.toFixed(2)} kN = π·D·Lb·a_adm de la Guía (bulbo ${t.Lb.toFixed(3)} → ${t3.Lb.toFixed(3)} m)`);
-ok(R3.dic.R.find(x => /Arrancamiento del tirante 1/.test(x.c)).n.includes('GeoTrack Bulbo'), ID, 'la comprobación dice de dónde sale τ');
+ok(R3.dic.R.find(x => /Arrancamiento del tirante 1/.test(x.c)).n.includes('Guía de anclajes de la DGC'), ID, 'la comprobación dice de dónde sale τ');
+ok(!R3.dic.R.some(x => /GeoTrack/i.test((x.n || '') + (x.e || '') + (x.c || '') + ((x.traza && x.traza.ref) || ''))), ID, 'ninguna comprobación cita GeoTrack (3.19.1)');
 if (I) {
   class Svg { constructor(t) { this.tag = t; this.children = []; this.textContent = ''; } setAttribute() {} appendChild(n) { this.children.push(n); return n; }
     get outerHTML() { return '<' + this.tag + '>' + this.textContent + this.children.map(n => n.outerHTML).join('') + '</' + this.tag + '>'; } }
   globalThis.document = globalThis.document || { createElementNS: (ns, t) => new Svg(t) };
   const html = I.generarInforme(R3, m, '3.19.0');
-  ok(/viene de GeoTrack Bulbo/.test(html) && /Estratos con la adherencia de GeoTrack Bulbo/.test(html), ID, 'la nota cita GeoTrack Bulbo y la Guía de la DGC');
+  ok(/adherencia admisible de la Guía para el/.test(html) && /Estratos con la adherencia de la Guía de anclajes de la DGC/.test(html), ID, 'la nota cita la Guía de la DGC');
+  ok(!/GeoTrack/i.test(html), ID, 'la nota no cita GeoTrack, GeoTrack Pruebas ni GeoTrack Bulbo (3.19.1)');
 }
 /* 3 · se guarda y se reabre con el proyecto */
 { const m4 = PM.migrar(leerProyecto(JSON.stringify(m)).datos), t4 = C.calcular(m4).tirantes.lista[0];
@@ -51,7 +53,7 @@ if (I) {
 /* 4 · si el estrato cambia, la adherencia traída deja de valer y se avisa */
 { const m5 = PM.migrar(leerProyecto(JSON.stringify(m)).datos); m5.estratos[0].N = 15;
   const t5 = C.calcular(m5).tirantes.lista[0];
-  ok(t5.tauOrigen === 'estimado' && cerca(t5.tau, A.tauLimite({ dr: 'gran', N: 15 }), 1e-9) && t5.avisos.some(x => /ha cambiado desde que se trajo/.test(x)), ID, 'estrato cambiado: vuelve el presuntivo, con aviso');
+  ok(t5.tauOrigen === 'estimado' && cerca(t5.tau, A.tauLimite({ dr: 'gran', N: 15 }), 1e-9) && t5.avisos.some(x => /ha cambiado desde que se calculó/.test(x)), ID, 'estrato cambiado: vuelve el presuntivo, con aviso');
   const l5 = E.leerEnlaceBulbo(conEnlace(doc, aAdm), m5.estratos);
   ok(!l5.cambios.length && l5.avisos.some(x => /ha cambiado desde que se exportó/.test(x)), ID, 'un .bulbo de un estrato que ya cambió no se aplica'); }
 /* 5 · el τ impuesto sigue mandando; quitar el enlace */

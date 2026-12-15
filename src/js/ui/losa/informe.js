@@ -450,7 +450,7 @@ function verificaciones(R, m, version) {
      + `estudio geotécnico, del que deben salir los parámetros del terreno. Placa delgada, con zonas de canto distinto; no se `
      + `consideran el sismo, las fases de construcción ni la interacción con la estructura, salvo la rigidez de los muros `
      + `que se indican.</p>`;
-  if (version) s += `<p class="nota">GeoTrack ${esc(version)} · Losas de cimentación.</p>`;
+  if (version) s += `<p class="nota">Versión del cálculo ${esc(version)} · Losas de cimentación.</p>`;
   hojas.push(s);
   return hojas;
 }

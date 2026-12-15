@@ -485,14 +485,14 @@ function tirantes(R) {
   /* enlace con GeoTrack Bulbo: los estratos con su adherencia de la Guía de la DGC */
   const conBulbo = (R.estratosCar || R.estratos || []).filter(L => +L.tauBulbo > 0 && L.tauBulboHuella === huellaEstrato(L));
   s += `<p class="nota">${manual ? `El rozamiento unitario del bulbo (τ = ${f0(T.lista[0].tau)} kPa) es un dato del proyecto, `
-      + `impuesto por el usuario; GeoTrack no lo ha deducido del terreno.`
-    : deBulbo ? `El rozamiento unitario del bulbo viene de GeoTrack Bulbo: la adherencia admisible de la Guía para el
+      + `impuesto por el usuario; no se ha deducido del terreno.`
+    : deBulbo ? `El rozamiento unitario del bulbo es la adherencia admisible de la Guía para el
     diseño y la ejecución de anclajes al terreno en obras de carretera (DGC, 2001), apartado 3.2.2.2, por el F3 del
     anclaje (τ = a<sub>adm</sub>·F3), que aquí se vuelve a minorar con el mismo F<sub>R</sub>.`
     : estimado ? `El rozamiento unitario del bulbo es un valor estimado, deducido del
     golpeo o de la resistencia sin drenaje del estrato.`
-    : 'El rozamiento unitario del bulbo es, en cada tirante, el dato del proyecto, el de GeoTrack Bulbo o el estimado del terreno.'}${conBulbo.length && !manual
-      ? ' Estratos con la adherencia de GeoTrack Bulbo: ' + conBulbo.map(L => esc(L.n) + ' (τ = ' + f0(L.tauBulbo) + ' kPa' + (L.tauBulboOrigen ? ', ' + esc(L.tauBulboOrigen) : '') + ')').join('; ') + '.' : ''} La longitud definitiva se fija con los
+    : 'El rozamiento unitario del bulbo es, en cada tirante, el dato del proyecto, el de la Guía de anclajes de la DGC o el estimado del terreno.'}${conBulbo.length && !manual
+      ? ' Estratos con la adherencia de la Guía de anclajes de la DGC: ' + conBulbo.map(L => esc(L.n) + ' (τ = ' + f0(L.tauBulbo) + ' kPa)').join('; ') + '.' : ''} La longitud definitiva se fija con los
     ensayos de idoneidad y de aceptación de UNE-EN 1537: ningún tirante se da por bueno sin
     tirar de él. La componente vertical se ha incluido en el equilibrio vertical de la
     pantalla.</p>`;
@@ -541,7 +541,7 @@ function atado(R) {
     toman el mayor momento de apoyos, vanos y arranque de los vuelos, y el mayor cortante, en
     envolvente con el tramo interior (q·s²/10, q·s²/14 y 0,6·q·s), por si la viga tiene empalmes. Sin
     longitud de pantalla se usa el tramo interior, q·s²/10, que no vale para los extremos.${utiles.some(x => !x.cortanteComprobado)
-    ? ' En esta versión el cortante de la viga no se comprueba (sí en GeoTrack Pruebas): queda comprobada solo a flexión.' : ''} El empuje es horizontal, así que flecta en el plano horizontal y se tumba con el
+    ? ' El cortante de la viga no se comprueba: queda comprobada solo a flexión.' : ''} El empuje es horizontal, así que flecta en el plano horizontal y se tumba con el
     alma horizontal para hacerlo sobre su eje fuerte, que es lo que aprovecha toda su
     inercia.</p>`;
   if (utiles.some(x => x.pareja)) s += `<p class="nota">Con tirantes la viga son dos perfiles iguales, uno

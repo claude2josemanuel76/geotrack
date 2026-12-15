@@ -261,6 +261,6 @@ function verificaciones(R, m, version) {
   s += `<h3>Alcance</h3><p class="nota">Herramienta de predimensionamiento y comprobación. No sustituye al proyecto ni al estudio `
      + `geotécnico, del que deben salir los parámetros del terreno. No se consideran el sismo, las zapatas vecinas, los taludes `
      + `próximos ni la armadura superior. El módulo de zapatas está en pruebas: sus resultados deben contrastarse antes de usarlos en un proyecto.</p>`;
-  if (version) s += `<p class="nota">GeoTrack ${esc(version)} · Zapatas (en pruebas).</p>`;
+  if (version) s += `<p class="nota">Versión del cálculo ${esc(version)} · Zapatas (en pruebas).</p>`;
   return s;
 }

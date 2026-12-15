@@ -1479,14 +1479,14 @@ export function dictamen(R) {
         v: x.viga.nom + (x.pareja ? ' (hueco ' + x.hueco + ' mm)' : '') + ' · σ = ' + tS + ' frente a ' + tSa + ' MPa'
           + (cv ? ' · VEd = ' + f1(cv.VEd) + ' frente a Vb,Rd = ' + f1(cv.VRd) + ' kN'
             + (cv.usoMV > 0 ? ' · flexión con el alma reducida ' + f2(cv.usoMV) : '') : ''),
-        e: cv ? 'σ ≤ fy/γM · VEd ≤ Vb,Rd' : 'σ ≤ fy/γM (cortante no comprobado en esta versión)', ok: x.cumple,
+        e: cv ? 'σ ≤ fy/γM · VEd ≤ Vb,Rd' : 'σ ≤ fy/γM (cortante no comprobado)', ok: x.cumple,
         /* VIII-02: el esquema real; VIII-03: en producción se dice que el cortante no se comprueba */
         n: (x.esquema
           ? 'Viga continua de ' + f2(x.esquema.L) + ' m sobre ' + x.esquema.n + ' apoyos cada ' + f2(x.s) + ' m con vuelos de ' + f2(x.esquema.a)
             + ' m, en envolvente con el tramo interior (q·s²/10 y 0,6·q·s): M = ' + f1(x.M) + ' kN·m (' + x.esquema.gobierna + '), V = ' + f1(x.V) + ' kN (' + x.esquema.enV + ')'
           : 'Tramo interior de viga continua, sin longitud de muro: M = q·s²/10 = ' + f1(x.M) + ' kN·m; no vale para los extremos, que hay que comprobar aparte')
          + ', flectando en horizontal sobre el eje fuerte'
-         + (cv ? '' : '. El cortante de la viga no se comprueba en esta versión (sí en GeoTrack Pruebas): la viga queda comprobada solo a flexión')
+         + (cv ? '' : '. El cortante de la viga no se comprueba: la viga queda comprobada solo a flexión')
          + (x.pareja ? '; dos perfiles iguales con el tendón entre ellos: doble módulo resistente y dos almas' : '')
          + (cv ? '; cortante ' + f1(x.Vapoyo) + ' kN con la interacción con la flexión (UNE-EN 1993-1-1, 6.2.6 y 6.2.8)' : '') });
     });
@@ -1547,8 +1547,8 @@ export function dictamen(R) {
         n: (t.fApoyo > 1 + 1e-9 ? 'PN es la reacción del apoyo más cargado de la viga de atado (' + f2(t.fApoyo)
            + ' veces la repartida, ' + f1(t.PNmed) + ' kN; ésta es la que entra en el equilibrio y en el bloque de Kranz). ' : '')
          + 'Anclaje ' + t.situacion + ' (F = ' + f2(t.F) + ', FR = ' + f2(t.FR) + '). Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, '
-         + (t.tauOrigen === 'manual' ? 'dato del proyecto' : t.tauOrigen === 'bulbo' ? 'adherencia de GeoTrack Bulbo (Guía de anclajes de la DGC, τ = a_adm·F3)'
-           : t.tauOrigen === 'mixto' ? 'en parte de GeoTrack Bulbo y en parte presuntivo del terreno' : 'valor presuntivo estimado del terreno')       // VI03
+         + (t.tauOrigen === 'manual' ? 'dato del proyecto' : t.tauOrigen === 'bulbo' ? 'adherencia admisible de la Guía de anclajes de la DGC (τ = a_adm·F3)'
+           : t.tauOrigen === 'mixto' ? 'en parte de la Guía de anclajes de la DGC y en parte presuntivo del terreno' : 'valor presuntivo estimado del terreno')       // VI03
          + ': la longitud definitiva se confirma con los ensayos de UNE-EN 1537' });
     });
   }

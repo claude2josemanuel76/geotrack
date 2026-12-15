@@ -40,8 +40,8 @@ const REGLAS = [
   [/Equilibrio de la pantalla|empotramiento/i, EDICIONES.cte + ', 6.3.2.1 y tabla 2.1', 'Empuje pasivo / γR ≥ acciones'],
   [/Equilibrio vertical/i, EDICIONES.cte + ', 6.3.2.2.3', 'FS = R vertical / V'],
   [/Desplazamiento|Representatividad/i, EDICIONES.cte + ', 2.4.3.1 (aptitud al servicio)', 'δ ≤ límite de proyecto'],
-  [/Winkler/i, 'Criterio de GeoTrack: convergencia del terreno elastoplástico', '|Δ| / |x| ≤ tolerancia'],
-  [/Contacto con el terreno/i, 'Criterio de GeoTrack: convergencia y equilibrio del contacto', '|R − P| / P ≤ 1 %'],
+  [/Winkler/i, 'Criterio de cálculo: convergencia del terreno elastoplástico', '|Δ| / |x| ≤ tolerancia'],
+  [/Contacto con el terreno/i, 'Criterio de cálculo: convergencia y equilibrio del contacto', '|R − P| / P ≤ 1 %'],
   [/Asiento/i, EDICIONES.cte + ', 2.4.3 y 5.2.8', 's ≤ s admisible'],
   [/Distorsión angular/i, EDICIONES.cte + ', tabla 2.2', '|s1 − s2| / L ≤ 1/n'],
   [/Giro/i, 'Límite del proyecto (no lo fija el CTE)', '|s borde − s borde opuesto| / B ≤ 1/n'],
@@ -54,9 +54,9 @@ const REGLAS = [
   [/Anclaje|Solape/i, EDICIONES.ec2 + ', 8.4 y 8.7', 'lb,disp ≥ lb,nec'],
   [/Tirante|Bulbo|anclaje/i, 'UNE-EN 1537 · Guía de anclajes del Ministerio de Fomento (2001)', 'Pd ≤ mín(R tendón, R adherencia, R arrancamiento)'],
   [/Codal|Celosía|Viga de atado|Atado|perfil|Tablestaca|Carril|Acero/i, EDICIONES.ec3, 'NEd/NRd + MEd/MRd ≤ 1 (y pandeo)'],
-  [/Hinca|hincabilidad/i, 'Criterio de GeoTrack: hincabilidad por N SPT', 'R estimada frente a energía del equipo'],
+  [/Hinca|hincabilidad/i, 'Criterio de cálculo: hincabilidad por N SPT', 'R estimada frente a energía del equipo'],
   [/Flotación/i, EDICIONES.cte + ', 7.4.3 (UPL)', '0,9·G ≥ U'],
-  [/Despegue/i, 'Criterio de GeoTrack', 'área despegada ≤ límite'],
+  [/Despegue/i, 'Criterio de cálculo', 'área despegada ≤ límite'],
 ];
 
 const tieneNorma = s => /CTE|EN \d|UNE|EHE|Código Estructural|EN\s?1997|EN\s?1992|EN\s?1993|tabla|anejo/i.test(s || '');
@@ -85,7 +85,7 @@ export function trazar(lineas, o = {}) {
   const rDesliz = reglaDeslizamiento(o);
   for (const l of lineas || []) {
     const regla = (rDesliz && rDesliz[0].test(l.c || '') ? rDesliz : null) || REGLAS.find(([re]) => re.test(l.c || ''));
-    const ref = tieneNorma(l.n) ? String(l.n).split(' · ')[0] : (regla ? regla[1] : (o.ref || 'Criterio de GeoTrack'));
+    const ref = tieneNorma(l.n) ? String(l.n).split(' · ')[0] : (regla ? regla[1] : (o.ref || 'Criterio de cálculo'));
     l.traza = {
       estado: estadoDe(l),
       ref: o.edicion && !ref.includes(o.edicion) && /EN 1997/.test(o.edicion) ? ref + ' · ' + o.edicion : ref,

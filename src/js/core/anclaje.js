@@ -243,8 +243,8 @@ export function calcularTirante(o) {
     + malos.map(L => L.n).join(', ') + '): hay que llevarlo a un estrato competente, '
     + 'inclinándolo más o bajando el tirante.');
   const caducos = capas.filter(L => +L.tauBulbo > 0 && !conBulbo(L));
-  if (!(+o.tau > 0) && caducos.length) avisos.push('El estrato ' + caducos.map(L => L.n).join(', ') + ' ha cambiado desde que se trajo '
-    + 'la adherencia de GeoTrack Bulbo: se usa el rozamiento presuntivo. Vuelve a exportar y a traer los tirantes.');
+  if (!(+o.tau > 0) && caducos.length) avisos.push('El estrato ' + caducos.map(L => L.n).join(', ') + ' ha cambiado desde que se calculó '
+    + 'su adherencia con la Guía de anclajes de la DGC: se usa el rozamiento presuntivo hasta volver a calcularla.');
   if (beta < 10) avisos.push('Con menos de 10° el tirante es casi horizontal y la inyección '
     + 'no retiene la lechada.');
   if (beta > 45) avisos.push('Con más de 45° la componente vertical castiga mucho la punta '
