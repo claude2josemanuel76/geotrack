@@ -81,6 +81,8 @@ function construirMenu() {
       { label: 'Guardar', accelerator: 'CmdOrCtrl+S', click: () => enviar('guardar') },
       { label: 'Guardar como…', accelerator: 'CmdOrCtrl+Shift+S', click: () => enviar('guardarComo') },
       { type: 'separator' },
+      { label: 'Nota de cálculo en PDF…', accelerator: 'CmdOrCtrl+P', click: () => enviar('pdf') },
+      { type: 'separator' },
       { role: 'quit', label: 'Salir' },
     ]},
     { label: 'Edición', submenu: [
@@ -168,6 +170,29 @@ canal('guardar', async (texto, comoNuevo) => {
   }
   try { await escribirAtomico(ruta, texto); rutaActual = ruta; sucio = false; tituloVentana(); return { ruta }; }
   catch (e) { return { error: e.message }; }
+});
+const escHTML = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+canal('pdf', async (nombre, pie) => {
+  const base = String(nombre || 'nota-de-calculo').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) || 'nota-de-calculo';
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Nota de cálculo en PDF',
+    defaultPath: path.join(rutaActual ? path.dirname(rutaActual) : app.getPath('documents'), base + '.pdf'),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  try {
+    const pdf = await win.webContents.printToPDF({
+      pageSize: 'A4', printBackground: true, preferCSSPageSize: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<span></span>',
+      footerTemplate: `<div style="width:100%;font:7.5px Segoe UI,Arial,sans-serif;color:#5d6a7a;padding:0 15mm;display:flex;justify-content:space-between">`
+        + `<span>${escHTML(String(pie || '').slice(0, 200))}</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>`,
+    });
+    const ruta = r.filePath.toLowerCase().endsWith('.pdf') ? r.filePath : r.filePath + '.pdf';
+    await escribirAtomico(ruta, pdf);
+    shell.openPath(ruta);
+    return { ruta };
+  } catch (e) { return { error: e.message }; }
 });
 canal('nuevo', () => { rutaActual = null; sucio = false; tituloVentana(); return true; });
 

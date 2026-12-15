@@ -5,11 +5,12 @@ import { ABACOS, INYECCION, TABLA_33, TIPO_ANCLAJE } from './core/bulbo.js';
 import { modeloPorDefecto, documentoPorDefecto, leerTexto, aTexto, calcular, tramoPorDefecto,
          TIRANTES, TERRENOS, ENTRADAS, METODOS } from './modelo.js';
 import { svgAbaco } from './abaco.js';
+import { htmlNota } from './nota.js';
 
 /* Sin Electron (navegador, pruebas) la app funciona igual, sin archivos. */
 const api = window.bulbo || {
   abrir: async () => null, guardar: async () => null, sucio: async () => true, nuevo: async () => true,
-  version: async () => '', archivoInicial: async () => null, onMenu: () => {},
+  version: async () => '', pdf: async () => null, archivoInicial: async () => null, onMenu: () => {},
 };
 
 const $ = s => document.querySelector(s);
@@ -225,22 +226,38 @@ function recalcular() {
 }
 
 /* ---------- archivo ---------- */
+let archivo = '';                 // nombre del .bulbo abierto o guardado, para la nota
+let version = '';
+const nombreDe = ruta => String(ruta || '').split(/[\\/]/).pop();
 function cargar(d) { doc = d; elegir(0); }
 const seguir = () => !sucio || confirm('Hay cambios sin guardar. ¿Continuar y perderlos?');
 
-async function nuevo() { if (!seguir()) return; await api.nuevo(); cargar(documentoPorDefecto()); marcarSucio(false); }
+async function nuevo() { if (!seguir()) return; await api.nuevo(); archivo = ''; cargar(documentoPorDefecto()); marcarSucio(false); }
 async function abrir() {
   if (!seguir()) return;
   const r = await api.abrir();
   if (!r) return;
   if (r.error) return alert(r.error);
-  try { cargar(leerTexto(r.texto)); marcarSucio(false); }
+  try { cargar(leerTexto(r.texto)); archivo = nombreDe(r.ruta); marcarSucio(false); }
   catch (e) { alert(e.message); }
 }
 async function guardar(comoNuevo) {
   const r = await api.guardar(aTexto(doc), comoNuevo);
   if (r && r.error) alert('No se ha podido guardar: ' + r.error);
-  else if (r) marcarSucio(false);
+  else if (r) { archivo = nombreDe(r.ruta); marcarSucio(false); }
+}
+
+/* Nota de cálculo: se compone en #nota, que solo se ve al imprimir, y se pasa a PDF. */
+async function exportarPDF() {
+  const div = $('#nota');
+  div.innerHTML = htmlNota(doc, { archivo, version });
+  const obra = doc.anclajes[0].obra || '';
+  const nombre = 'Nota de cálculo bulbo' + (obra ? ' - ' + obra : '');
+  const pie = ['GeoTrack Bulbo', obra, archivo].filter(Boolean).join(' · ');
+  try {
+    const r = await api.pdf(nombre, pie);
+    if (r && r.error) alert('No se ha podido crear el PDF: ' + r.error);
+  } finally { div.innerHTML = ''; }
 }
 
 /* ---------- arranque ---------- */
@@ -284,12 +301,13 @@ $('#anclajes').addEventListener('click', e => {
 $('#btNuevo').addEventListener('click', nuevo);
 $('#btAbrir').addEventListener('click', abrir);
 $('#btGuardar').addEventListener('click', () => guardar(false));
-api.onMenu(acc => ({ nuevo, abrir, guardar: () => guardar(false), guardarComo: () => guardar(true) }[acc] || (() => {}))());
+$('#btPdf').addEventListener('click', exportarPDF);
+api.onMenu(acc => ({ nuevo, abrir, guardar: () => guardar(false), guardarComo: () => guardar(true), pdf: exportarPDF }[acc] || (() => {}))());
 
 cargar(doc);
-api.version().then(v => { if (v) $('#version').textContent = 'v' + v; });
+api.version().then(v => { version = v || ''; if (v) $('#version').textContent = 'v' + v; });
 api.archivoInicial().then(r => {
   if (!r) return;
   if (r.error) return alert(r.error);
-  try { cargar(leerTexto(r.texto)); marcarSucio(false); } catch (e) { alert(e.message); }
+  try { cargar(leerTexto(r.texto)); archivo = nombreDe(r.ruta); marcarSucio(false); } catch (e) { alert(e.message); }
 });

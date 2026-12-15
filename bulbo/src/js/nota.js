@@ -66,7 +66,7 @@ function anclaje(m, i, n) {
   const r = calcular(m), T = TIPO_ANCLAJE[m.tipo];
   const s = [];
   const num = n > 1 ? `2.${i + 1}` : '2';
-  s.push(`<section class="anclaje"><h2>${num}. ${esc(m.ref || `Anclaje ${i + 1}`)}</h2>`);
+  s.push(`<section class="anclaje${n === 1 || i > 0 ? ' salto' : ''}"><h2>${num}. ${esc(m.ref || `Anclaje ${i + 1}`)}</h2>`);
   if (!r.ok) {
     s.push(`<p class="no">No se puede calcular:</p><ul>${r.errores.map(e => `<li>${esc(e)}</li>`).join('')}</ul></section>`);
     return { html: s.join(''), r };
@@ -143,7 +143,7 @@ export function htmlNota(doc, o = {}) {
     </header>
     <h2>Resumen</h2>${resumen}
     ${bases()}
-    ${doc.anclajes.length > 1 ? '<h2>2. Anclajes</h2>' : ''}
+    ${doc.anclajes.length > 1 ? '<h2 class="salto">2. Anclajes</h2>' : ''}
     ${partes.map(p => p.html).join('')}
   </div>`;
 }

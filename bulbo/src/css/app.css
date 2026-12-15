@@ -80,3 +80,35 @@ input.malo { border-color: var(--rojo); background: var(--rojo-fondo); }
 .anclajes .hueco { flex: 1; }
 .tramo .origen { font-size: 11px; color: var(--azul); background: var(--azul-claro); border-radius: 3px; padding: 0 6px; }
 #panelAnclaje textarea { width: 100%; font: inherit; font-size: 12px; border: 1px solid var(--borde); border-radius: 3px; padding: 4px 6px; resize: vertical; }
+
+/* ---------- nota de cálculo (solo al imprimir) ---------- */
+#nota { display: none; }
+@page { size: A4; margin: 15mm 15mm 16mm; background: #fff; }   /* hoja entera en blanco, márgenes incluidos */
+@media print {
+  html, body { height: auto; overflow: visible; background: #fff; font-size: 9pt; }
+  #barra, #armazon, #pie { display: none !important; }
+  #nota { display: block; }
+}
+.nota-doc { color: #1d2733; font: 9pt/1.35 "Segoe UI", Arial, sans-serif; }
+.nota-doc .portada { border-bottom: 2px solid var(--azul); padding-bottom: 6px; margin-bottom: 8px; }
+.nota-doc .marca { color: var(--azul); font-weight: 700; font-size: 10pt; }
+.nota-doc .marca span { color: var(--texto-tenue); font-weight: 400; }
+.nota-doc h1 { font-size: 15pt; margin: 4px 0 8px; color: var(--azul-oscuro); }
+.nota-doc h2 { font-size: 11.5pt; margin: 14px 0 6px; color: var(--azul-oscuro); border-bottom: 1px solid var(--borde); padding-bottom: 2px; break-after: avoid; }
+.nota-doc h3 { font-size: 9.5pt; margin: 10px 0 4px; text-transform: none; letter-spacing: 0; color: var(--azul-oscuro); border: 0; padding: 0; break-after: avoid; }
+.nota-doc p { margin: 4px 0; text-align: justify; }
+.nota-doc table { width: 100%; border-collapse: collapse; margin: 4px 0 6px; break-inside: avoid; }
+.nota-doc td, .nota-doc th { border: 1px solid var(--borde); padding: 2px 5px; vertical-align: top; }
+.nota-doc th { background: var(--azul-claro); text-align: left; font-weight: 600; }
+.nota-doc table.d td:nth-child(odd) { background: #f3f6f9; color: var(--texto-tenue); width: 18%; }
+.nota-doc td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nota-doc small { color: var(--texto-tenue); }
+.nota-doc .si { color: var(--verde); } .nota-doc .no { color: var(--rojo); }
+.nota-doc ul { margin: 4px 0; padding-left: 18px; } .nota-doc li { margin: 2px 0; }
+.nota-doc .figs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; margin: 6px 0; }
+.nota-doc figure { margin: 0; break-inside: avoid; } .nota-doc figure svg { width: 100%; height: auto; display: block; }
+.nota-doc figcaption { font-size: 8pt; color: var(--texto-tenue); text-align: center; }
+.nota-doc .salto { break-before: page; }
+.nota-doc .avisos li { background: none; color: var(--ambar); padding: 0; }
+.nota-doc .pre { white-space: pre-wrap; }
+.nota-doc .concl { margin-top: 8px; padding: 5px 8px; background: #f3f6f9; border-left: 3px solid var(--azul); }
