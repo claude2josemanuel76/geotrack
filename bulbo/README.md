@@ -18,7 +18,17 @@ En esta carpeta (`bulbo/`):
     npm install        # una vez
     npm test           # pruebas del núcleo y del modelo
     npm start          # abrir la aplicación
-    npm run dist       # instalador de Windows en dist/ (generarlo en Windows)
+    npm run dist       # instalador de Windows en dist/ (en Windows; en Linux hace falta Wine)
+
+Sin Wine (Linux), con el makensis que descarga electron-builder, una vez hecho
+`npm run dist` (aunque falle en el paso del instalador, deja dist/win-unpacked):
+
+    cd build && makensis -DVERSION=1.0.0 -DSRC=../dist/win-unpacked \
+      -DOUT=../dist/GeoTrack-Bulbo-1.0.0-Instalador.exe instalador.nsi
+
+`build/instalador.nsi` instala para el usuario, sin administrador, en
+`%LOCALAPPDATA%\Programs\GeoTrack Bulbo`, con accesos directos, asociación de los
+`.bulbo` y desinstalador. El icono es `build/icono.svg` (PNG e ICO generados de él).
 
 ## Enlace con GeoTrack
 
