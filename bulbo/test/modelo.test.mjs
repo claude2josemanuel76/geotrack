@@ -1,7 +1,7 @@
 /* Pruebas del modelo de GeoTrack Bulbo: archivo .bulbo y cálculo completo.
    Ejecutar con: node test/modelo.test.mjs */
-import { modeloPorDefecto, normalizar, leerTexto, aTexto, errores, calcular, tramoPorDefecto,
-         entradaTramo } from '../src/js/modelo.js';
+import { modeloPorDefecto, documentoPorDefecto, normalizar, normalizarAnclaje, leerTexto, aTexto, errores,
+         calcular, tramoPorDefecto, entradaTramo, enlace } from '../src/js/modelo.js';
 import { aLimAbaco } from '../src/js/core/bulbo.js';
 
 let fallos = 0, total = 0;
@@ -11,14 +11,25 @@ console.log('GeoTrack Bulbo · modelo\n');
 
 /* 1 · ida y vuelta por el archivo */
 const m = modeloPorDefecto();
-ok(JSON.stringify(leerTexto(aTexto(m))) === JSON.stringify(m), 'guardar y abrir devuelve lo mismo');
+const doc = documentoPorDefecto();
+const vuelta = leerTexto(aTexto(doc));
+ok(JSON.stringify(vuelta) === JSON.stringify(doc), 'guardar y abrir devuelve lo mismo');
+ok(JSON.parse(aTexto(doc)).enlace && Array.isArray(JSON.parse(aTexto(doc)).enlace.tramos), 'el archivo lleva la sección de enlace');
 let e1 = null; try { leerTexto('{'); } catch (e) { e1 = e.message; } ok(/JSON/.test(e1), 'archivo dañado');
 let e2 = null; try { normalizar({ formato: 'otro' }); } catch (e) { e2 = e.message; } ok(/GeoTrack Bulbo/.test(e2), 'otro formato');
 let e3 = null; try { normalizar({ formato: 'geotrack-bulbo', version: 99 }); } catch (e) { e3 = e.message; } ok(/moderna/.test(e3), 'versión futura');
-const raro = normalizar({ formato: 'geotrack-bulbo', tipo: 'xx', iny: 'ZZ', tramos: [{ terreno: 'luna', entrada: 'qu', l: 5 }] });
+/* versión 1: un anclaje suelto */
+const v1 = normalizar({ formato: 'geotrack-bulbo', version: 1, ...m, PN: 333 });
+ok(v1.anclajes.length === 1 && v1.anclajes[0].PN === 333, 'un archivo de la versión 1 se abre como un anclaje');
+const raro = normalizarAnclaje({ tipo: 'xx', iny: 'ZZ', tramos: [{ terreno: 'luna', entrada: 'qu', l: 5 }] });
 ok(raro.tipo === 'provisional' && raro.iny === 'IR', 'valores desconocidos, por defecto');
 ok(raro.tramos[0].terreno === 'arenas' && raro.tramos[0].entrada === 'N', 'entrada coherente con el terreno');
-ok(normalizar({ formato: 'geotrack-bulbo', tramos: [] }).tramos.length === 1, 'al menos un tramo');
+ok(normalizarAnclaje({ tramos: [] }).tramos.length === 1, 'al menos un tramo');
+ok(normalizar({ formato: 'geotrack-bulbo', version: 2, anclajes: [] }).anclajes.length === 1, 'al menos un anclaje');
+/* datos que vienen de GeoTrack */
+const g = normalizarAnclaje({ geo: { z: 1.5, beta: 'x', Lb: 6 }, tramos: [{ l: 6, estrato: { i: 1, n: 'Arena', huella: 'gran|30|0|0|34' } }, { l: 2, estrato: { i: -1 } }] });
+ok(g.geo.z === 1.5 && g.geo.beta === null && g.geo.Lb === 6, 'geometría de GeoTrack');
+ok(g.tramos[0].estrato.i === 1 && !g.tramos[1].estrato, 'origen del tramo en un estrato de GeoTrack');
 
 /* 2 · errores de entrada */
 ok(errores(m).length === 0, 'el modelo por defecto es válido');
@@ -54,6 +65,18 @@ ok(calcular(m3).avisos.some(a => a.includes('tabla 3.3')), 'tabla 3.3 con IR avi
 const r4 = calcular({ ...m, tramos: [tramoPorDefecto({ valor: 4 }), tramoPorDefecto({ valor: 40 })] });
 ok(!r4.cumple && r4.avisos.some(a => a.includes('Sin adherencia')), 'el tramo sin valor no cuenta y no cumple');
 ok(r4.tramos[0].aAdm === null, 'arena N 4: sin valor');
+
+/* 6 · sección de enlace para GeoTrack */
+const dg = { ...documentoPorDefecto(), anclajes: [
+  { ...modeloPorDefecto(), ref: 'T1', tramos: [tramoPorDefecto({ l: 6, valor: 30, estrato: { i: 1, n: 'Arena', huella: 'h' } }),
+                                               tramoPorDefecto({ l: 2, valor: 4, estrato: { i: 2, n: 'Floja', huella: 'h2' } })] },
+  { ...modeloPorDefecto(), ref: 'Manual' },
+] };
+const en = enlace(dg);
+ok(en.tramos.length === 2, 'solo los tramos que vienen de GeoTrack');
+cerca(en.tramos[0].aAdm, aLimAbaco('arenas', 'IR', { N: 30 }).aLim / 1.45, 1e-12, 'a_adm del tramo');
+ok(en.tramos[0].F3 === 1.45 && en.tramos[0].ref === 'T1' && en.tramos[0].estrato.i === 1, 'F3, referencia y estrato');
+ok(en.tramos[1].aAdm === null, 'tramo sin valor: a_adm nula');
 
 console.log(`\n${total - fallos}/${total} comprobaciones correctas`);
 if (fallos) process.exit(1);

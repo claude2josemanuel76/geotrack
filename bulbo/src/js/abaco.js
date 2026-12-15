@@ -6,7 +6,7 @@
 import { ABACOS } from './core/bulbo.js';
 
 const PASOS = {
-  arenas:       { x: 1,   y: 0.1, alt: 20 },
+  arenas:       { x: 1,   y: 0.1, alt: 20, altMax: 100, rechazo: true },
   arcillas:     { x: 0.5, y: 0.1, alt: 0.1 },
   margas:       { x: 1,   y: 0.1, alt: 1 },
   rocaAlterada: { x: 1,   y: 0.2, alt: 1 },
@@ -44,12 +44,15 @@ export function svgAbaco(terreno, iny, punto) {
   }
   s.push(`<text x="${X(xMax) + 10}" y="${Y(0) + 16}">p<tspan font-size="8" dy="2">l</tspan><tspan dy="-2"> (MPa)</tspan></text>`);
   /* segunda escala */
-  const y2 = Y(0) + 40, xAltMax = xMax / A.alt.k;
+  const y2 = Y(0) + 40, xAltMax = Math.min(xMax / A.alt.k, P.altMax ?? Infinity);
   s.push(`<line x1="${X(0)}" x2="${X(xMax)}" y1="${y2}" y2="${y2}" stroke="#333"/>`);
   for (let v = 0; v <= xAltMax + 1e-9; v += P.alt) {
     s.push(`<line x1="${X(v * A.alt.k)}" x2="${X(v * A.alt.k)}" y1="${y2}" y2="${y2 - 4}" stroke="#333"/>`);
     s.push(`<text x="${X(v * A.alt.k)}" y="${y2 + 14}" text-anchor="middle">${coma(v, dec(P.alt))}</text>`);
   }
+  if (P.rechazo) s.push(`<line x1="${X(xAltMax * A.alt.k)}" x2="${X(xMax)}" y1="${y2}" y2="${y2}" stroke="#fdf8f0" stroke-width="3"/>`
+    + `<line x1="${X(xAltMax * A.alt.k)}" x2="${X(xMax)}" y1="${y2}" y2="${y2}" stroke="#333" stroke-dasharray="8 5"/>`
+    + `<text x="${(X(xAltMax * A.alt.k) + X(xMax)) / 2}" y="${y2 - 5}" text-anchor="middle">rechazo</text>`);
   s.push(`<text x="${X(xMax) + 10}" y="${y2 + 4}">${A.alt.v === 'N' ? 'N (SPT)' : 'q<tspan font-size="8" dy="2">u</tspan><tspan dy="-2"> (MPa)</tspan>'}</text>`);
   s.push(`<line x1="${X(0)}" x2="${X(0)}" y1="${Y(0)}" y2="${Y(yMax)}" stroke="#333"/>`);
   s.push(`<line x1="${X(0)}" x2="${X(xMax)}" y1="${Y(0)}" y2="${Y(0)}" stroke="#333"/>`);

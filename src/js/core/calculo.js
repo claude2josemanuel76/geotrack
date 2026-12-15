@@ -1547,7 +1547,9 @@ export function dictamen(R) {
         n: (t.fApoyo > 1 + 1e-9 ? 'PN es la reacción del apoyo más cargado de la viga de atado (' + f2(t.fApoyo)
            + ' veces la repartida, ' + f1(t.PNmed) + ' kN; ésta es la que entra en el equilibrio y en el bloque de Kranz). ' : '')
          + 'Anclaje ' + t.situacion + ' (F = ' + f2(t.F) + ', FR = ' + f2(t.FR) + '). Bulbo de ' + f1(t.Lb) + ' m con τ = ' + f0e(t.tau) + ' kPa, '
-         + (t.tauOrigen === 'manual' ? 'dato del proyecto' : 'valor presuntivo estimado del terreno')       // VI03
+         + (t.tauOrigen === 'manual' ? 'dato del proyecto' : t.tauOrigen === 'bulbo' ? 'adherencia de GeoTrack Bulbo (Guía de anclajes, DGC 2001)'
+            : t.tauOrigen === 'mixto' ? 'adherencia de GeoTrack Bulbo en parte del bulbo y valor presuntivo en el resto'
+            : 'valor presuntivo estimado del terreno')       // VI03
          + ': la longitud definitiva se confirma con los ensayos de UNE-EN 1537' });
     });
   }

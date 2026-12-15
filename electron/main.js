@@ -76,6 +76,11 @@ function construirMenu() {
       { label: 'Nuevo proyecto', accelerator: 'CmdOrCtrl+N', click: () => enviar('nuevo') },
       { label: 'Abrir…', accelerator: 'CmdOrCtrl+O', click: () => enviar('abrir') },
       { label: 'Importar estudio geotécnico…', click: () => enviar('geotecnico') },
+      { label: 'GeoTrack Bulbo', submenu: [
+        { label: 'Exportar tirantes a GeoTrack Bulbo…', click: () => enviar('bulboExportar') },
+        { label: 'Importar adherencias de GeoTrack Bulbo…', click: () => enviar('bulboImportar') },
+        { label: 'Quitar las adherencias de GeoTrack Bulbo', click: () => enviar('bulboQuitar') },
+      ]},
       { type: 'separator' },
       { label: 'Guardar', accelerator: 'CmdOrCtrl+S', click: () => enviar('guardar') },
       { label: 'Guardar como…', accelerator: 'CmdOrCtrl+Shift+S', click: () => enviar('guardarComo') },
@@ -228,6 +233,33 @@ canal('fichaImportar', nada, async () => {
   });
   if (win && !win.isDestroyed()) win.webContents.focus();
   if (r.canceled || !r.filePaths.length) return null;
+  return { ruta: r.filePaths[0], datos: await fs.readFile(r.filePaths[0], 'utf8') };
+});
+
+/* ---------------- enlace con GeoTrack Bulbo (aplicación aparte) ---------------- */
+canal('bulboExportar', (t, n) => [S.texto(t, S.LIMITES.bulbo, 'bulbo'), S.textoOpcional(n, S.LIMITES.nombre, 'nombre')], async (_e, texto, nombre) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Exportar tirantes a GeoTrack Bulbo',
+    defaultPath: (String(nombre || 'tirantes').replace(/[\/:*?"<>|]+/g, '-').slice(0, 80) || 'tirantes') + '.bulbo',
+    filters: [{ name: 'Anclaje GeoTrack Bulbo', extensions: ['bulbo'] }],
+  });
+  if (win && !win.isDestroyed()) win.webContents.focus();
+  if (r.canceled || !r.filePath) return null;
+  const ruta = r.filePath.toLowerCase().endsWith('.bulbo') ? r.filePath : r.filePath + '.bulbo';
+  await escribirAtomico(ruta, texto, { respaldo: true });   // GT-23
+  return { ruta };
+});
+
+canal('bulboImportar', nada, async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Importar adherencias de GeoTrack Bulbo',
+    filters: [{ name: 'Anclaje GeoTrack Bulbo', extensions: ['bulbo'] }],
+    properties: ['openFile'],
+  });
+  if (win && !win.isDestroyed()) win.webContents.focus();
+  if (r.canceled || !r.filePaths.length) return null;
+  const st = await fs.stat(r.filePaths[0]);
+  if (st.size > S.LIMITES.bulbo) return { error: 'El archivo es demasiado grande para ser de GeoTrack Bulbo.' };
   return { ruta: r.filePaths[0], datos: await fs.readFile(r.filePaths[0], 'utf8') };
 });
 

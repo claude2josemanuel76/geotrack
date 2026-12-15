@@ -19,3 +19,22 @@ En esta carpeta (`bulbo/`):
     npm test           # pruebas del núcleo y del modelo
     npm start          # abrir la aplicación
     npm run dist       # instalador de Windows en dist/ (generarlo en Windows)
+
+## Enlace con GeoTrack
+
+Siempre por archivo `.bulbo`, en los dos sentidos (menú de GeoTrack *Archivo ›
+GeoTrack Bulbo*):
+
+1. **Exportar tirantes a GeoTrack Bulbo…** — GeoTrack escribe un `.bulbo` con un
+   anclaje por nivel de tirantes: P_N, cordones, D_N, situación, geometría (z, β,
+   s_h, longitud libre, bulbo) y el bulbo partido por los estratos que atraviesa
+   (N en granulares, q_u = 2·c_u en cohesivos, c′, φ′ y σ′v en el centro de cada
+   tramo). Se propone inyección IU, la más prudente: hay que revisarla.
+2. En GeoTrack Bulbo se revisa, se calcula y se **guarda**: el archivo lleva la
+   sección `enlace` con la a_adm de cada tramo que vino de un estrato de GeoTrack.
+3. **Importar adherencias de GeoTrack Bulbo…** — GeoTrack guarda en cada estrato
+   τ = a_adm · F3 (el menor si el estrato sale en varios tirantes) y lo vuelve a
+   minorar con F_R al dimensionar el bulbo. La nota de cálculo dice de dónde sale τ.
+   Cada adherencia lleva la huella del estrato (tipo, N, c_u, c′, φ′): si el estrato
+   cambia, deja de usarse y vuelve el rozamiento presuntivo.
+4. **Quitar las adherencias de GeoTrack Bulbo** — vuelve al presuntivo.

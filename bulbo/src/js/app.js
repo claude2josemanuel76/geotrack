@@ -2,7 +2,7 @@
    GeoTrack Bulbo · Interfaz
    ============================================================ */
 import { ABACOS, INYECCION, TABLA_33, TIPO_ANCLAJE } from './core/bulbo.js';
-import { modeloPorDefecto, leerTexto, aTexto, calcular, tramoPorDefecto,
+import { modeloPorDefecto, documentoPorDefecto, leerTexto, aTexto, calcular, tramoPorDefecto,
          TIRANTES, TERRENOS, ENTRADAS, METODOS } from './modelo.js';
 import { svgAbaco } from './abaco.js';
 
@@ -18,7 +18,9 @@ const coma = (v, d = 2) => (v === null || v === undefined || !isFinite(v) ? '—
 const leerNum = s => { const t = String(s).trim().replace(/\s/g, '').replace(',', '.'); return t === '' ? null : (isFinite(+t) ? +t : NaN); };
 const verNum = v => (v === null || v === undefined || !isFinite(v) ? '' : String(+v.toFixed(6)).replace('.', ','));
 
-let m = modeloPorDefecto();
+let doc = documentoPorDefecto();
+let ia = 0;                       // anclaje a la vista
+let m = doc.anclajes[0];
 let activo = 0;
 let sucio = false;
 
@@ -41,6 +43,40 @@ function pintarAnclaje() {
     el.classList.remove('malo');
   }
   $('#nombreObra').textContent = [m.obra, m.ref].filter(Boolean).join(' · ');
+  pintarGeo();
+}
+
+/* Lo que trae el anclaje de GeoTrack: solo informativo. */
+function pintarGeo() {
+  const g = m.geo, div = $('#geo');
+  if (!g) { div.innerHTML = ''; return; }
+  const Lb = m.tramos.reduce((s, t) => s + (+t.l || 0), 0);
+  const fila = (a, b) => `<div class="dato"><span>${a}</span><b>${b}</b></div>`;
+  div.innerHTML = '<h3>Geometría de GeoTrack</h3>'
+    + fila('Cota de la cabeza z', `${coma(g.z, 2)} m`) + fila('Inclinación β', `${coma(g.beta, 0)}°`)
+    + fila('Separación s<sub>h</sub>', `${coma(g.sh, 2)} m`) + fila('Longitud libre', `${coma(g.Lw, 2)} m`)
+    + fila('Bulbo en GeoTrack', `${coma(g.Lb, 2)} m (de ${coma(g.z1, 2)} a ${coma(g.z2, 2)} m)`)
+    + fila('τ medio presuntivo de GeoTrack', `${coma(g.tau, 0)} kPa`)
+    + (Math.abs(Lb - g.Lb) > 0.005 ? `<ul class="avisos"><li>El bulbo de aquí (${coma(Lb, 2)} m) no mide lo mismo que el de GeoTrack (${coma(g.Lb, 2)} m).</li></ul>` : '');
+}
+
+/* ---------- barra de anclajes del archivo ---------- */
+function pintarAnclajes() {
+  const b = doc.anclajes.map((a, i) => {
+    const r = calcular(a);
+    const est = !r.ok ? 'error' : r.cumple ? 'si' : 'no';
+    return `<button type="button" data-anclaje="${i}" class="${i === ia ? 'activo ' : ''}${est}" title="${esc(a.ref)}">${esc(a.ref || `Anclaje ${i + 1}`)}</button>`;
+  }).join('');
+  $('#anclajes').innerHTML = b + '<span class="hueco"></span>'
+    + '<button type="button" data-accion="nuevoAnclaje" title="Añadir un anclaje al archivo">Añadir</button>'
+    + '<button type="button" data-accion="duplicar" title="Duplicar este anclaje">Duplicar</button>'
+    + (doc.anclajes.length > 1 ? '<button type="button" data-accion="quitarAnclaje" class="quitar" title="Quitar este anclaje del archivo">Quitar</button>' : '');
+}
+
+function elegir(i) {
+  ia = Math.max(0, Math.min(i, doc.anclajes.length - 1));
+  m = doc.anclajes[ia]; activo = 0;
+  pintarAnclaje(); pintarTramos(); recalcular();
 }
 
 function cambioAnclaje(el) {
@@ -56,6 +92,7 @@ function cambioAnclaje(el) {
     Object.assign(m.tirante, { A1: t.A1, fpk: t.fpk, fyk: t.fyk });
     pintarAnclaje();
   }
+  if (r === 'tirante.n' || r === 'DN') pintarGeo();
   if (r === 'obra' || r === 'ref') $('#nombreObra').textContent = [m.obra, m.ref].filter(Boolean).join(' · ');
   marcarSucio();
   if (r === 'iny') pintarTramos();
@@ -90,7 +127,7 @@ function htmlTramo(t, i) {
   }
   if (t.metodo === 'ensayo') f.push(campoNum(i, 'ensayo', 'a<sub>adm</sub> de ensayos', 'MPa', t.ensayo));
   return `<div class="tramo${i === activo ? ' activo' : ''}" data-tramo="${i}">
-    <div class="fila1"><span class="num">${i + 1}</span><span class="res" id="res${i}"></span>
+    <div class="fila1"><span class="num">${i + 1}</span>${t.estrato ? `<span class="origen" title="Este tramo viene de GeoTrack: su resultado vuelve a ese estrato">↔ estrato ${t.estrato.i + 1} de GeoTrack</span>` : ''}<span class="res" id="res${i}"></span>
     ${m.tramos.length > 1 ? `<button class="quitar" data-quitar="${i}" type="button" title="Quitar el tramo">Quitar</button>` : ''}</div>
     <div class="rejilla">${f.join('')}</div></div>`;
 }
@@ -181,16 +218,17 @@ function pintarAbaco(r) {
 const ABACO_FIG = Object.fromEntries(Object.entries(ABACOS).map(([k, a]) => [k, a.fig]));
 
 function recalcular() {
+  pintarAnclajes();
   const r = calcular(m);
   pintarResultados(r);
   pintarAbaco(r);
 }
 
 /* ---------- archivo ---------- */
-function cargar(mm) { m = mm; activo = 0; pintarAnclaje(); pintarTramos(); recalcular(); }
+function cargar(d) { doc = d; elegir(0); }
 const seguir = () => !sucio || confirm('Hay cambios sin guardar. ¿Continuar y perderlos?');
 
-async function nuevo() { if (!seguir()) return; await api.nuevo(); cargar(modeloPorDefecto()); marcarSucio(false); }
+async function nuevo() { if (!seguir()) return; await api.nuevo(); cargar(documentoPorDefecto()); marcarSucio(false); }
 async function abrir() {
   if (!seguir()) return;
   const r = await api.abrir();
@@ -200,7 +238,7 @@ async function abrir() {
   catch (e) { alert(e.message); }
 }
 async function guardar(comoNuevo) {
-  const r = await api.guardar(aTexto(m), comoNuevo);
+  const r = await api.guardar(aTexto(doc), comoNuevo);
   if (r && r.error) alert('No se ha podido guardar: ' + r.error);
   else if (r) marcarSucio(false);
 }
@@ -209,7 +247,7 @@ async function guardar(comoNuevo) {
 prepararSelects();
 document.addEventListener('input', e => {
   const el = e.target;
-  if (el.closest('#panelAnclaje') && el.dataset.c && el.tagName === 'INPUT') cambioAnclaje(el);
+  if (el.closest('#panelAnclaje') && el.dataset.c && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) cambioAnclaje(el);
   else if (el.dataset.t && el.tagName === 'INPUT') cambioTramo(el);
 });
 document.addEventListener('change', e => {
@@ -233,12 +271,22 @@ $('#btTramo').addEventListener('click', () => {
   m.tramos.push(tramoPorDefecto({ nom: `Tramo ${m.tramos.length + 1}`, l: 3, terreno: u.terreno, entrada: u.entrada, metodo: u.metodo }));
   activo = m.tramos.length - 1; marcarSucio(); pintarTramos(); recalcular();
 });
+$('#anclajes').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.anclaje !== undefined) { if (+b.dataset.anclaje !== ia) elegir(+b.dataset.anclaje); return; }
+  const acc = b.dataset.accion;
+  if (acc === 'nuevoAnclaje') { const a = modeloPorDefecto(); a.obra = m.obra; a.ref = `Anclaje A-${doc.anclajes.length + 1}`; doc.anclajes.push(a); }
+  else if (acc === 'duplicar') { const a = structuredClone(m); a.ref = (m.ref || 'Anclaje') + ' (copia)'; doc.anclajes.splice(ia + 1, 0, a); ia++; }
+  else if (acc === 'quitarAnclaje') { if (!confirm(`¿Quitar «${m.ref}» del archivo?`)) return; doc.anclajes.splice(ia, 1); ia = Math.max(0, ia - 1); }
+  else return;
+  marcarSucio(); elegir(acc === 'nuevoAnclaje' ? doc.anclajes.length - 1 : ia);
+});
 $('#btNuevo').addEventListener('click', nuevo);
 $('#btAbrir').addEventListener('click', abrir);
 $('#btGuardar').addEventListener('click', () => guardar(false));
 api.onMenu(acc => ({ nuevo, abrir, guardar: () => guardar(false), guardarComo: () => guardar(true) }[acc] || (() => {}))());
 
-cargar(m);
+cargar(doc);
 api.version().then(v => { if (v) $('#version').textContent = 'v' + v; });
 api.archivoInicial().then(r => {
   if (!r) return;

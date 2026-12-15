@@ -28,6 +28,7 @@
    ============================================================ */
 import { TOL } from './tolerancia.js';                 // V13: solo el error numérico
 import { factorApoyo } from './vigacontinua.js';
+import { tauBulbo } from './enlaceBulbo.js';
 /* Se repite aquí en vez de importarla del motor: el motor va a importar
    este módulo, y una dependencia cruzada por una función de tres líneas no
    compensa. */
@@ -62,6 +63,9 @@ const E_ACERO = 195000;        // MPa, módulo del cordón de pretensado
  */
 export function tauLimite(L) {
   if (!L) return 60;
+  /* la adherencia calculada en GeoTrack Bulbo (Guía de anclajes, DGC 2001), si el estrato no ha cambiado */
+  const tb = tauBulbo(L);
+  if (tb) return tb;
   if (L.dr === 'coh') {
     const cu = +L.cu || 0;
     return Math.max(25, Math.min(120, 0.5 * cu));
@@ -238,7 +242,8 @@ export function calcularTirante(o) {
 
   return {
     z: o.z, zPie: o.zPie, beta, sh, dp: dp * 1000, tau, gA,
-    tauOrigen: +o.tau > 0 ? 'manual' : 'estimado',          // VI03: de dónde sale τ
+    tauOrigen: +o.tau > 0 ? 'manual'                         // VI03: de dónde sale τ
+      : (capas.length && capas.every(L => tauBulbo(L)) ? 'bulbo' : capas.some(L => tauBulbo(L)) ? 'mixto' : 'estimado'),
     N, Nv, PN, Pd, Nmed, PNmed, fApoyo: rep.f, apoyos: rep.n, apoyoMax: rep.iMax, F: SIT.F, FR: SIT.FR, situacion: SIT.nom, gF, theta, phi, aPlano, resguardo,
     Lw, Lb, Ltot: Lw + Lb, porMinimo,
     z1, z2, capas: capas.map(L => L.n), flojos: malos.map(L => L.n), Rk, Rd,

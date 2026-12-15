@@ -15,6 +15,7 @@ import { S, $, hacerCalculo, calcularConAviso, ajustarModo, exportarPDF, avisoLe
          registrarImportador } from './ui/comun.js';
 import { MODULOS, moduloPorId } from './modulos/registro.js';
 import { montarAyudaFlotante, abrirAyuda } from './ui/ayuda.js';
+import { bulboExportar, bulboImportar, bulboQuitar } from './ui/bulbo.js';
 
 registrarImportador(abrirImportador);
 
@@ -223,6 +224,9 @@ async function arrancar() {
       case 'calcular': if (enProyecto) calcularConAviso(); break;
       case 'abrir': await abrir(); break;
       case 'geotecnico': if (enProyecto) await importarGeotecnico(); break;
+      case 'bulboExportar': if (enProyecto) await bulboExportar(); break;
+      case 'bulboImportar': if (enProyecto) await bulboImportar(); break;
+      case 'bulboQuitar': if (enProyecto) bulboQuitar(); break;
       case 'guardar': await guardar(false); break;
       case 'guardarComo': await guardar(true); break;
       case 'pdf': if (enProyecto) await exportarPDF(); break;

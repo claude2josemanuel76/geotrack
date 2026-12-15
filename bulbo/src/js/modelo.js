@@ -5,10 +5,10 @@
    cálculo completo: adherencia admisible de cada tramo del
    bulbo y comprobación del anclaje.
    ============================================================ */
-import { ABACOS, TABLA_33, adherenciaAdmisible, comprobarAnclaje, aLimAbaco } from './core/bulbo.js';
+import { ABACOS, TABLA_33, TIPO_ANCLAJE, adherenciaAdmisible, comprobarAnclaje, aLimAbaco } from './core/bulbo.js';
 
 export const FORMATO = 'geotrack-bulbo';
-export const VERSION_FORMATO = 1;
+export const VERSION_FORMATO = 2;   // 2: varios anclajes y enlace con GeoTrack
 
 /* Tirantes corrientes. */
 export const TIRANTES = {
@@ -42,9 +42,9 @@ export function tramoPorDefecto(extra = {}) {
            c: 0, phi: 32, sv: 100, ensayo: null, valorRoca: null, ...extra };
 }
 
+/** Un anclaje con los datos de partida. */
 export function modeloPorDefecto() {
   return {
-    formato: FORMATO, version: VERSION_FORMATO,
     obra: '', ref: 'Anclaje A-1', autor: '', notas: '',
     tipo: 'provisional',
     PN: 400,                               // kN
@@ -62,15 +62,44 @@ const texto = (v, max = 200) => String(v ?? '').slice(0, max);
 const numOpc = v => (v === null || v === undefined || v === '' || !isFinite(+v) ? null : +v);
 const numero = (v, def) => (isFinite(n(v)) ? n(v) : def);
 
-/** Normaliza un modelo leído de archivo: lo que falte o no valga, por defecto. */
-export function normalizar(m) {
-  const d = modeloPorDefecto();
-  if (!m || typeof m !== 'object') throw new Error('El archivo no contiene un anclaje.');
-  if (m.formato !== FORMATO) throw new Error('El archivo no es de GeoTrack Bulbo.');
-  if (+m.version > VERSION_FORMATO) throw new Error('El archivo es de una versión más moderna de GeoTrack Bulbo.');
-  const t = m.tirante || {};
+/** El documento (archivo .bulbo): uno o varios anclajes. */
+export function documentoPorDefecto() {
+  return { formato: FORMATO, version: VERSION_FORMATO, origen: null, anclajes: [modeloPorDefecto()] };
+}
+
+const GEO = ['z', 'beta', 'sh', 'Lw', 'Lb', 'z1', 'z2', 'tau'];
+function normalizarGeo(g) {
+  if (!g || typeof g !== 'object') return null;
+  const r = {}; for (const k of GEO) r[k] = numOpc(g[k]);
+  return r;
+}
+function normalizarEstrato(e) {
+  if (!e || typeof e !== 'object' || !Number.isInteger(+e.i) || +e.i < 0) return null;
+  return { i: +e.i, n: texto(e.n, 120), huella: texto(e.huella, 200) };
+}
+
+/** Normaliza un documento leído de archivo (versión 1: un anclaje suelto). */
+export function normalizar(doc) {
+  if (!doc || typeof doc !== 'object') throw new Error('El archivo no contiene un anclaje.');
+  if (doc.formato !== FORMATO) throw new Error('El archivo no es de GeoTrack Bulbo.');
+  if (+doc.version > VERSION_FORMATO) throw new Error('El archivo es de una versión más moderna de GeoTrack Bulbo.');
+  const lista = +doc.version >= 2 ? (Array.isArray(doc.anclajes) ? doc.anclajes : []) : [doc];
+  const o = doc.origen && typeof doc.origen === 'object' ? doc.origen : null;
   const r = {
     formato: FORMATO, version: VERSION_FORMATO,
+    origen: o ? { app: texto(o.app, 40), fecha: texto(o.fecha, 40), obra: texto(o.obra) } : null,
+    anclajes: lista.slice(0, 100).map(normalizarAnclaje),
+  };
+  if (!r.anclajes.length) r.anclajes = [modeloPorDefecto()];
+  return r;
+}
+
+/** Normaliza un anclaje: lo que falte o no valga, por defecto. */
+export function normalizarAnclaje(m) {
+  const d = modeloPorDefecto();
+  if (!m || typeof m !== 'object') m = {};
+  const t = m.tirante || {};
+  const r = {
     obra: texto(m.obra), ref: texto(m.ref), autor: texto(m.autor), notas: texto(m.notas, 4000),
     tipo: enumera(m.tipo, { provisional: 1, permanente: 1 }, d.tipo),
     PN: numero(m.PN, d.PN),
@@ -87,15 +116,18 @@ export function normalizar(m) {
         metodo: enumera(x.metodo, METODOS, 'abaco'),
         c: numero(x.c, 0), phi: numero(x.phi, 0), sv: numero(x.sv, 0),
         ensayo: numOpc(x.ensayo), valorRoca: numOpc(x.valorRoca),
+        ...(normalizarEstrato(x.estrato) ? { estrato: normalizarEstrato(x.estrato) } : {}),
       };
     }),
   };
+  if (normalizarGeo(m.geo)) r.geo = normalizarGeo(m.geo);
   if (!r.tramos.length) r.tramos = [tramoPorDefecto()];
   return r;
 }
 
 export const leerTexto = t => { let j; try { j = JSON.parse(t); } catch { throw new Error('El archivo está dañado: no es JSON.'); } return normalizar(j); };
-export const aTexto = m => JSON.stringify(m, null, 2);
+/** El archivo lleva, además de los datos, los resultados que lee GeoTrack (sección «enlace»). */
+export const aTexto = doc => JSON.stringify({ ...doc, enlace: enlace(doc) }, null, 2);
 
 /** Errores de entrada que impiden calcular. */
 export function errores(m) {
@@ -149,4 +181,24 @@ export function calcular(m) {
   if (sinValor.length) avisos.push(`Sin adherencia admisible en ${sinValor.length} tramo(s): no cuentan en el arrancamiento.`);
   avisos.push(...comp.avisos);
   return { ok: true, AT, tramos, comp, avisos, cumple: comp.cumple && !sinValor.length };
+}
+
+/**
+ * Resultados para GeoTrack: la adherencia admisible de cada tramo que vino de un
+ * estrato de GeoTrack, con el F3 del anclaje para que GeoTrack pueda volver al
+ * rozamiento límite equivalente (τ = a_adm · F3).
+ */
+export function enlace(doc) {
+  const tramos = [];
+  doc.anclajes.forEach((a, k) => {
+    if (!a.tramos.some(t => t.estrato)) return;
+    const r = calcular(a);
+    a.tramos.forEach((t, j) => {
+      if (!t.estrato) return;
+      const x = r.ok ? r.tramos[j] : null;
+      tramos.push({ ref: a.ref || `Anclaje ${k + 1}`, tipo: a.tipo, estrato: t.estrato, metodo: x ? x.metodo : t.metodo,
+        aAdm: x && x.aAdm > 0 ? x.aAdm : null, aLim: x ? x.tope : null, F3: TIPO_ANCLAJE[a.tipo].F3 });
+    });
+  });
+  return { fecha: new Date().toISOString().slice(0, 10), tramos };
 }

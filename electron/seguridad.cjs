@@ -15,6 +15,7 @@ const PROTOCOLOS_EXTERNOS = new Set(['https:', 'mailto:']);
 const LIMITES = {
   proyecto: 50 * 1024 * 1024,   // .hinca (texto JSON)
   ficha: 5 * 1024 * 1024,       // .gtficha
+  bulbo: 2 * 1024 * 1024,       // .bulbo de GeoTrack Bulbo
   texto: 5 * 1024 * 1024,       // texto de un estudio
   nombre: 200,                  // nombre de archivo propuesto
   suelo: 16 * 1024,             // un suelo propio (JSON)

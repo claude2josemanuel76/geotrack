@@ -70,3 +70,13 @@ input.malo { border-color: var(--rojo); background: var(--rojo-fondo); }
 .avisos li.error { background: var(--rojo-fondo); color: var(--rojo); }
 
 #pie { height: 24px; line-height: 24px; padding: 0 14px; font-size: 11px; color: var(--texto-tenue); }
+
+.anclajes { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--borde-suave); }
+.anclajes button { font: inherit; font-size: 12px; border: 1px solid var(--borde); background: #f5f7fa; border-radius: 4px; padding: 3px 10px; cursor: pointer;
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom-width: 3px; }
+.anclajes button.si { border-bottom-color: var(--verde); } .anclajes button.no { border-bottom-color: var(--rojo); } .anclajes button.error { border-bottom-color: var(--ambar); }
+.anclajes button.activo { background: var(--azul-claro); font-weight: 600; color: var(--azul-oscuro); }
+.anclajes button.quitar { color: var(--rojo); }
+.anclajes .hueco { flex: 1; }
+.tramo .origen { font-size: 11px; color: var(--azul); background: var(--azul-claro); border-radius: 3px; padding: 0 6px; }
+#panelAnclaje textarea { width: 100%; font: inherit; font-size: 12px; border: 1px solid var(--borde); border-radius: 3px; padding: 4px 6px; resize: vertical; }

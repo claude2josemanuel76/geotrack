@@ -482,6 +482,12 @@ function tirantes(R) {
   const manual = T.lista.every(t => t.tauOrigen === 'manual'), estimado = T.lista.every(t => t.tauOrigen !== 'manual');
   s += `<p class="nota">${manual ? `El rozamiento unitario del bulbo (τ = ${f0(T.lista[0].tau)} kPa) es un dato del proyecto, `
       + `impuesto por el usuario; GeoTrack no lo ha deducido del terreno.`
+    : T.lista.every(t => t.tauOrigen === 'bulbo') ? `El rozamiento unitario del bulbo sale de GeoTrack Bulbo: es la
+    adherencia admisible de cada estrato según la Guía para el diseño y la ejecución de anclajes al terreno en
+    obras de carretera (DGC, 2001), multiplicada por F3 para minorarla aquí con F_R.`
+    : T.lista.some(t => t.tauOrigen === 'bulbo' || t.tauOrigen === 'mixto') ? `El rozamiento unitario del bulbo sale de
+    GeoTrack Bulbo (Guía de anclajes, DGC 2001) en los estratos calculados con él, y en el resto es un valor
+    estimado del golpeo o de la resistencia sin drenaje.`
     : estimado ? `El rozamiento unitario del bulbo es un valor estimado, deducido del
     golpeo o de la resistencia sin drenaje del estrato.`
     : 'El rozamiento unitario del bulbo es, en cada tirante, el dato del proyecto o el estimado del terreno.'} La longitud definitiva se fija con los
