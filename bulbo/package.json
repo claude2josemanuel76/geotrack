@@ -1,0 +1,41 @@
+{
+  "name": "geotrack-bulbo",
+  "productName": "GeoTrack Bulbo",
+  "version": "1.0.0",
+  "description": "GeoTrack Bulbo · rozamiento del bulbo con el terreno en anclajes (Guía de anclajes al terreno, DGC 2001)",
+  "author": "José Manuel Arnaiz Clemente",
+  "license": "UNLICENSED",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/bulbo.test.mjs && node test/modelo.test.mjs",
+    "dist": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "37.10.3",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "es.alpesa.geotrack.bulbo",
+    "productName": "GeoTrack Bulbo",
+    "copyright": "© 2026 José Manuel Arnaiz Clemente",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["electron/**/*", "src/**/*", "package.json"],
+    "fileAssociations": [
+      { "ext": "bulbo", "name": "Anclaje GeoTrack Bulbo", "description": "Cálculo del bulbo de un anclaje" }
+    ],
+    "win": { "target": ["nsis"], "icon": "build/icon-256.png",
+              "artifactName": "GeoTrack-Bulbo-${version}-Instalador.${ext}" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "GeoTrack Bulbo",
+      "installerLanguages": ["es_ES"],
+      "language": "1034",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

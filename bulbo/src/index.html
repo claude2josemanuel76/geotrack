@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
+  <title>GeoTrack Bulbo</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="barra">
+    <div class="marca"><img class="logo" src="img/logo.svg" alt="">GeoTrack Bulbo<span id="version"></span></div>
+    <div class="nombre-obra" id="nombreObra"></div>
+    <button id="btNuevo" type="button" title="Nuevo anclaje (Ctrl+N)">Nuevo</button>
+    <button id="btAbrir" type="button" title="Abrir un anclaje (Ctrl+O)">Abrir…</button>
+    <button id="btGuardar" type="button" title="Guardar (Ctrl+S)">Guardar</button>
+    <div id="veredicto" class="veredicto"></div>
+  </header>
+
+  <main id="armazon">
+    <section id="panelAnclaje" class="panel" aria-label="Datos del anclaje">
+      <h2>Anclaje</h2>
+      <div class="campos">
+        <label><span class="et">Obra</span><input data-c="obra" type="text"></label>
+        <label><span class="et">Referencia</span><input data-c="ref" type="text"></label>
+        <label><span class="et">Tipo de anclaje</span><select data-c="tipo">
+            <option value="provisional">Provisional (≤ 2 años)</option>
+            <option value="permanente">Permanente (&gt; 2 años)</option>
+          </select></label>
+        <label><span class="et">Carga nominal P<sub>N</sub></span><span class="ud">kN</span><input data-c="PN" data-num></label>
+      </div>
+      <h3>Tirante</h3>
+      <div class="campos">
+        <label><span class="et">Clase</span><select data-c="tirante.clase" id="selTirante"></select></label>
+        <label><span class="et">Nº de cordones o barras</span><input data-c="tirante.n" data-num></label>
+        <label><span class="et">Sección de cada uno</span><span class="ud">mm²</span><input data-c="tirante.A1" data-num></label>
+        <label><span class="et">f<sub>pk</sub> rotura</span><span class="ud">MPa</span><input data-c="tirante.fpk" data-num></label>
+        <label><span class="et">f<sub>yk</sub> límite elástico</span><span class="ud">MPa</span><input data-c="tirante.fyk" data-num></label>
+      </div>
+      <h3>Bulbo e inyección</h3>
+      <div class="campos">
+        <label><span class="et">Diámetro nominal D<sub>N</sub></span><span class="ud">mm</span><input data-c="DN" data-num></label>
+        <label><span class="et">Lechada f<sub>ck</sub></span><span class="ud">MPa</span><input data-c="fck" data-num></label>
+        <label><span class="et">Procedimiento de inyección</span><select data-c="iny" id="selIny"></select></label>
+        <label><span class="et">Presión de inyección</span><span class="ud">MPa</span><input data-c="pIny" data-num></label>
+      </div>
+    </section>
+
+    <section id="panelBulbo" class="panel" aria-label="Tramos del bulbo">
+      <div class="cabecera">
+        <h2>Bulbo · tramos por estrato</h2>
+        <button id="btTramo" type="button">Añadir tramo</button>
+      </div>
+      <div id="tramos"></div>
+      <div id="abaco" class="abaco"></div>
+    </section>
+
+    <section id="panelResultados" class="panel" aria-label="Resultados">
+      <h2>Comprobaciones</h2>
+      <div id="resultados"></div>
+    </section>
+  </main>
+  <footer id="pie">Guía para el diseño y la ejecución de anclajes al terreno en obras de carretera · DGC 2001 · apartado 3.2.2.2</footer>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
