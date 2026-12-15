@@ -231,6 +231,33 @@ canal('fichaImportar', nada, async () => {
   return { ruta: r.filePaths[0], datos: await fs.readFile(r.filePaths[0], 'utf8') };
 });
 
+/* ---------------- enlace con GeoTrack Bulbo (archivos .bulbo) ---------------- */
+canal('bulboExportar', (t, n) => [S.texto(t, S.LIMITES.bulbo, 'anclajes'), S.textoOpcional(n, S.LIMITES.nombre, 'nombre')], async (_e, texto, nombre) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Exportar los tirantes a GeoTrack Bulbo',
+    defaultPath: (String(nombre || 'tirantes').replace(/[\/:*?"<>|]+/g, '-').slice(0, 80) || 'tirantes') + '.bulbo',
+    filters: [{ name: 'Anclaje GeoTrack Bulbo', extensions: ['bulbo'] }],
+  });
+  if (win && !win.isDestroyed()) win.webContents.focus();
+  if (r.canceled || !r.filePath) return null;
+  const destino = r.filePath.toLowerCase().endsWith('.bulbo') ? r.filePath : r.filePath + '.bulbo';
+  await escribirAtomico(destino, texto, { respaldo: false });
+  return { ruta: destino };
+});
+
+canal('bulboImportar', nada, async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Traer la adherencia de GeoTrack Bulbo',
+    filters: [{ name: 'Anclaje GeoTrack Bulbo', extensions: ['bulbo'] }],
+    properties: ['openFile'],
+  });
+  if (win && !win.isDestroyed()) win.webContents.focus();
+  if (r.canceled || !r.filePaths.length) return null;
+  const st = await fs.stat(r.filePaths[0]);
+  if (st.size > S.LIMITES.bulbo) throw new Error('El archivo es demasiado grande para ser de GeoTrack Bulbo.');
+  return { ruta: r.filePaths[0], datos: await fs.readFile(r.filePaths[0], 'utf8') };
+});
+
 /* Tras un cuadro nativo (confirmar, avisar, abrir, guardar) Windows puede dejar la
    ventana sin foco de teclado: el cursor parpadea en el campo pero no entra lo que se
    teclea. Se le devuelve el foco a la ventana y a su contenido. */

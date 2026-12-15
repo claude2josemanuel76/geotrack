@@ -27,6 +27,7 @@ import { dibujarSeccion } from './dibujo.js';
 import { k0Suelo, gammaSumergido } from '../core/suelos.js';
 import { abajo, arriba, pareja, textoFS, veredictoLinea } from '../core/formato.js';
 import { CODAL_CELOSIA, describirPunto } from '../core/foso.js';
+import { huellaEstrato } from '../core/anclaje.js';
 import { filasMedicion } from '../core/medicion.js';
 import { hojasPlanosCelosia } from './celosiaplano.js';
 import { TOL } from '../core/tolerancia.js';                 // V13: solo el error numérico
@@ -479,12 +480,19 @@ function tirantes(R) {
     tendón y la adherencia se calculan con la del más cargado; la componente vertical y el bloque de Kranz,
     con la repartida.</p>`;
   /* VI03: el origen de τ, el de cada tirante (dato del proyecto o estimado del terreno) */
-  const manual = T.lista.every(t => t.tauOrigen === 'manual'), estimado = T.lista.every(t => t.tauOrigen !== 'manual');
+  const manual = T.lista.every(t => t.tauOrigen === 'manual'), estimado = T.lista.every(t => t.tauOrigen === 'estimado');
+  const deBulbo = T.lista.every(t => t.tauOrigen === 'bulbo');
+  /* enlace con GeoTrack Bulbo: los estratos con su adherencia de la Guía de la DGC */
+  const conBulbo = (R.estratosCar || R.estratos || []).filter(L => +L.tauBulbo > 0 && L.tauBulboHuella === huellaEstrato(L));
   s += `<p class="nota">${manual ? `El rozamiento unitario del bulbo (τ = ${f0(T.lista[0].tau)} kPa) es un dato del proyecto, `
       + `impuesto por el usuario; GeoTrack no lo ha deducido del terreno.`
+    : deBulbo ? `El rozamiento unitario del bulbo viene de GeoTrack Bulbo: la adherencia admisible de la Guía para el
+    diseño y la ejecución de anclajes al terreno en obras de carretera (DGC, 2001), apartado 3.2.2.2, por el F3 del
+    anclaje (τ = a<sub>adm</sub>·F3), que aquí se vuelve a minorar con el mismo F<sub>R</sub>.`
     : estimado ? `El rozamiento unitario del bulbo es un valor estimado, deducido del
     golpeo o de la resistencia sin drenaje del estrato.`
-    : 'El rozamiento unitario del bulbo es, en cada tirante, el dato del proyecto o el estimado del terreno.'} La longitud definitiva se fija con los
+    : 'El rozamiento unitario del bulbo es, en cada tirante, el dato del proyecto, el de GeoTrack Bulbo o el estimado del terreno.'}${conBulbo.length && !manual
+      ? ' Estratos con la adherencia de GeoTrack Bulbo: ' + conBulbo.map(L => esc(L.n) + ' (τ = ' + f0(L.tauBulbo) + ' kPa' + (L.tauBulboOrigen ? ', ' + esc(L.tauBulboOrigen) : '') + ')').join('; ') + '.' : ''} La longitud definitiva se fija con los
     ensayos de idoneidad y de aceptación de UNE-EN 1537: ningún tirante se da por bueno sin
     tirar de él. La componente vertical se ha incluido en el equilibrio vertical de la
     pantalla.</p>`;

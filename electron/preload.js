@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('hinca', {
   pdf:             nombre => ipcRenderer.invoke('pdf', nombre),
   fichaExportar:   (texto, nombre) => ipcRenderer.invoke('fichaExportar', texto, nombre),
   fichaImportar:   () => ipcRenderer.invoke('fichaImportar'),
+  bulboExportar:   (texto, nombre) => ipcRenderer.invoke('bulboExportar', texto, nombre),
+  bulboImportar:   () => ipcRenderer.invoke('bulboImportar'),
   onGeoProgreso:   cb => ipcRenderer.on('geoProgreso', (_e, p) => cb(p)),
   onMenu:          cb => ipcRenderer.on('menu', (_e, acc) => cb(acc)),
   onAbrirProyecto: cb => ipcRenderer.on('abrirProyecto', (_e, p) => cb(p)),

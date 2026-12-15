@@ -60,8 +60,19 @@ const E_ACERO = 195000;        // MPa, módulo del cordón de pretensado
  * prudente; en cohesivos con la mitad de la resistencia sin drenaje y en
  * granulares a partir del golpeo.
  */
+/** Lo que define un estrato a efectos del bulbo (enlace con GeoTrack Bulbo): si cambia, la adherencia traída ya no vale. */
+export function huellaEstrato(L) {
+  if (!L) return '';
+  return [L.n, L.dr, L.e, L.phi, L.c, L.cu, L.N, L.g, L.gs].map(v => (v === undefined || v === null ? '' : String(v))).join('|').slice(0, 200);
+}
+/** El estrato tiene la adherencia de GeoTrack Bulbo y sigue siendo el mismo que cuando se trajo. */
+export const conBulbo = L => !!L && +L.tauBulbo > 0 && L.tauBulboHuella === huellaEstrato(L);
+
 export function tauLimite(L) {
   if (!L) return 60;
+  /* Enlace con GeoTrack Bulbo: el rozamiento límite equivalente de la Guía de anclajes de la DGC
+     (τ = a_adm·F3), traído del archivo .bulbo; manda sobre el presuntivo mientras el estrato no cambie */
+  if (conBulbo(L)) return +L.tauBulbo;
   if (L.dr === 'coh') {
     const cu = +L.cu || 0;
     return Math.max(25, Math.min(120, 0.5 * cu));
@@ -100,14 +111,14 @@ export function planoRotura(estratos, zPie) {
 
 /* GT2-26: los tramos de cada estrato entre dos profundidades, por intersección exacta (antes,
    12 muestras: una capa más fina que el paso no se veía). El último estrato sigue hacia abajo. */
-function tramosEntre(estratos, z1, z2) {
+export function tramosEntre(estratos, z1, z2) {
   const out = [];
   if (!estratos || !estratos.length) return out;
   let a = 0;
   estratos.forEach((L, i) => {
     const b = i === estratos.length - 1 ? Infinity : a + (+L.e || 0);
     const lo = Math.max(a, z1), hi = Math.min(b, z2);
-    if (hi > lo + 1e-9) out.push({ L, l: hi - lo });
+    if (hi > lo + 1e-9) out.push({ L, l: hi - lo, i, z1: lo, z2: hi });
     a = b;
   });
   return out;
@@ -231,6 +242,9 @@ export function calcularTirante(o) {
   if (malos.length) avisos.push('El bulbo atraviesa terreno flojo ('
     + malos.map(L => L.n).join(', ') + '): hay que llevarlo a un estrato competente, '
     + 'inclinándolo más o bajando el tirante.');
+  const caducos = capas.filter(L => +L.tauBulbo > 0 && !conBulbo(L));
+  if (!(+o.tau > 0) && caducos.length) avisos.push('El estrato ' + caducos.map(L => L.n).join(', ') + ' ha cambiado desde que se trajo '
+    + 'la adherencia de GeoTrack Bulbo: se usa el rozamiento presuntivo. Vuelve a exportar y a traer los tirantes.');
   if (beta < 10) avisos.push('Con menos de 10° el tirante es casi horizontal y la inyección '
     + 'no retiene la lechada.');
   if (beta > 45) avisos.push('Con más de 45° la componente vertical castiga mucho la punta '
@@ -238,7 +252,8 @@ export function calcularTirante(o) {
 
   return {
     z: o.z, zPie: o.zPie, beta, sh, dp: dp * 1000, tau, gA,
-    tauOrigen: +o.tau > 0 ? 'manual' : 'estimado',          // VI03: de dónde sale τ
+    tauOrigen: +o.tau > 0 ? 'manual' : capas.length && capas.every(conBulbo) ? 'bulbo'
+      : capas.some(conBulbo) ? 'mixto' : 'estimado',   // VI03: de dónde sale τ
     N, Nv, PN, Pd, Nmed, PNmed, fApoyo: rep.f, apoyos: rep.n, apoyoMax: rep.iMax, F: SIT.F, FR: SIT.FR, situacion: SIT.nom, gF, theta, phi, aPlano, resguardo,
     Lw, Lb, Ltot: Lw + Lb, porMinimo,
     z1, z2, capas: capas.map(L => L.n), flojos: malos.map(L => L.n), Rk, Rd,

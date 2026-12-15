@@ -29,6 +29,7 @@ import { tablaEstratos } from '../ui/estratos.js';
 import { selectorFormaTerreno } from '../ui/formasterreno.js';
 import { abajo, arriba, pareja } from '../core/formato.js';
 import { TOL } from '../core/tolerancia.js';                 // V13: solo el error numérico
+import { exportarBulbo, leerEnlaceBulbo, aplicarEnlaceBulbo, quitarEnlaceBulbo, conBulbo as estratoConBulbo } from '../core/bulboenlace.js';
 
 /* ============================================================
    Pasos, al estilo del raíl lateral de GEO5
@@ -364,6 +365,8 @@ function pasoApoyos(c) {
       + 'con los ensayos de idoneidad y aceptación de UNE-EN 1537.';
     c.appendChild(n);
 
+    bloqueBulbo(c);
+
     const t = S.R && S.R.tirantes;
     if (t) {
       const g = document.createElement('div');
@@ -391,6 +394,58 @@ function pasoApoyos(c) {
       c.appendChild(g);
     }
   }
+}
+
+/* Enlace con GeoTrack Bulbo: los tirantes salen a un .bulbo y la adherencia de la Guía de la DGC
+   vuelve a los estratos (τ = a_adm·F3). */
+function bloqueBulbo(c) {
+  subtitulo(c, 'Enlace con GeoTrack Bulbo');
+  const caja = document.createElement('div');
+  caja.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px';
+  const boton = (t, fn, desactivado) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'accion'; b.textContent = t; b.disabled = !!desactivado;
+    b.onclick = async () => { try { await fn(); } catch (e) { alert(e.message || String(e)); } };
+    caja.appendChild(b);
+  };
+  const hay = !!(window.hinca && window.hinca.bulboExportar);
+  const conTirantes = !!(S.R && S.R.tirantes && S.R.tirantes.lista.length);
+  boton('Exportar tirantes a GeoTrack Bulbo…', async () => {
+    const doc = exportarBulbo(S.R, S.m, S.version);
+    const nombre = ((S.m.obra && S.m.obra.obra) || 'tirantes') + ' · tirantes';
+    const r = await window.hinca.bulboExportar(JSON.stringify(doc, null, 2), nombre);
+    if (r && r.ruta) alert(doc.anclajes.length + (doc.anclajes.length > 1 ? ' tirantes exportados' : ' tirante exportado')
+      + ' a ' + r.ruta + '.\n\nÁbrelo en GeoTrack Bulbo, revisa el terreno de cada tramo, calcula y guarda; después, «Traer adherencia de GeoTrack Bulbo…».');
+  }, !hay || !conTirantes);
+  boton('Traer adherencia de GeoTrack Bulbo…', async () => {
+    const r = await window.hinca.bulboImportar();
+    if (!r) return;
+    const lec = leerEnlaceBulbo(r.datos, S.m.estratos);
+    if (!lec.cambios.length) { alert('No se ha cambiado ningún estrato.' + (lec.avisos.length ? '\n\n' + lec.avisos.join('\n') : '')); return; }
+    const txt = lec.cambios.map(x => '· ' + x.n + ': τ = ' + f0(x.tau) + ' kPa').join('\n');
+    if (!confirm('Rozamiento del bulbo de GeoTrack Bulbo (τ = a_adm·F3):\n\n' + txt
+      + (lec.avisos.length ? '\n\nAvisos:\n' + lec.avisos.join('\n') : '') + '\n\n¿Ponerlo en esos estratos?')) return;
+    aplicarEnlaceBulbo(S.m.estratos, lec);
+    marcarSucio(); pintarPaso(); alCambiar();
+  }, !hay);
+  const conBulbo = (S.m.estratos || []).filter(L => +L.tauBulbo > 0);
+  const vigentes = conBulbo.filter(estratoConBulbo), caducos = conBulbo.filter(L => !estratoConBulbo(L));
+  if (conBulbo.length) boton('Volver al rozamiento presuntivo', () => {
+    if (!confirm('¿Quitar la adherencia de GeoTrack Bulbo de ' + conBulbo.length + (conBulbo.length > 1 ? ' estratos' : ' estrato') + '?')) return;
+    quitarEnlaceBulbo(S.m.estratos); marcarSucio(); pintarPaso(); alCambiar();
+  });
+  c.appendChild(caja);
+  const n = document.createElement('p');
+  n.className = 'ayuda';
+  n.textContent = conBulbo.length
+    ? (vigentes.length ? 'Estratos con la adherencia de GeoTrack Bulbo (Guía de anclajes de la DGC): '
+      + vigentes.map(L => L.n + ' τ = ' + f0(L.tauBulbo) + ' kPa').join(' · ') : '')
+      + (caducos.length ? (vigentes.length ? '. ' : '') + 'Han cambiado desde que se trajo la adherencia, y usan el valor presuntivo: '
+        + caducos.map(L => L.n).join(', ') : '')
+      + (+S.m.anclaje.tau > 0 ? '. Atención: el τ impuesto arriba manda sobre todos los estratos; déjalo en blanco para usar estos.' : '.')
+    : 'Exporta los tirantes a GeoTrack Bulbo para calcular la adherencia del bulbo con la Guía de anclajes de la DGC (2001); '
+      + 'al traerla, cada estrato que atraviesa el bulbo toma τ = a_adm·F3 en lugar del valor presuntivo.';
+  c.appendChild(n);
 }
 
 function pasoMaterial(c) {
