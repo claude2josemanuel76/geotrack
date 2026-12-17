@@ -240,6 +240,27 @@ export function seccionElemento(c) {
  * Devuelve la poligonal en el plano (v, w): v a través del muro, de 0 a h,
  * y w en vertical, de −b/2 a +b/2.
  */
+/**
+ * 3.20.2 · Las piezas de la sección de un perfil, para extruirlas. Una doble te es una sola
+ * pieza; las «2 UPN» del catálogo son DOS U espalda con espalda (b es el ancho de las dos),
+ * cada una con su alma y sus alas inclinadas al 8 % por dentro, como las UPN laminadas:
+ * dibujadas como una doble te no se distinguían de un IPE. Mismo marco que seccionDobleTe:
+ * v de 0 a h por el canto, w centrado en el ancho.
+ */
+export function seccionesPerfil(perfil) {
+  const s = seccionDobleTe(perfil);
+  const dosU = perfil && perfil.serie === 'UPN' && (perfil.almas === 2 || /^2\s/.test(perfil.nom || ''));
+  if (!dosU) return { ...s, piezas: [s.pts], dosU: false };
+  const h = s.h, bu = s.b / 2;
+  const tw = Math.min(Math.max((perfil.tw || 0) / 1000 || s.tw, 0.003), 0.45 * bu);
+  const tf = Math.min(Math.max((perfil.tf || 0) / 1000 || s.tf, 0.004), 0.2 * h);
+  const ip = 0.08 * (bu - tw) / 2;                     // el 8 % de inclinación, medido a media ala
+  const tR = Math.min(tf + ip, 0.45 * h), tP = Math.max(tf - ip, 0.5 * tf);
+  const u = sg => [[0, 0], [0, bu], [tP, bu], [tR, tw], [h - tR, tw], [h - tP, bu], [h, bu], [h, 0]]
+    .map(([v, w]) => [v, sg * w]);
+  return { ...s, tw, tf, piezas: [u(1), u(-1)], dosU: true };
+}
+
 export function seccionDobleTe(perfil) {
   const h = Math.max((perfil && perfil.h) || 300, 40) / 1000;
   const b = Math.max((perfil && perfil.b) || 150, 30) / 1000;

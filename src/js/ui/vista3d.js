@@ -14,7 +14,7 @@
    retenido, z hacia arriba (coronación en z = 0).
    ============================================================ */
 import { alturaTerreno } from '../core/calculo.js';
-import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe, tono,
+import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe, seccionesPerfil, tono,
          CAPAS, ARISTA, tramaSuelo } from './formas.js';
 import { prepararEscena, pintarEscena, tapado, colocarRotulos, cota3D, flecha, brujula } from './pintor3d.js';
 
@@ -429,7 +429,7 @@ export function vista3D(R, cam = {}) {
       });
     } else {
       /* con su sección: alma horizontal, que es como trabaja */
-      barra(seccionDobleTe(x.viga).pts, [0, yI], [B, yI], [0, -1], -x.z, 0, VIGA_AT, 7, 1, 'rgba(70,24,16,.55)').forEach(c => caras.push(c));
+      seccionesPerfil(x.viga).piezas.forEach(pz => barra(pz, [0, yI], [B, yI], [0, -1], -x.z, 0, VIGA_AT, 7, 1, 'rgba(70,24,16,.55)').forEach(c => caras.push(c)));
     }
     cuelga.set(Math.round(x.z * 100), { x, hv });
   });
@@ -487,8 +487,10 @@ export function vista3D(R, cam = {}) {
       if (xs1.length > 1) sepsCota.push({ a: xs1[0], b: xs1[1], z: -ap.z, y: -Yex, t: 's = ' + f2(+nivel.sep) + ' m', color: '#2f6b4f' });
       xs1.forEach(x0 => {
         if (perfil && perfil.h) {
-          const sec = seccionDobleTe(perfil), dePie = sec.pts.map(([v, w]) => [w, v - sec.h / 2]);
-          barra(dePie, [x0, yA - 0.02], [x0, yB], [1, 0], -ap.z, 0, CODAL_C, 7, 1, 'rgba(10,50,32,.5)').forEach(c => caras.push(c));
+          /* 3.20.2: las 2 UPN, como dos U espalda con espalda */
+          const sec = seccionesPerfil(perfil);
+          sec.piezas.forEach(pz => barra(pz.map(([v, w]) => [w, v - sec.h / 2]), [x0, yA - 0.02], [x0, yB], [1, 0], -ap.z, 0,
+            CODAL_C, 7, 1, 'rgba(10,50,32,.5)').forEach(c => caras.push(c)));
           /* chapa de testa contra la viga */
           const cb2 = sec.b / 2 + 0.03, ch2 = sec.h / 2 + 0.03;
           caras.push(...prismaY([x0 - cb2, x0 + cb2], [yA - 0.02, yA], [-ap.z - ch2, -ap.z + ch2], '#244f3a'));

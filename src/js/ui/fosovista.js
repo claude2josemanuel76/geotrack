@@ -14,7 +14,7 @@
    paredes, al quedar descubiertas, se dibujan translúcidas para
    que no oculten el fondo.
    ============================================================ */
-import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe,
+import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe, seccionesPerfil,
          ARISTA, tramaSuelo, tono } from './formas.js';
 import { prisma, extruir, barra, norma, cruz, esc3 } from './vista3d.js';
 import { montarOrbitaRaton, PICADO_LIBRE, OP_TERRENO } from './escena3d.js';
@@ -529,10 +529,10 @@ export function vistaFoso3D(R, m, cam) {
       return (c.perfil.forma === 'cuadrada' ? celosiaCuadrada3D
         : c.pandeo && c.pandeo.dePie ? celosiaDePie3D : celosia3D)(c.perfil, a, b, zc);
     }
-    const sec = seccionDobleTe(c.perfil);
-    const dePie = sec.pts.map(([v, w]) => [w, v - sec.h / 2]);
-    const lg = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    return barra(dePie, a, b, [-(b[1] - a[1]) / lg, (b[0] - a[0]) / lg], zc, 0, CODAL, 0, 1, 'rgba(10,50,32,.5)');
+    /* 3.20.2: las 2 UPN, como dos U espalda con espalda */
+    const sec = seccionesPerfil(c.perfil);
+    const lg = Math.hypot(b[0] - a[0], b[1] - a[1]), dv = [-(b[1] - a[1]) / lg, (b[0] - a[0]) / lg];
+    return sec.piezas.flatMap(pz => barra(pz.map(([v, w]) => [w, v - sec.h / 2]), a, b, dv, zc, 0, CODAL, 0, 1, 'rgba(10,50,32,.5)'));
   };
 
   niveles.forEach(N => {
@@ -545,8 +545,8 @@ export function vistaFoso3D(R, m, cam) {
       const largo = lado => (B >= L ? Math.abs(lado.t[0]) > 0.5 : Math.abs(lado.t[1]) > 0.5);
       lados.forEach(lado => {
         const [u0, u1] = largo(lado) ? [0, lado.lg] : [sec.h, lado.lg - sec.h];
-        barra(sec.pts, enLado(lado, u0, 0), enLado(lado, u1, 0), lado.n, -zN, -sec.h, VIGA, 0, 1, 'rgba(70,24,16,.5)')
-          .forEach(c => caras.push(c));
+        seccionesPerfil(vg.viga).piezas.forEach(pz => barra(pz, enLado(lado, u0, 0), enLado(lado, u1, 0), lado.n, -zN, -sec.h, VIGA, 0, 1, 'rgba(70,24,16,.5)')
+          .forEach(c => caras.push(c)));
       });
     }
 
