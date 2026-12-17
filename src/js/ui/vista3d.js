@@ -25,7 +25,7 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', 
 const ACERO = '#53687A';
 const OPACO = 0.9;
 /* 3.20.0: el terreno transparente, igual que en muros, zapatas y losas (escena3d.OP_TERRENO) */
-const OP_TERRENO = 0.34;
+const OP_TERRENO = 0.48;   // 3.20.1: algo menos transparente (antes 0,34)
 
 /**
  * Barra de sección circular (ocho caras) de a a b: el tendón y el bulbo de los tirantes.
@@ -151,32 +151,44 @@ export const esc3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  */
 export function extruir(A, B, color, orden, op, trazo) {
   const n = A.length, caras = [];
-  const cen = [0, 0, 0];
-  [...A, ...B].forEach(q2 => { cen[0] += q2[0]; cen[1] += q2[1]; cen[2] += q2[2]; });
-  cen[0] /= 2 * n; cen[1] /= 2 * n; cen[2] /= 2 * n;
-
-  const mete = pts => {
+  /* 3.20.1: la normal de cada cara sale del sentido de giro de la sección, no de «alejarse
+     del centro de la pieza». Con una doble te, las caras interiores de las alas miran hacia
+     el alma (hacia el centro): se daban la vuelta, se descartaban y el ala de abajo de un
+     codal se veía solo como dos rayas. */
+  const cA = [0, 0, 0], cB = [0, 0, 0];
+  A.forEach(q => { cA[0] += q[0] / n; cA[1] += q[1] / n; cA[2] += q[2] / n; });
+  B.forEach(q => { cB[0] += q[0] / n; cB[1] += q[1] / n; cB[2] += q[2] / n; });
+  const e = norma([cB[0] - cA[0], cB[1] - cA[1], cB[2] - cA[2]]);
+  /* normal de Newell de la sección A, en el sentido de su giro */
+  const nw = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const p = A[i], q = A[(i + 1) % n];
+    nw[0] += (p[1] - q[1]) * (p[2] + q[2]); nw[1] += (p[2] - q[2]) * (p[0] + q[0]); nw[2] += (p[0] - q[0]) * (p[1] + q[1]);
+  }
+  if (Math.hypot(...nw) < 1e-15) return caras;
+  const nW = norma(nw);
+  const mete = (pts, nr) => {
     const u = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]];
     const v = [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]];
-    const c = cruz(u, v);
-    if (Math.hypot(c[0], c[1], c[2]) < 1e-12) return;
-    let nr = norma(c);
-    const g = [0, 0, 0];
-    pts.forEach(q2 => { g[0] += q2[0]; g[1] += q2[1]; g[2] += q2[2]; });
-    g[0] /= pts.length; g[1] /= pts.length; g[2] /= pts.length;
-    if (esc3(nr, [g[0] - cen[0], g[1] - cen[1], g[2] - cen[2]]) < 0) {
-      nr = [-nr[0], -nr[1], -nr[2]];
-    }
+    if (Math.hypot(...cruz(u, v)) < 1e-12) return;
     const luz = 0.74 + 0.26 * Math.abs(nr[1]) + 0.24 * Math.max(0, nr[2]);
     caras.push({ pts, nor: nr, fill: tono(color, luz), orden, op, trazo });
   };
-
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    mete([A[i], A[j], B[j], B[i]]);
+    const d = [A[j][0] - A[i][0], A[j][1] - A[i][1], A[j][2] - A[i][2]];
+    if (Math.hypot(...d) < 1e-12) continue;
+    /* con giro antihorario respecto de nW, el lado de fuera queda a la derecha (d × nW); la
+       normal es la de la propia cara, con ese sentido */
+    const fuera = cruz(d, nW), g = [B[i][0] - A[i][0], B[i][1] - A[i][1], B[i][2] - A[i][2]];
+    let nc = cruz(d, g);
+    if (Math.hypot(...nc) < 1e-12) continue;
+    nc = norma(nc);
+    if (esc3(nc, fuera) < 0) nc = [-nc[0], -nc[1], -nc[2]];
+    mete([A[i], A[j], B[j], B[i]], nc);
   }
-  mete(A.slice().reverse());
-  mete(B.slice());
+  mete(A.slice().reverse(), [-e[0], -e[1], -e[2]]);
+  mete(B.slice(), e);
   return caras;
 }
 
