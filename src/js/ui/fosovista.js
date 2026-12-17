@@ -17,7 +17,8 @@
 import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe,
          ARISTA, tramaSuelo, tono } from './formas.js';
 import { prisma, extruir, barra, norma, cruz, esc3 } from './vista3d.js';
-import { montarOrbitaRaton, PICADO_LIBRE } from './escena3d.js';
+import { montarOrbitaRaton, PICADO_LIBRE, OP_TERRENO } from './escena3d.js';
+import { prepararEscena, pintarEscena, tapado, colocarRotulos, cota3D, brujula } from './pintor3d.js';
 import { COLOR_GRAN, COLOR_COH } from './dibujo.js';
 import { abajo, arriba } from '../core/formato.js';
 
@@ -409,13 +410,21 @@ export function vistaFoso3D(R, m, cam) {
   const radio = Math.max(B, L) / 2 + ap;
   const dist = 3.4 * Math.max(radio, 0.8 * Zvis, 3);
   const C = camaraFoso([B / 2, L / 2, -0.40 * H], dist, az, el);
+  if (cam && typeof cam === 'object') { cam.azUsado = az; cam.elUsado = el; }
   /* Hacia qué cuadrante mira: de ahí se retira el terreno. */
   const sx = C.o.x < B / 2 ? -1 : 1;
   const sy = C.o.y < L / 2 ? -1 : 1;
 
+  /* 3.20.0: el terreno, opaco, transparente u oculto, como en las demás perspectivas.
+     Todo lo demás (acero, vigas, codales) es opaco: lo ordena el pintor común. */
+  const modo = cam && (cam.terreno === 'opaco' || cam.terreno === 'oculto') ? cam.terreno : 'transparente';
+  const OPS = modo === 'opaco' ? 1 : OP_TERRENO;
+  const TRAZO_T = modo === 'opaco' ? ARISTA : 'rgba(90,102,114,.32)';
   const caras = [];
-  const add = (pts, fill, orden, nor, op = 0.95, trazo = ARISTA) =>
-    caras.push({ pts, fill, orden, nor, op, trazo });
+  const add = (pts, fill, nor, op = OPS, trazo = TRAZO_T) => {
+    if (modo === 'oculto') return;
+    caras.push({ pts, fill, nor, op, trazo });
+  };
 
   /* El bloque de terreno es la ele que queda al retirar el cuarto que da a la
      cámara. Los planos de corte son x = xC e y = yC, y el bloque se extiende
@@ -424,14 +433,12 @@ export function vistaFoso3D(R, m, cam) {
   const yC = sy < 0 ? 0 : L, yP = sy < 0 ? L : 0, yF = sy < 0 ? L + ap : -ap;
   const quad = (x1, x2, y1, y2, z) => [[x1, y1, z], [x2, y1, z], [x2, y2, z], [x1, y2, z]];
 
-  /* 1 · superficie del terreno retenido. Se mete un poco por debajo del perfil
-     para que entre la chapa y el terreno no quede una rendija blanca. */
+  /* 1 · superficie del terreno retenido, desde la cara de fuera del acero */
   const sol = 0.06;
-  add(quad(xP + sol * sx, xF, yC, yF, 0), rell(0), 0, [0, 0, 1]);
-  add(quad(xC, xP + sol * sx, yP + sol * sy, yF, 0), rell(0), 0, [0, 0, 1]);
+  add(quad(xP + sol * sx, xF, yC, yF, 0), rell(0), [0, 0, 1]);
+  add(quad(xC, xP + sol * sx, yP + sol * sy, yF, 0), rell(0), [0, 0, 1]);
 
-  /* 2 · caras cortadas, estrato a estrato. Por detrás del foso el corte baja
-     desde la superficie; por delante solo hay terreno bajo el fondo. */
+  /* 2 · caras cortadas, estrato a estrato */
   const nx = [sx, 0, 0], ny = [0, sy, 0];
   const plX = (ya, yb2, z1, z2) => [[xC, ya, z1], [xC, yb2, z1], [xC, yb2, z2], [xC, ya, z2]];
   const plY = (xa, xb2, z1, z2) => [[xa, yC, z1], [xb2, yC, z1], [xb2, yC, z2], [xa, yC, z2]];
@@ -441,31 +448,30 @@ export function vistaFoso3D(R, m, cam) {
     ac += +Lx.e || 0;
     const z2 = -Math.min(ac, Zvis);
     if (-z1 >= Zvis) return;
-    add(plX(yP, yF, z1, z2), rell(i), 1, nx);
-    add(plY(xP, xF, z1, z2), rell(i), 1, ny);
+    add(plX(yP, yF, z1, z2), rell(i), nx);
+    add(plY(xP, xF, z1, z2), rell(i), ny);
     const za = Math.min(z1, -H), zc = z2;
     if (za > zc) {
-      add(plX(0, L, za, zc), rell(i), 1, nx);
-      add(plY(0, B, za, zc), rell(i), 1, ny);
+      add(plX(0, L, za, zc), rell(i), nx);
+      add(plY(0, B, za, zc), rell(i), ny);
     }
   });
 
-  /* 3 · fondo de la excavación */
+  /* 3 · fondo de la excavación: con el terreno opaco, opaco; si no, como el terreno */
   const fondo = [[0, 0, -H], [B, 0, -H], [B, L, -H], [0, L, -H]];
-  add(fondo, '#f6f8f4', 2, [0, 0, 1], 1);
-  add(fondo, rell(estratoEn(H)), 2.2, [0, 0, 1], 0.5);   // aclarado: es fondo, no corte
+  if (modo === 'opaco') add(fondo, '#f6f8f4', [0, 0, 1], 1);
+  add(fondo, rell(estratoEn(H)), [0, 0, 1], modo === 'opaco' ? 0.5 : OPS);
 
-  /* 4 · el elemento hincado, con su sección real en los cuatro lados.
-     Las dos paredes que el corte deja descubiertas se dibujan translúcidas:
-     opacas taparían justo lo que hay que ver. Y la parte hincada, siempre
-     translúcida, porque está dentro del terreno. */
+  /* 4 · el elemento hincado, con su sección real en los cuatro lados, de la coronación a la
+     punta en una pieza. Las dos paredes que el corte deja delante, translúcidas por igual
+     (antes una parte al 17 % y otra al 20 %, con una raya en el fondo de excavación); las de
+     detrás, opacas también en la parte hincada, que se ve a través del terreno. */
+  const OP_DELANTE = 0.2;
   const lados = ladosDe(B, L, sx, sy);
   let hEl = 0.3;
   const hincar = (pol, corte) => {
-    prisma(pol, 0, -H, ACERO, corte ? 8 : 3, corte ? 0.17 : 1,
-           corte ? 'rgba(40,56,70,.30)' : 'rgba(0,0,0,.34)').forEach(c => caras.push(c));
-    prisma(pol, -H, -Zvis, ACERO, corte ? 9 : 8.5, corte ? 0.20 : 0.42,
-           corte ? 'rgba(40,56,70,.30)' : 'rgba(40,56,70,.55)').forEach(c => caras.push(c));
+    prisma(pol, 0, -Zvis, ACERO, 0, corte ? OP_DELANTE : 1, corte ? 'rgba(40,56,70,.22)' : 'rgba(0,0,0,.34)')
+      .forEach(c => { if (corte) c.noTapa = true; caras.push(c); });
   };
   const conCarriles = P.elemento === 'carril' && P.mejorCarril;
   lados.forEach(lado => {
@@ -474,71 +480,104 @@ export function vistaFoso3D(R, m, cam) {
     /* entre carriles no se entiba: detrás de los vanos hay terreno */
     if (conCarriles && !lado.corte) {
       const q1 = enLado(lado, 0, a.h / 2), q2 = enLado(lado, lado.lg, a.h / 2);
-      let az = 0;
+      let az2 = 0;
       estratos.forEach((Lx, i) => {
-        const z1 = -az, z2 = -Math.min(az + (+Lx.e || 0), H);
-        az += +Lx.e || 0;
+        const z1 = -az2, z2 = -Math.min(az2 + (+Lx.e || 0), H);
+        az2 += +Lx.e || 0;
         if (-z1 >= H) return;
         add([[q1[0], q1[1], z1], [q2[0], q2[1], z1], [q2[0], q2[1], z2], [q1[0], q1[1], z2]],
-            rell(i), 2.5, [-lado.n[0], -lado.n[1], 0], 1);
+            rell(i), [-lado.n[0], -lado.n[1], 0], modo === 'opaco' ? 1 : OPS);
       });
     }
     a.piezas.forEach(pol => hincar(pol, lado.corte));
   });
   esquinasDe(B, L, hEl, sx, sy).forEach(e => hincar(e.pol, e.corte));
 
-  /* 5 · viga de coronación, a la cota en que se haya puesto.
-     Se tumba con el alma horizontal, así que en planta ocupa su canto h y en
-     alzado el ancho de ala b. */
-  /* La viga se dispone con el ALMA HORIZONTAL: el empuje es horizontal, así
-     que el anillo flecta en el plano horizontal y de ese modo lo hace sobre
-     su eje fuerte, que es lo que maximiza la inercia. Y va por dentro del
-     recinto, contra la cara interior del perfil. */
-  /* Un anillo por nivel de arriostramiento: la coronación y los de abajo. */
+  /* 5 · anillos y codales, nivel a nivel.
+     La viga va con el ALMA HORIZONTAL (flecta en planta, sobre su eje fuerte), por dentro del
+     recinto. 3.20.0 · las esquinas como se montan: los dos lados largos corridos de esquina a
+     esquina y los cortos a tope entre ellos; antes los cuatro se solapaban en la esquina y
+     asomaban medio canto dentro de la tablestaca.
+     El codal va con el ALMA VERTICAL, con su chapa de testa contra el alma de la viga. Donde
+     se cruzan dos al mismo nivel, uno sigue entero y el otro se corta a tope contra él, con
+     chapa a cada lado: sigue el de más sección, y a igualdad el más largo. */
   const niveles = R.niveles && R.niveles.length ? R.niveles
     : (R.vigaElegida ? [{ ...R, z: zv }] : []);
+  const TP = 0.02;                                     // grueso de las chapas de testa
+  const chapa = (centro, u, semiAncho, semiAlto, zc, hacia) => {
+    /* chapa de 2·semiAncho × 2·semiAlto, normal u en planta; ocupa de centro a centro + hacia·TP·u */
+    const v = [-u[1], u[0]], c2 = [centro[0] + u[0] * hacia * TP, centro[1] + u[1] * hacia * TP];
+    const esq = c => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [c[0] + v[0] * p * semiAncho, c[1] + v[1] * p * semiAncho, zc + q * semiAlto]);
+    return extruir(esq(centro), esq(c2), '#174f35', 0, 1, 'rgba(5,30,18,.6)');
+  };
+  /* medidas del codal en planta (semiancho) y en alzado (semialto), para cortarlo y para la chapa */
+  const medidas = c => {
+    const k = c.perfil;
+    if (k.familia === 'celosia') {
+      if (k.forma === 'cuadrada') return { w: k.h / 2000, z: k.h / 2000 };
+      const sec = seccionDobleTe({ h: k.cordon.h, b: k.cordon.b, A: k.cordon.A });
+      const h0 = k.h / 1000 - 2 * k.cordon.e / 100, bd = Math.max(k.diagonal.b / 1000, 0.03);
+      return c.pandeo && c.pandeo.dePie
+        ? { w: sec.h / 2, z: h0 / 2 + sec.b / 2 }
+        : { w: h0 / 2 + sec.b / 2, z: sec.h / 2 + (k.planos === 2 ? bd : bd) };
+    }
+    const sec = seccionDobleTe(k);
+    return { w: sec.b / 2, z: sec.h / 2 };
+  };
+  const pieza = (c, a, b, zc) => {
+    if (c.perfil.familia === 'celosia') {
+      return (c.perfil.forma === 'cuadrada' ? celosiaCuadrada3D
+        : c.pandeo && c.pandeo.dePie ? celosiaDePie3D : celosia3D)(c.perfil, a, b, zc);
+    }
+    const sec = seccionDobleTe(c.perfil);
+    const dePie = sec.pts.map(([v, w]) => [w, v - sec.h / 2]);
+    const lg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return barra(dePie, a, b, [-(b[1] - a[1]) / lg, (b[0] - a[0]) / lg], zc, 0, CODAL, 0, 1, 'rgba(10,50,32,.5)');
+  };
+
   niveles.forEach(N => {
     const zN = Math.min(Math.max(0, +N.z || 0), 0.94 * H);
     const vg = N.vigaElegida;
     const hv = vg ? seccionDobleTe(vg.viga).h : 0;
     if (vg) {
       const sec = seccionDobleTe(vg.viga);
+      /* corridos: los dos lados largos (en un foso cuadrado, los de y = 0 e y = L) */
+      const largo = lado => (B >= L ? Math.abs(lado.t[0]) > 0.5 : Math.abs(lado.t[1]) > 0.5);
       lados.forEach(lado => {
-        barra(sec.pts, enLado(lado, -sec.h / 2, 0), enLado(lado, lado.lg + sec.h / 2, 0),
-              lado.n, -zN, -sec.h, VIGA, 6, 1, 'rgba(70,24,16,.5)')
+        const [u0, u1] = largo(lado) ? [0, lado.lg] : [sec.h, lado.lg - sec.h];
+        barra(sec.pts, enLado(lado, u0, 0), enLado(lado, u1, 0), lado.n, -zN, -sec.h, VIGA, 0, 1, 'rgba(70,24,16,.5)')
           .forEach(c => caras.push(c));
       });
     }
 
-    /* 6 · codales, al nivel de su viga */
-    /* El codal se coloca con el ALMA VERTICAL. Así su eje débil es el
-       vertical y el pandeo, que es por ese eje, ocurre en horizontal: paralelo
-       al fondo de la excavación, que es donde se puede arriostrar y donde no
-       lo empeora el peso propio. Tumbado sería al revés. */
+    /* los codales del nivel, con su eje en planta: los de dirección B van en x, a y = cte */
+    const piezas = [];
     (N.codales || []).forEach(c => {
       if (!c.perfil) return;
-      if (c.perfil.familia === 'celosia') {
-        for (let k = 1; k <= c.n; k++) {
-          const t = posRel(c, k, B, L);
-          const a = c.direccion === 'B' ? [hv, L * t] : [B * t, hv];
-          const b = c.direccion === 'B' ? [B - hv, L * t] : [B * t, L - hv];
-          (c.perfil.forma === 'cuadrada' ? celosiaCuadrada3D
-            : c.pandeo && c.pandeo.dePie ? celosiaDePie3D : celosia3D)(c.perfil, a, b, -zN)
-            .forEach(x => caras.push(x));
-        }
-        return;
-      }
-      const sec = seccionDobleTe(c.perfil);
-      const dePie = sec.pts.map(([v, w]) => [w, v - sec.h / 2]);
+      const md = medidas(c), enX = c.direccion === 'B';
+      const lg = (enX ? B : L) - 2 * hv;
       for (let k = 1; k <= c.n; k++) {
         const t = posRel(c, k, B, L);
-        /* topan contra la cara vista de la viga, no contra la pared */
-        const a = c.direccion === 'B' ? [hv, L * t] : [B * t, hv];
-        const b = c.direccion === 'B' ? [B - hv, L * t] : [B * t, L - hv];
-        const dirV = c.direccion === 'B' ? [0, 1] : [1, 0];
-        barra(dePie, a, b, dirV, -zN, 0, CODAL, 6, 1, 'rgba(10,50,32,.5)')
-          .forEach(x => caras.push(x));
+        piezas.push({ c, md, enX, lg, pos: enX ? L * t : B * t, peso: md.w * md.z });
       }
+    });
+    const sigue = (p, q) => (Math.abs(p.peso - q.peso) > 1e-6 ? p.peso > q.peso : p.lg >= q.lg);
+    piezas.forEach(p => {
+      /* tramos: de viga a viga, cortados donde lo cruza uno que sigue */
+      const s0 = hv, s1 = (p.enX ? B : L) - hv;
+      const cortes = piezas.filter(q => q.enX !== p.enX && !sigue(p, q) && q.pos > s0 && q.pos < s1)
+        .map(q => [q.pos - q.md.w - TP, q.pos + q.md.w + TP]).sort((a, b) => a[0] - b[0]);
+      let ini = s0;
+      const tramos = [];
+      cortes.forEach(([a, b]) => { if (a > ini + 0.05) tramos.push([ini, a]); ini = Math.max(ini, b); });
+      if (s1 > ini + 0.05) tramos.push([ini, s1]);
+      const P2 = s => (p.enX ? [s, p.pos] : [p.pos, s]);
+      const u = p.enX ? [1, 0] : [0, 1];
+      tramos.forEach(([a, b]) => {
+        pieza(p.c, P2(a + TP), P2(b - TP), -zN).forEach(x => caras.push(x));
+        caras.push(...chapa(P2(a), u, p.md.w + 0.03, p.md.z + 0.03, -zN, 1));
+        caras.push(...chapa(P2(b), u, p.md.w + 0.03, p.md.z + 0.03, -zN, -1));
+      });
     });
   });
 
@@ -553,17 +592,7 @@ export function vistaFoso3D(R, m, cam) {
       const d = c.d;
       [[0, 0, 1, 1], [B, 0, -1, 1], [B, L, -1, -1], [0, L, 1, -1]].forEach(([u0, v0, su, sv]) => {
         const a = [u0 + su * d, v0 + sv * hv], b = [u0 + su * hv, v0 + sv * d];
-        if (c.perfil.familia === 'celosia') {
-          (c.perfil.forma === 'cuadrada' ? celosiaCuadrada3D
-            : c.pandeo && c.pandeo.dePie ? celosiaDePie3D : celosia3D)(c.perfil, a, b, -zN)
-            .forEach(x => caras.push(x));
-          return;
-        }
-        const sec = seccionDobleTe(c.perfil);
-        const dePie = sec.pts.map(([v, w]) => [w, v - sec.h / 2]);
-        const lg = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        barra(dePie, a, b, [-(b[1] - a[1]) / lg, (b[0] - a[0]) / lg], -zN, 0, CODAL, 6, 1, 'rgba(10,50,32,.5)')
-          .forEach(x => caras.push(x));
+        pieza(c, a, b, -zN).forEach(x => caras.push(x));
       });
     });
     /* el punto más desfavorable de la viga de este nivel, y sus simétricos */
@@ -572,25 +601,21 @@ export function vistaFoso3D(R, m, cam) {
       [[pp.u, pp.v], [B - pp.u, pp.v], [pp.u, L - pp.v], [B - pp.u, L - pp.v]]
         .filter((q, i, t) => t.findIndex(r => Math.hypot(r[0] - q[0], r[1] - q[1]) < 1e-6) === i)
         .forEach(([u, v], i) => marcas.push({
-          p: [u + (u < 1e-6 ? hv / 2 : u > B - 1e-6 ? -hv / 2 : 0), v + (v < 1e-6 ? hv / 2 : v > L - 1e-6 ? -hv / 2 : 0), -zN],
+          /* sobre la cara de arriba de la viga, que es la que se ve */
+          p: [u + (u < 1e-6 ? hv / 2 : u > B - 1e-6 ? -hv / 2 : 0), v + (v < 1e-6 ? hv / 2 : v > L - 1e-6 ? -hv / 2 : 0),
+              -zN + (vg.viga.b || 150) / 2000 + 0.01],
           primero: i === 0, vg, N }));
     }
   });
 
-  /* ---------- proyección ---------- */
-  const visible = c => {
-    let gx = 0, gy = 0, gz = 0;
-    c.pts.forEach(p => { gx += p[0]; gy += p[1]; gz += p[2]; });
-    const n = c.pts.length;
-    return c.nor[0] * (C.o.x - gx / n) + c.nor[1] * (C.o.y - gy / n)
-         + c.nor[2] * (C.o.z - gz / n) > 0;
-  };
-  const pintables = caras.filter(visible);
-  if (!pintables.length) return vacio('No hay nada que representar.');
+  /* ---------- pintor común ---------- */
+  const ojo = [C.o.x, C.o.y, C.o.z];
+  const E = prepararEscena(caras, [], ojo);
+  if (!E.visibles.length) return vacio('No hay nada que representar.');
 
   const W = 900, mgIzq = 112, mgDer = 68, mgSup = 52, mgInf = 46;
   const todos = [];
-  pintables.forEach(c => c.pts.forEach(p => todos.push(proyF(C, p))));
+  E.visibles.forEach(v => v.c.pts.forEach(p => todos.push(proyF(C, p))));
   const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
   const X0 = Math.min(...xs), X1 = Math.max(...xs);
   const Y0 = Math.min(...ys), Y1 = Math.max(...ys);
@@ -604,94 +629,63 @@ export function vistaFoso3D(R, m, cam) {
     const q = proyF(C, p);
     return [despX + q[0] * escala, despY + q[1] * escala];
   };
-  const poly = pts => pts.map(p => pr(p).map(v => v.toFixed(1)).join(',')).join(' ');
-  const dist3 = c => c.pts.reduce((d, p) =>
-    d + Math.hypot(p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z), 0) / c.pts.length;
 
   let s = `<svg viewBox="0 0 ${W} ${HS}" preserveAspectRatio="xMidYMid meet" role="img"`
         + ` aria-label="Perspectiva del foso">`
         + `<defs>${TR.map(t => t.def).join('')}</defs>`
         + `<rect x="0" y="0" width="${W}" height="${HS}" fill="#ffffff"/>`;
+  s += pintarEscena(E, pr);
 
-  pintables.map(c => ({ c, d: dist3(c) }))
-           .sort((a, b) => a.c.orden - b.c.orden || b.d - a.d)
-           .forEach(({ c }) => {
-             s += `<polygon points="${poly(c.pts)}" fill="${c.fill}" fill-opacity="${c.op}"`
-                + ` stroke="${c.trazo}" stroke-width="0.5" stroke-linejoin="round"/>`;
-           });
-
+  const rot = [], ocupado = [[0, 0, W, 44]];
   /* ---------- punto más desfavorable de la viga ----------
-     Encima de todo, para que no lo tape el terreno: es lo que se busca.
-     Con varios niveles se rotula el de mayor aprovechamiento. */
+     Las marcas que se ven, llenas; las que tapa algo, en discontinuo, para saber dónde están.
+     El rótulo, el del nivel de mayor aprovechamiento, en la capa de rótulos (no se monta). */
   const peorNivel = marcas.reduce((a, x) => (!a || x.vg.aprov > a.vg.aprov ? x : a), null);
   marcas.forEach(x => {
     const [cx, cy] = pr(x.p);
-    s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="none" stroke="${PESIMO}" stroke-width="2.4"/>`
-       + `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.4" fill="${PESIMO}"/>`;
+    x.visto = !tapado(E, x.p);
+    s += x.visto
+      ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="9" fill="none" stroke="${PESIMO}" stroke-width="2.2"/>`
+        + `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" fill="${PESIMO}"/>`
+      : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="8" fill="none" stroke="${PESIMO}" stroke-width="1.2" stroke-dasharray="3 2" stroke-opacity=".7"/>`;
+    ocupado.push([cx - 10, cy - 10, cx + 10, cy + 10]);
   });
   if (peorNivel) {
-    const x = marcas.find(k => k.N === peorNivel.N && k.primero) || peorNivel;
+    const enN = marcas.filter(k => k.N === peorNivel.N);
+    const x = enN.find(k => k.primero && k.visto) || enN.find(k => k.visto) || enN.find(k => k.primero) || peorNivel;
     const [cx, cy] = pr(x.p);
-    const vg = x.vg, lx = Math.min(Math.max(cx + 18, 20), W - 260), ly = Math.max(cy - 34, 60);
-    s += linea(cx, cy, lx, ly + 4, PESIMO, 1.2);
-    s += texto(lx + 3, ly, 'Punto pésimo' + (niveles.length > 1 ? ' · ' + x.N.nombre : '') + ' · '
-      + (vg.punto.esquina ? 'esquina' : f2(vg.punto.aEsquina) + ' m de la esquina'), PESIMO, 11, 'start', 700);
-    s += texto(lx + 3, ly + 14, 'M ' + f1(vg.punto.M) + ' kN·m · N ' + f1(vg.punto.N) + ' kN · σ '
-      + f1(vg.s) + ' de ' + f1(vg.sadm) + ' MPa', PESIMO, 10, 'start', 600);
+    const vg = x.vg;
+    rot.push({ x: cx + 16, y: cy - 22, ancla: [cx, cy], anc: 'start', color: PESIMO, tam: 11, peso: 700, prio: 100, guia: true,
+      t: 'Punto pésimo' + (niveles.length > 1 ? ' · ' + x.N.nombre : '') + ' · '
+        + (vg.punto.esquina ? 'esquina' : f2(vg.punto.aEsquina) + ' m de la esquina'),
+      lineas: ['M ' + f1(vg.punto.M) + ' kN·m · N ' + f1(vg.punto.N) + ' kN · σ ' + f1(vg.s) + ' de ' + f1(vg.sadm) + ' MPa'] });
   }
 
-  /* ---------- cotas ----------
-     Van junto a la arista izquierda del bloque, que es la única vertical que
-     se ve entera de arriba abajo. Y van EN PERSPECTIVA: en una cónica las
-     verticales no son verticales, de modo que una línea de cota recta en
-     pantalla se separa de lo que mide. Cada extremo se lleva al mismo
-     desplazamiento lateral del punto proyectado, con lo que la línea hereda
-     la convergencia de la arista, y el rótulo gira con ella. */
-  /* La arista de referencia es la del extremo libre de una de las dos caras
-     cortadas: se toma la que quede más a la izquierda en la lámina. */
-  const cand = [[xC, yF], [xF, yC]];
-  const refXY = pr([cand[0][0], cand[0][1], 0])[0] <= pr([cand[1][0], cand[1][1], 0])[0]
-    ? cand[0] : cand[1];
-  const refs = [0, -zv, -H, -Zvis].map(z => pr([refXY[0], refXY[1], z]));
-  const hueco = 22;
-  const llamada = (q, sep) =>
-    `<line x1="${(q[0] - sep).toFixed(1)}" y1="${q[1].toFixed(1)}" x2="${(q[0] - 3).toFixed(1)}"`
-    + ` y2="${q[1].toFixed(1)}" stroke="#b9c2cc" stroke-width=".7" stroke-dasharray="3 3"/>`;
-  const tramo = (pa, pb, txt, col, sep) => {
-    const qa = [pa[0] - sep, pa[1]], qb = [pb[0] - sep, pb[1]];
-    const ang = Math.atan2(qb[1] - qa[1], qb[0] - qa[0]);
-    const nx = Math.sin(ang), ny = -Math.cos(ang);     // normal a la línea de cota
-    const t = 5;
-    let g = `<line x1="${qa[0].toFixed(1)}" y1="${qa[1].toFixed(1)}"`
-          + ` x2="${qb[0].toFixed(1)}" y2="${qb[1].toFixed(1)}"`
-          + ` stroke="${col}" stroke-width="1"/>`;
-    [qa, qb].forEach(q => {
-      g += linea(q[0] - nx * t, q[1] - ny * t, q[0] + nx * t, q[1] + ny * t, col, 1);
-    });
-    const mx = (qa[0] + qb[0]) / 2 - nx * 8, my = (qa[1] + qb[1]) / 2 - ny * 8;
-    const giro = ang * 180 / Math.PI - 180;
-    g += `<text x="${mx.toFixed(1)}" y="${my.toFixed(1)}" font-size="10" fill="${col}"`
-       + ` font-weight="600" text-anchor="middle"`
-       + ` transform="rotate(${giro.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)})"${HALO}>`
-       + `${esc(txt)}</text>`;
-    return g;
-  };
-
-  s += llamada(refs[0], hueco) + llamada(refs[2], hueco) + llamada(refs[3], hueco);
-  s += tramo(refs[0], refs[2], 'H = ' + f2(H) + ' m', '#16211E', hueco);
+  /* ---------- cotas, de verdad en 3D ----------
+     H y D en la arista libre de una de las caras cortadas (la primera que se vea entera); la
+     cota de cada nivel, a su lado; B y L sobre el terreno, detrás del foso. Antes iban todas
+     apiladas en la lámina y en planta se aplastaban. */
   const recortado = Zvis < H + D - 0.05;
-  s += tramo(refs[2], refs[3], 'D = ' + f2(D) + ' m' + (recortado ? ' *' : ''),
-             '#B23A1E', hueco);
-  /* Cota de cada nivel, de coronación hacia abajo, en escalera hacia fuera. */
+  const sepC = Math.max(0.5, 0.06 * Math.max(B, L));
+  const aristas = [[xC, yF, [sx, 0, 0]], [xF, yC, [0, sy, 0]], [xF, yF, [0, 0, 0]]]
+    .map(([x, y, o]) => ({ x, y, o: o.map(v => v * sepC) }));
+  const vert = (z0, z1, k = 1) => aristas.map(r => ({ a: [r.x, r.y, z0], b: [r.x, r.y, z1], off: r.o.map(v => v * k) }));
+  const cotas = [
+    cota3D(E, pr, vert(0, -H), 'H = ' + f2(H) + ' m', { prio: 5 }),
+    cota3D(E, pr, vert(-H, -Zvis), 'D = ' + f2(D) + ' m' + (recortado ? ' *' : ''), { color: '#B23A1E', prio: 5 }),
+  ];
   niveles.filter(N => N.vigaElegida).forEach((N, i) => {
     const zN = Math.min(Math.max(0, +N.z || 0), 0.94 * H);
     if (zN <= 0.03) return;
-    const sep = hueco + 28 * (i + 1);
-    const rN = pr([refXY[0], refXY[1], -zN]);
-    s += llamada(refs[0], sep) + llamada(rN, sep);
-    s += tramo(refs[0], rN, (niveles.length > 1 ? 'nivel ' + (i + 1) : 'viga') + ' z = ' + f2(zN) + ' m',
-               VIGA, sep);
+    cotas.push(cota3D(E, pr, vert(0, -zN, 2 + i), (niveles.length > 1 ? 'nivel ' + (i + 1) : 'viga') + ' z = ' + f2(zN) + ' m',
+      { color: VIGA, minPx: 16 }));
   });
+  /* B y L sobre el terreno de detrás del foso, desde la cara de fuera del acero hacia fuera */
+  const gy = sy < 0 ? 1 : -1, gx = sx < 0 ? 1 : -1;
+  const yA = yP + gy * (hEl + 0.02), xA = xP + gx * (hEl + 0.02);
+  cotas.push(cota3D(E, pr, [{ a: [0, yA, 0.01], b: [B, yA, 0.01], off: [0, gy * sepC, 0] }], 'B = ' + f2(B) + ' m', { color: COTA, prio: 3 }));
+  cotas.push(cota3D(E, pr, [{ a: [xA, 0, 0.01], b: [xA, L, 0.01], off: [gx * sepC, 0, 0] }], 'L = ' + f2(L) + ' m', { color: COTA, prio: 3 }));
+  cotas.forEach(c => { if (c) { s += c.svg; ocupado.push(c.caja); rot.push(c.rotulo); } });
 
   s += texto(12, 22, 'FOSO ' + f2(B) + ' × ' + f2(L) + ' m · '
              + esc(elementoDe(P)).toUpperCase(), '#1E3A32', 13.5, 'start', 700);
@@ -703,6 +697,8 @@ export function vistaFoso3D(R, m, cam) {
                    + vg.viga.nom + ' a ' + f2(niveles[0] ? niveles[0].z : zv) + ' m' : 'sin viga')
                  + (R.codales.length ? ' · codales ' + nombresCodales(R.codales) : ''),
              '#66716B', 9.5, 'end');
+  s += colocarRotulos(rot, W, HS, ocupado, { izq: 4, der: 4, sup: 44, inf: 22 });
+  s += brujula(C, 84, HS - 66, [{ v: [1, 0, 0], t: 'B', color: COTA }, { v: [0, 1, 0], t: 'L', color: COTA }, { v: [0, 0, 1], t: 'z', color: '#4a5c70' }]);
   /* en la nota de cálculo no van las instrucciones de manejo ni el giro */
   const informe = !!(cam && cam.informe);
   if (!informe || recortado) {

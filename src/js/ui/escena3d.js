@@ -18,6 +18,7 @@
    ============================================================ */
 import { norma, cruz, esc3 } from './vista3d.js';
 import { tono, ARISTA } from './formas.js';
+import { prepararEscena, pintarEscena, tapado, colocarRotulos, cota3D, flecha, brujula } from './pintor3d.js';
 
 /* ---------- cámara ---------- */
 export function camaraOrbita(obj, dist, az, el) {
@@ -52,20 +53,17 @@ const antihorario = pol => (area2(pol) < 0 ? pol.slice().reverse() : pol.slice()
 export function prismaSeccion(sec, a3, t0, t1, eje, o = {}) {
   let pol = antihorario(sec.filter((p, i, A) => i === 0 || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 1e-9));
   if (pol.length < 3) return [];
-  /* lados largos en trozos (o.trozo, m): con caras pequeñas el orden por distancia no falla */
-  if (o.trozo > 0) {
-    const fino = [];
-    pol.forEach((a, i) => {
-      const b = pol[(i + 1) % pol.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / o.trozo));
-      for (let k = 0; k < n; k++) fino.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
-    });
-    pol = fino;
-  }
+  /* 3.20.0: sin trocear los lados largos; el pintor común (árbol BSP) ordena bien caras de
+     cualquier tamaño, y los trozos se veían como una cuadrícula */
   const caras = [];
   const color = o.color || '#c9ced6', orden = o.orden || 0, op = o.op ?? 1, trazo = o.trazo || ARISTA;
   /* normal de cada lado: hacia fuera de la sección, en 3D */
   const U = a3(1, 0, 0), V = a3(0, 1, 0), O = a3(0, 0, 0);
   const eu = [U[0] - O[0], U[1] - O[1], U[2] - O[2]], ev = [V[0] - O[0], V[1] - O[1], V[2] - O[2]];
+  /* 3.20.0: entre dos lados casi en línea (una superficie muestreada, como un talud) no va
+     arista: solo en los quiebros de verdad, de más de 6° */
+  const dir = i => { const a = pol[(i + pol.length) % pol.length], b = pol[(i + 1) % pol.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const quiebro = (i, j) => { const p = dir(i), q = dir(j); return p[0] * q[0] + p[1] * q[1] < Math.cos(6 * Math.PI / 180); };
   for (let i = 0; i < pol.length; i++) {
     const a = pol[i], b = pol[(i + 1) % pol.length];
     const du = b[0] - a[0], dv = b[1] - a[1], l = Math.hypot(du, dv);
@@ -74,7 +72,8 @@ export function prismaSeccion(sec, a3, t0, t1, eje, o = {}) {
     const nor = norma([nu * eu[0] + nv * ev[0], nu * eu[1] + nv * ev[1], nu * eu[2] + nv * ev[2]]);
     const luz = 0.70 + 0.22 * Math.abs(nor[0]) + 0.10 * Math.abs(nor[1]) + 0.30 * Math.max(nor[2], 0);
     caras.push({ pts: [a3(a[0], a[1], t0), a3(b[0], b[1], t0), a3(b[0], b[1], t1), a3(a[0], a[1], t1)],
-                 nor, fill: o.lados ? o.lados(nor) : tono(color, luz), orden, op, trazo });
+                 nor, fill: o.lados ? o.lados(nor) : tono(color, luz), orden, op, trazo,
+                 aristas: [true, quiebro(i, i + 1), true, quiebro(i - 1, i)] });
   }
   /* las tapas; un tramo intermedio de una pieza troceada no las lleva (sinTapas: [en t0, en t1]) */
   const tapa = o.tapa || tono(color, 1.08), sin = o.sinTapas || [false, false];
@@ -117,17 +116,12 @@ export function entreCotas(pol, vInf, vSup) {
  * @param {object} o        {zoom, defs, rotulos: [{p, t, color, anc, tam}], titulo, pie, alto}
  */
 export function escenaSVG(caras, C, o = {}) {
-  const visible = c => {
-    let gx = 0, gy = 0, gz = 0;
-    c.pts.forEach(p => { gx += p[0]; gy += p[1]; gz += p[2]; });
-    const n = c.pts.length;
-    return c.nor[0] * (C.o.x - gx / n) + c.nor[1] * (C.o.y - gy / n) + c.nor[2] * (C.o.z - gz / n) > 1e-9;
-  };
-  const pintables = caras.filter(visible);
+  const ojo = [C.o.x, C.o.y, C.o.z];
+  const E = prepararEscena(caras, o.lineas, ojo);
   const W = o.ancho || 900, mg = { izq: 40, der: 40, sup: 46, inf: 40 };
-  if (!pintables.length) return `<svg viewBox="0 0 ${W} 300" xmlns="http://www.w3.org/2000/svg"></svg>`;
+  if (!E.visibles.length) return `<svg viewBox="0 0 ${W} 300" xmlns="http://www.w3.org/2000/svg"></svg>`;
   const todos = [];
-  pintables.forEach(c => c.pts.forEach(p => todos.push(proyectar3(C, p))));
+  E.visibles.forEach(v => v.c.pts.forEach(p => todos.push(proyectar3(C, p))));
   const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
   const X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys);
   const HS = o.alto || Math.round(Math.max(440, Math.min(640, (W - mg.izq - mg.der) * (Y1 - Y0) / Math.max(X1 - X0, 1e-6) + mg.sup + mg.inf)));
@@ -136,28 +130,28 @@ export function escenaSVG(caras, C, o = {}) {
   const dx = (mg.izq + W - mg.der) / 2 - (X0 + X1) / 2 * esc + (+o.px || 0),
         dy = (mg.sup + HS - mg.inf) / 2 - (Y0 + Y1) / 2 * esc + (+o.py || 0);   // desplazamiento
   const pr = p => { const q = proyectar3(C, p); return [dx + q[0] * esc, dy + q[1] * esc]; };
-  const poly = pts => pts.map(p => pr(p).map(v => v.toFixed(1)).join(',')).join(' ');
-  const dist = c => c.pts.reduce((d, p) => d + Math.hypot(p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z), 0) / c.pts.length;
+  const esct = t => String(t).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
   let s = `<svg viewBox="0 0 ${W} ${HS}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img"`
         + ` aria-label="${o.titulo || 'Perspectiva'}" font-family="Segoe UI, sans-serif">`
         + `<defs>${o.defs || ''}</defs><rect width="${W}" height="${HS}" fill="#ffffff"/>`;
-  pintables.map(c => ({ c, d: dist(c) })).sort((a, b) => (a.c.orden || 0) - (b.c.orden || 0) || b.d - a.d).forEach(({ c }) => {
-    s += `<polygon points="${poly(c.pts)}" fill="${c.fill}" fill-opacity="${c.op}" stroke="${c.trazo}" stroke-width="0.6" stroke-linejoin="round"/>`;
+  s += pintarEscena(E, pr);
+  /* cargas: cada flecha se dibuja si su punta se ve */
+  (o.flechas || []).forEach(f => { s += flecha(E, pr, f.a, f.b, f.color); });
+  /* cotas: la primera posición que se vea entera; su rótulo, con los demás */
+  const ocupado = [[0, 0, W, 32]], rot = [];
+  (o.cotas || []).forEach(ct => {
+    const r = cota3D(E, pr, ct.pos, ct.t, ct);
+    if (!r) return;
+    s += r.svg; ocupado.push(r.caja); rot.push(r.rotulo);
   });
-  const n1 = v => v.toFixed(1);
-  const esct = t => String(t).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
-  (o.lineas || []).forEach(l => {
-    const a = pr(l.a), b = pr(l.b);
-    s += `<line x1="${n1(a[0])}" y1="${n1(a[1])}" x2="${n1(b[0])}" y2="${n1(b[1])}" stroke="${l.color || '#2f5f96'}" stroke-width="${l.ancho || 1.2}"${l.discontinua ? ' stroke-dasharray="5 3"' : ''}/>`;
-  });
+  /* rótulos sueltos: fuera los que señalan algo tapado */
   (o.rotulos || []).forEach(r => {
-    const q = proyectar3(C, r.p);
-    if (q[2] <= 0.05) return;
+    if (proyectar3(C, r.p)[2] <= 0.05 || (!r.siempre && tapado(E, r.p))) return;
     const [x, y] = pr(r.p);
-    const tam = r.tam || 11;
-    s += `<text x="${n1(x)}" y="${n1(y)}" font-size="${tam}" fill="${r.color || '#1d2733'}" font-weight="${r.peso || 600}"`
-       + ` text-anchor="${r.anc || 'middle'}" stroke="#ffffff" stroke-width="3" paint-order="stroke">${esct(r.t)}</text>`;
+    rot.push({ x, y, t: r.t, color: r.color || '#1d2733', tam: r.tam || 11, peso: r.peso || 600, anc: r.anc, prio: r.prio || 10 });
   });
+  s += colocarRotulos(rot, W, HS, ocupado);
+  if (o.ejes) s += brujula(C, 34, HS - 46, o.ejes);
   if (o.titulo) s += `<text x="${mg.izq}" y="26" font-size="12.5" font-weight="700" fill="#1e3a32">${esct(o.titulo)}</text>`;
   /* en la nota de cálculo (pie: '') no van las instrucciones de manejo */
   const pie = o.pie ?? 'Arrastra para girar · botón derecho o Mayús para desplazar · rueda para acercar · doble clic para volver';
@@ -166,8 +160,16 @@ export function escenaSVG(caras, C, o = {}) {
 }
 
 /* ---------- órbita con el ratón ---------- */
-/* Órbita libre: el picado va de mirar desde abajo a casi cenital. */
-export const PICADO_LIBRE = [-1.30, 1.50];
+/* Órbita libre: el picado va de algo bajo el horizonte a casi cenital. */
+/* 3.20.0: hasta 15° bajo el horizonte; más abajo se veía el terreno por debajo y la escena no se entendía */
+export const PICADO_LIBRE = [-0.26, 1.50];
+
+/* 3.20.0: el terreno transparente, igual en todas las perspectivas: lo bastante para leer los
+   estratos y lo bastante poco para ver lo que hay dentro */
+export const OP_TERRENO = 0.34;
+export const TRAZO_TERRENO = 'rgba(90,102,114,.32)';
+/* ejes de la brújula de las cimentaciones (x, y en planta; z arriba) */
+export const EJES_PLANTA = [{ v: [1, 0, 0], t: 'x', color: '#8a4b12' }, { v: [0, 1, 0], t: 'y', color: '#2f5f96' }, { v: [0, 0, 1], t: 'z', color: '#4a5c70' }];
 
 /**
  * Manejo con el ratón, el mismo en las cuatro perspectivas (pantalla, foso, muro, zapata):

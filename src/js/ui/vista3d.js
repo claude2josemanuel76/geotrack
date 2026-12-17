@@ -16,6 +16,7 @@
 import { alturaTerreno } from '../core/calculo.js';
 import { plantaTablestaca, seccionElemento, engrosar, seccionDobleTe, tono,
          CAPAS, ARISTA, tramaSuelo } from './formas.js';
+import { prepararEscena, pintarEscena, tapado, colocarRotulos, cota3D, flecha, brujula } from './pintor3d.js';
 
 const f1 = x => x.toFixed(1).replace('.', ',');
 const f2 = x => x.toFixed(2).replace('.', ',');
@@ -23,6 +24,41 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', 
 
 const ACERO = '#53687A';
 const OPACO = 0.9;
+/* 3.20.0: el terreno transparente, igual que en muros, zapatas y losas (escena3d.OP_TERRENO) */
+const OP_TERRENO = 0.34;
+
+/**
+ * Barra de sección circular (ocho caras) de a a b: el tendón y el bulbo de los tirantes.
+ * Cerrada, con sus tapas, para que el pintor común la ordene con todo lo demás.
+ */
+export function cilindro(a, b, r, color, trazo = 'rgba(60,20,12,.35)', nLados = 8, r2 = r) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d);
+  if (!(L > 1e-9) || !(r > 0)) return [];
+  const u = norma(d), t0 = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const e1 = norma(cruz(u, t0)), e2 = cruz(u, e1);
+  const anillo = (c, rr = r) => Array.from({ length: nLados }, (_, k) => {
+    const g = 2 * Math.PI * k / nLados, cs = Math.cos(g) * rr, sn = Math.sin(g) * rr;
+    return [c[0] + e1[0] * cs + e2[0] * sn, c[1] + e1[1] * cs + e2[1] * sn, c[2] + e1[2] * cs + e2[2] * sn];
+  });
+  const A = anillo(a), Bq = anillo(b, r2), out = [];
+  for (let k = 0; k < nLados; k++) {
+    const j = (k + 1) % nLados, g = 2 * Math.PI * (k + 0.5) / nLados;
+    const nor = norma([e1[0] * Math.cos(g) + e2[0] * Math.sin(g), e1[1] * Math.cos(g) + e2[1] * Math.sin(g), e1[2] * Math.cos(g) + e2[2] * Math.sin(g)]);
+    const luz = 0.78 + 0.22 * Math.max(nor[2], 0) + 0.12 * Math.abs(nor[1]);
+    /* sin aristas a lo largo: se lee como una barra redonda, no como un prisma */
+    out.push({ pts: [A[k], A[j], Bq[j], Bq[k]], nor, fill: tono(color, luz), op: 1, trazo, aristas: [true, false, true, false] });
+  }
+  out.push({ pts: Bq.slice(), nor: u, fill: tono(color, 1.05), op: 1, trazo });
+  out.push({ pts: A.slice().reverse(), nor: [-u[0], -u[1], -u[2]], fill: tono(color, 1.05), op: 1, trazo });
+  return out;
+}
+
+/** Posiciones a lo largo del tramo dibujado (B) de piezas cada «sep»: las de verdad, no dos fijas. */
+export function posicionesEn(B, sep) {
+  if (!(sep > 0) || sep >= B * 0.95) return [B / 2];
+  const n = Math.max(1, Math.floor(B / sep + 1e-6)), x0 = (B - (n - 1) * sep) / 2;
+  return Array.from({ length: n }, (_, k) => x0 + k * sep);
+}
 
 /** Tramas de los estratos presentes. */
 const tramas = estratos => estratos.map((L, i) => tramaSuelo(i, L.dr));
@@ -177,8 +213,13 @@ export function vista3D(R, cam = {}) {
   const bEl = (esCarril ? car.b : (t0 ? t0.b : 600)) / 1000;
 
   let secciones = [], tipo = '', nEl = 0, B = 0, coronacion = null;
+  /* 3.20.0: el tramo dibujado da para dos apoyos a su separación de cálculo (tirantes o
+     codales), con media separación a cada lado: así se ve la separación que se ha puesto */
+  const sepApoyos = Math.max(0, ...((R.tirantes && R.tirantes.lista) || []).map(t => +t.sh || 0),
+    ...((R.codales && R.codales.niveles) || []).filter(n => !n.nula).map(n => +n.sep || 0));
+  const anchoTramo = Math.max(5.2, Math.min(2 * sepApoyos, 14));
   if (esCarril) {
-    nEl = Math.max(3, Math.min(10, Math.round(5.2 / Math.max(sep, 0.25))));
+    nEl = Math.max(3, Math.min(30, Math.round(anchoTramo / Math.max(sep, 0.25))));
     B = nEl * sep;
     tipo = car.familia === 'perfil'
       ? 'Perfiles hincados · alma perpendicular al muro'
@@ -192,7 +233,7 @@ export function vista3D(R, cam = {}) {
       secciones.push(pts.map(([u, w]) => [x0 + u, -w]));
     }
   } else {
-    nEl = Math.max(3, Math.min(7, Math.round(5.2 / bEl)));
+    nEl = Math.max(3, Math.min(20, anchoTramo > 5.2 ? Math.ceil(anchoTramo / bEl - 1e-9) : Math.round(5.2 / bEl)));
     const r = plantaTablestaca(t0, nEl, orient);
     tipo = r.tipo;
     B = nEl * bEl;
@@ -231,12 +272,21 @@ export function vista3D(R, cam = {}) {
   /* el terreno que sube por detrás también tiene que entrar en el encuadre:
      la cámara se aleja y se eleva lo que asoma sobre la coronación */
   const hAsoma = alturaTerreno(inp.terreno, Yd);
-  const C = crearCamara(B, Zvis + hAsoma, az, typeof cam.el === 'number' && isFinite(cam.el) ? Math.min(Math.max(cam.el, -1.30), 1.50) : null);
+  const C = crearCamara(B, Zvis + hAsoma, az, typeof cam.el === 'number' && isFinite(cam.el) ? Math.min(Math.max(cam.el, -0.26), 1.50) : null);
   /* la cámara recuerda desde dónde se ha dibujado: el giro sigue desde ahí */
   if (cam && typeof cam === 'object') { cam.azUsado = az; cam.elUsado = C.el; }
   const caras = [];
-  const add = (pts, fill, orden, nor, op = 1, trazo = ARISTA) =>
+  /* 3.20.0: el terreno, opaco, transparente u oculto, como en las demás perspectivas */
+  const modo = cam.terreno === 'opaco' || cam.terreno === 'oculto' ? cam.terreno : 'transparente';
+  const OPS = modo === 'opaco' ? 1 : OP_TERRENO;
+  const add = (pts, fill, orden, nor, op = 1, trazo = ARISTA) => {
+    if (op === OPACO || op === 0.82) {           // es terreno
+      if (modo === 'oculto') return;
+      op = OPS;
+      if (trazo === ARISTA) trazo = modo === 'opaco' ? ARISTA : 'rgba(90,102,114,.32)';
+    }
     caras.push({ pts, fill, orden, nor, op, trazo });
+  };
 
   const TR = tramas(estratos);
   const relleno = i => 'url(#' + TR[Math.min(i, TR.length - 1)].id + ')';
@@ -331,10 +381,11 @@ export function vista3D(R, cam = {}) {
   }
 
   /* --- 5 · el elemento hincado --- */
+  /* 3.20.0: el acero, opaco entero. La parte hincada se ve a través del terreno transparente;
+     antes era ella la translúcida (al 42 %) y parecía de cristal. Una sola pieza de la
+     coronación a la punta: la junta en el fondo de excavación no es una arista del perfil. */
   secciones.forEach(pol => {
-    prisma(pol, 0, -H, ACERO, 6, 1, 'rgba(0,0,0,.34)').forEach(c => caras.push(c));
-    /* parte enterrada: se ve a través del terreno, con su contorno marcado */
-    prisma(pol, -H, -Zel, ACERO, 10, 0.42, 'rgba(40,56,70,.55)').forEach(c => caras.push(c));
+    prisma(pol, 0, -Zel, ACERO, 6, 1, 'rgba(0,0,0,.34)').forEach(c => caras.push(c));
   });
 
   /* La parte enterrada se ve a través del terreno (bloque 5). Aquí había
@@ -342,31 +393,144 @@ export function vista3D(R, cam = {}) {
      transparencia no existía: tapaba el terreno con color de perfil y, con
      carriles, era directamente falsa, porque en ese plano no hay ninguno. */
 
-  /* ---------- caras ocultas ---------- */
-  /* Las caras que miran hacia el otro lado se descartan SIEMPRE, también en
-     lo translúcido: si no, las de detrás se pintan bajo las de delante y dos
-     capas al 42 % acaban casi opacas, que es la franja oscura del pie. */
-  const visible = c => {
-    let gx = 0, gy = 0, gz = 0;
-    c.pts.forEach(p => { gx += p[0]; gy += p[1]; gz += p[2]; });
-    const n = c.pts.length;
-    return c.nor[0] * (C.o.x - gx / n) + c.nor[1] * (C.o.y - gy / n)
-         + c.nor[2] * (C.o.z - gz / n) > 0;
-  };
-  const pintables = caras.filter(visible);
-  if (!pintables.length) return svgVacio('No hay nada que representar.');
+  /* --- viga de atado, codales y tirantes: sólidos, en el mismo orden que todo lo demás ---
+     Antes se pintaban sueltos y por encima: los tirantes, que van por detrás del paramento,
+     salían por delante de la pantalla. */
+  const VIGA_AT = '#9c3d2e', TENDON = '#7a2e22', LECHADA = '#c9a395', CODAL_C = '#2f6b4f';
+  const lineas = [], rotulosNiv = [], sepsCota = [], tirCota = [];
+  const atados = (R.atado && R.atado.usar ? R.atado.niveles : []).filter(x => !x.nula);
+  const cuelga = new Map();                        // rótulo de cada nivel (atado + apoyo)
+  atados.forEach(x => {
+    const hv = x.viga.h / 1000;
+    if (x.pareja) {
+      /* 3.16 · con tirantes, la pareja: dos perfiles con el hueco del tendón entre ellos, y en
+         cada tirante la chapa de anclaje sobre sus alas exteriores */
+      const u = x.viga.unidad, g2 = x.hueco / 2000, bu = u.b / 1000, tf = (u.tf || 0.08 * u.h) / 1000, tw = (u.tw || 0.05 * u.h) / 1000;
+      [1, -1].forEach(sg => {
+        let pts;
+        if (u.forma === 'U') {
+          pts = [[0, 0], [hv, 0], [hv, bu], [hv - tf, bu], [hv - tf, tw], [tf, tw], [tf, bu], [0, bu]].map(([v, w]) => [v, sg * (g2 + w)]);
+        } else {
+          pts = seccionDobleTe(u).pts.map(([v, w]) => [v, sg * (g2 + bu / 2) + w]);
+        }
+        barra(pts, [0, yI], [B, yI], [0, -1], -x.z, 0, VIGA_AT, 7, 1, 'rgba(70,24,16,.55)').forEach(c => caras.push(c));
+      });
+    } else {
+      /* con su sección: alma horizontal, que es como trabaja */
+      barra(seccionDobleTe(x.viga).pts, [0, yI], [B, yI], [0, -1], -x.z, 0, VIGA_AT, 7, 1, 'rgba(70,24,16,.55)').forEach(c => caras.push(c));
+    }
+    cuelga.set(Math.round(x.z * 100), { x, hv });
+  });
+
+  (R.apoyosProyecto || []).forEach(ap => {
+    const tir = ap.tipo === 'anclaje' && R.tirantes ? R.tirantes.lista.find(t => Math.abs(t.z - ap.z) < 0.02) : null;
+    const at = cuelga.get(Math.round(ap.z * 100));
+    const hv = at ? at.hv : 0;
+    if (tir) {
+      const rb = tir.beta * Math.PI / 180, cb = Math.cos(rb), sb = Math.sin(rb);
+      const Lmax = Math.max((Yd - yI) / Math.max(cb, 1e-6) - 0.05, 0.4);
+      const Lw = Math.min(tir.Lw, Lmax), Lt = Math.min(tir.Ltot, Lmax);
+      /* 3.20.0 · el tirante a escala: el haz de cordones de 0,6" (Ø 15,2 mm), en la longitud
+         libre dentro de su vaina; el bulbo con el diámetro de perforación del cálculo, de
+         lechada (gris de cemento, no del color del terreno), con sus extremos en transición. */
+      const nC = Math.max(1, +tir.nCord || 1);
+      const rHaz = 0.0152 * Math.sqrt(nC) * 0.62, rT = Math.max(rHaz + 0.008, 0.022);
+      const rB = Math.max((+tir.dp || 150) / 2000, rT + 0.02);
+      const VAINA = '#3f4852', LECH = '#b3ada0', CABEZA = '#2d3238';
+      const xs0 = posicionesEn(B, +tir.sh || 0);
+      if (xs0.length > 1) sepsCota.push({ a: xs0[0], b: xs0[1], z: -ap.z, y: yI - hv - 0.03, t: 'sh = ' + f2(+tir.sh) + ' m', color: '#9c3d2e' });
+      xs0.forEach(x0 => {
+        const en = L => [x0, yI + L * cb, -ap.z - L * sb];
+        /* la longitud libre, enfundada, desde la cara de la chapa hasta el bulbo */
+        const cab = [x0, yI - hv - 0.03, -ap.z];
+        cilindro(cab, en(Lw), rT, VAINA, 'rgba(20,24,28,.35)', 10).forEach(c => caras.push(c));
+        if (Lt > Lw) {
+          const tr = Math.min(0.3, (Lt - Lw) / 4);
+          cilindro(en(Lw), en(Lw + tr), rT, LECH, 'rgba(80,74,64,.45)', 12, rB).forEach(c => caras.push(c));
+          cilindro(en(Lw + tr), en(Lt - tr), rB, LECH, 'rgba(80,74,64,.45)', 12).forEach(c => caras.push(c));
+          cilindro(en(Lt - tr), en(Lt), rB, LECH, 'rgba(80,74,64,.45)', 12, rT * 0.8).forEach(c => caras.push(c));
+        }
+        /* la cabeza de anclaje (bloque de cuñas) en el eje del tendón, y la cola de cordones */
+        const fuera = L => [x0, cab[1] - L * cb, cab[2] + L * sb];
+        cilindro(cab, fuera(0.07), Math.max(0.055, rT * 2.2), CABEZA, 'rgba(0,0,0,.45)', 10).forEach(c => caras.push(c));
+        cilindro(fuera(0.07), fuera(0.2), rHaz, '#8d949b', 'rgba(0,0,0,.35)', 8).forEach(c => caras.push(c));
+        if (x0 === xs0[0]) tirCota.push({ cab, en, Lw, Lt, sb, cb, recorte: tir.Ltot > Lmax + 1e-6, tir });
+        /* cabeza: la chapa de anclaje apoyada en las alas de fuera de la viga. Con dos perfiles
+           abarca los dos, por encima y por debajo del hueco por el que pasa el tendón; sin viga,
+           una placa de reparto contra la pantalla. Encima, la tuerca. */
+        const tp = 0.03, yp = yI - hv;
+        const x = at && at.x, u = x && x.viga && x.viga.unidad;
+        const semiZ = x && x.pareja ? x.hueco / 2000 + (u.b || 100) / 1000 + 0.03
+          : x ? (x.viga.b || 150) / 2000 + 0.03 : 0.10;
+        const semiX = Math.max(0.12, semiZ * 0.75);
+        caras.push(...prismaY([x0 - semiX, x0 + semiX], [yp - tp, yp], [-ap.z - semiZ, -ap.z + semiZ], '#5e1d12'));
+      });
+    } else {
+      /* codal: con su perfil, de la viga hacia la excavación, cortado donde acaba el bloque */
+      const nivel = R.codales && (R.codales.niveles || []).find(n => Math.abs(n.z - ap.z) < 0.02 && !n.nula);
+      const perfil = nivel && nivel.perfil;
+      /* hasta el borde del dibujo por el lado de la excavación, con la testa de corte */
+      const yA = yI - hv, yB = -Yex - 0.02;
+      const xs1 = posicionesEn(B, nivel ? +nivel.sep : 0);
+      if (xs1.length > 1) sepsCota.push({ a: xs1[0], b: xs1[1], z: -ap.z, y: -Yex, t: 's = ' + f2(+nivel.sep) + ' m', color: '#2f6b4f' });
+      xs1.forEach(x0 => {
+        if (perfil && perfil.h) {
+          const sec = seccionDobleTe(perfil), dePie = sec.pts.map(([v, w]) => [w, v - sec.h / 2]);
+          barra(dePie, [x0, yA - 0.02], [x0, yB], [1, 0], -ap.z, 0, CODAL_C, 7, 1, 'rgba(10,50,32,.5)').forEach(c => caras.push(c));
+          /* chapa de testa contra la viga */
+          const cb2 = sec.b / 2 + 0.03, ch2 = sec.h / 2 + 0.03;
+          caras.push(...prismaY([x0 - cb2, x0 + cb2], [yA - 0.02, yA], [-ap.z - ch2, -ap.z + ch2], '#244f3a'));
+        } else {
+          caras.push(...prismaY([x0 - 0.1, x0 + 0.1], [yB, yA], [-ap.z - 0.1, -ap.z + 0.1], CODAL_C));
+        }
+      });
+    }
+    rotulosNiv.push({ ap, tir, at });
+  });
+
+  /* --- líneas en el mismo orden: coronación, nivel freático y reparto de la sobrecarga --- */
+  if (coronacion) {
+    for (let k = 0; k + 1 < coronacion.length; k++) {
+      lineas.push({ a: [coronacion[k][0], coronacion[k][1], 0.002], b: [coronacion[k + 1][0], coronacion[k + 1][1], 0.002], color: '#CBD8E0', ancho: 1.5 });
+    }
+  }
+  const conNF = inp.nfT < Ztot && modo !== 'oculto';
+  if (conNF) {
+    [-0.004, B + 0.004].forEach(x => lineas.push({ a: [x, yT, -inp.nfT], b: [x, Yd, -inp.nfT], color: '#1F7A8C', ancho: 1.6, discontinua: '6 3' }));
+  }
+  /* 3.20.0 · la sobrecarga de uso como lo que es, una carga repartida sobre el terreno
+     retenido: la superficie cargada en color, y encima el bloque de carga (su contorno) con
+     flechas en retícula hasta la superficie. Antes era una fila de flechas colgando de una
+     barra, que de lado parecía una valla y no se sabía dónde actuaba. */
+  const Q_ALTO = Math.max(0.6, Math.min(1.1, 0.12 * Zvis)), Q_COL = '#c0661d';
+  const qY0 = yT + 0.08, qY1 = Yd, qNy = 8;
+  const qYs = Array.from({ length: qNy + 1 }, (_, k) => qY0 + (qY1 - qY0) * k / qNy);
+  const qFil = [0.12, 0.45, 0.8].map(f => qY0 + (qY1 - qY0) * f), qCol = Math.max(3, Math.round(B / 1.2));
+  const qXs = Array.from({ length: qCol }, (_, k) => (k + 0.5) * B / qCol);
+  if (inp.q > 0) {
+    for (let k = 0; k < qNy; k++) {
+      const ya = qYs[k], yb = qYs[k + 1];
+      caras.push({ pts: [[0, ya, hT(ya) + 0.015], [B, ya, hT(ya) + 0.015], [B, yb, hT(yb) + 0.015], [0, yb, hT(yb) + 0.015]],
+        nor: [0, -(hT(yb) - hT(ya)), yb - ya], fill: '#f2a65a', op: 0.42, trazo: 'rgba(192,102,29,.6)',
+        aristas: [k === 0, true, k === qNy - 1, true], noTapa: true, dosCaras: true });
+    }
+    /* el contorno de arriba del bloque de carga */
+    const arriba = y => hT(y) + Q_ALTO;
+    for (let k = 0; k < qNy; k++) [0, B].forEach(x => lineas.push({ a: [x, qYs[k], arriba(qYs[k])], b: [x, qYs[k + 1], arriba(qYs[k + 1])], color: Q_COL, ancho: 1.1 }));
+    [qY0, qY1].forEach(y => lineas.push({ a: [0, y, arriba(y)], b: [B, y, arriba(y)], color: Q_COL, ancho: 1.1 }));
+  }
+
+  const ojo = [C.o.x, C.o.y, C.o.z];
+  const E = prepararEscena(caras, lineas, ojo);
+  if (!E.visibles.length) return svgVacio('No hay nada que representar.');
 
   /* ---------- encuadre ---------- */
   const W = 900, mgIzq = 138, mgDer = 92, mgSup = 40, mgInf = 42;
   const todos = [];
-  pintables.forEach(c => c.pts.forEach(p => todos.push(proyectar(C, p))));
-  /* La sobrecarga se dibuja por encima del terreno, así que entra en el
-     encuadre: así le queda sitio sin tener que moverla de su posición. */
-  const Q_ALTO = 0.95, Q_Y = Yd * 0.70, Q_N = 7;
+  E.visibles.forEach(v => v.c.pts.forEach(p => todos.push(proyectar(C, p))));
+  /* La sobrecarga se dibuja por encima del terreno, así que entra en el encuadre */
   if (inp.q > 0) {
-    for (let k = 0; k < Q_N; k++) {
-      todos.push(proyectar(C, [(k + 0.5) * B / Q_N, Q_Y, hT(Q_Y) + Q_ALTO]));
-    }
+    [qY0, qY1].forEach(y => [0, B].forEach(x => todos.push(proyectar(C, [x, y, hT(y) + Q_ALTO]))));
   }
   const xs = todos.map(p => p[0]), ys = todos.map(p => p[1]);
   const x0 = Math.min(...xs), x1m = Math.max(...xs);
@@ -382,208 +546,87 @@ export function vista3D(R, cam = {}) {
     const q = proyectar(C, p);
     return [dx0 + q[0] * es, dy0 + q[1] * es];
   };
-  const poly = pts => pts.map(p => pr(p).map(v => v.toFixed(1)).join(',')).join(' ');
-  const dist = c => {
-    let d = 0;
-    c.pts.forEach(p => {
-      d += Math.hypot(p[0] - C.o.x, p[1] - C.o.y, p[2] - C.o.z);
-    });
-    return d / c.pts.length;
-  };
 
   let s = `<svg viewBox="0 0 ${W} ${HS}" preserveAspectRatio="xMidYMid meet" role="img"`
         + ` aria-label="Perspectiva cónica del elemento hincado y del terreno">`;
   s += '<defs>' + TR.map(t => t.def).join('') + '</defs>';
   s += `<rect x="0" y="0" width="${W}" height="${HS}" fill="#ffffff"/>`;
+  s += pintarEscena(E, pr);
 
-  /* pintor: por grupos, y dentro de cada grupo de lo lejano a lo cercano */
-  pintables.map(c => ({ c, d: dist(c) }))
-           .sort((a, b) => a.c.orden - b.c.orden || b.d - a.d)
-           .forEach(({ c }) => {
-             s += `<polygon points="${poly(c.pts)}" fill="${c.fill}" fill-opacity="${c.op}"`
-                + ` stroke="${c.trazo}" stroke-width="0.55" stroke-linejoin="round"/>`;
-           });
-
-  /* --- coronación de la tablestaca --- */
-  if (coronacion) {
-    const linea = coronacion.map(([u, v]) => pr([u, v, 0]).map(q => q.toFixed(1)).join(',')).join(' ');
-    s += `<polyline points="${linea}" fill="none" stroke="#CBD8E0" stroke-width="1.5"`
-       + ` stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>`;
+  /* --- marca del nivel freático, en la cara de corte que se vea --- */
+  if (conNF) {
+    const xv = [0, B].find(x => !tapado(E, [x + (x ? 0.01 : -0.01), (yT + Yd) / 2, -inp.nfT]));
+    if (xv !== undefined) {
+      const m = pr([xv, (yT + Yd) / 2, -inp.nfT]);
+      s += `<polygon points="${(m[0] - 6).toFixed(1)},${(m[1] - 8).toFixed(1)} ${(m[0] + 6).toFixed(1)},${(m[1] - 8).toFixed(1)} ${m[0].toFixed(1)},${m[1].toFixed(1)}" fill="#1F7A8C"/>`;
+    }
   }
 
-  /* --- nivel freático --- */
-  if (inp.nfT < Ztot) {
-    const a = pr([0, yT, -inp.nfT]), c = pr([0, Yd, -inp.nfT]);
-    s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${c[0].toFixed(1)}"`
-       + ` y2="${c[1].toFixed(1)}" stroke="#1F7A8C" stroke-width="1.6" stroke-dasharray="6 3"/>`;
-    const mx = (a[0] + c[0]) / 2, my = (a[1] + c[1]) / 2;
-    s += `<polygon points="${(mx - 6).toFixed(1)},${(my - 8).toFixed(1)} `
-       + `${(mx + 6).toFixed(1)},${(my - 8).toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}" fill="#1F7A8C"/>`;
-  }
-
-  /* --- sobrecarga sobre el trasdós --- */
+  /* --- sobrecarga: cada flecha, si su punta se ve --- */
+  const rot = [], ocupado = [[0, 0, W, 26]];
   if (inp.q > 0) {
-    /* Cada flecha en su sitio y con su largo: el encuadre ya ha reservado el
-       hueco, así que no hace falta recortarlas ni moverlas. */
-    const haz = [];
-    for (let k = 0; k < Q_N; k++) {
-      const x = (k + 0.5) * B / Q_N;
-      haz.push({ a: pr([x, Q_Y, hT(Q_Y) + Q_ALTO]), b: pr([x, Q_Y, hT(Q_Y) + 0.02]) });
-    }
-    haz.forEach(({ a, b }) => {
-      s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}"`
-         + ` y2="${b[1].toFixed(1)}" stroke="#4a5c70" stroke-width="1.2"/>`;
-      s += `<polygon points="${(b[0] - 3.4).toFixed(1)},${(b[1] - 7).toFixed(1)} `
-         + `${(b[0] + 3.4).toFixed(1)},${(b[1] - 7).toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}"`
-         + ` fill="#4a5c70"/>`;
-    });
-    /* línea de reparto: es lo que la lee como carga uniforme */
-    const p0 = haz[0], pN = haz[haz.length - 1];
-    s += `<line x1="${p0.a[0].toFixed(1)}" y1="${p0.a[1].toFixed(1)}"`
-       + ` x2="${pN.a[0].toFixed(1)}" y2="${pN.a[1].toFixed(1)}"`
-       + ` stroke="#4a5c70" stroke-width="1.2"/>`;
-    s += `<text x="${(p0.a[0] - 9).toFixed(1)}" y="${(p0.a[1] + 3).toFixed(1)}"`
-       + ` text-anchor="end" font-size="10" font-weight="600" fill="#3b4a5c">`
-       + `q = ${f1(inp.q)} kPa</text>`;
+    qFil.forEach(y => qXs.forEach(x => { s += flecha(E, pr, [x, y, hT(y) + Q_ALTO], [x, y, hT(y) + 0.03], Q_COL); }));
+    /* el rótulo, en la esquina del bloque más alta en la lámina */
+    const esq = [[0, qY0], [B, qY0], [0, qY1], [B, qY1]].map(([x, y]) => pr([x, y, hT(y) + Q_ALTO]));
+    const p0 = esq.reduce((a, b) => (b[1] < a[1] ? b : a));
+    rot.push({ x: p0[0], y: p0[1] - 8, t: `q = ${f1(inp.q)} kPa`, lineas: ['sobrecarga de uso, repartida'], anc: 'middle', tam: 10, color: Q_COL, prio: 30 });
   }
-
-  /* --- viga de atado: corre a lo largo del muro por la cara de excavación,
-         y es contra ella contra la que topan codales y tirantes --- */
-  const VIGA_AT = '#9c3d2e';
-  /* Las caras se pintan de lejos a cerca, como el resto, pero sueltas: van
-     por delante del terreno porque la viga está en la excavación. */
-  const pintar = (caras2, op) => {
-    caras2.filter(visible)
-      .map(c => ({ c, d: c.pts.reduce((t, q) =>
-        t + Math.hypot(q[0] - C.o.x, q[1] - C.o.y, q[2] - C.o.z), 0) / c.pts.length }))
-      .sort((a2, b2) => b2.d - a2.d)
-      .forEach(({ c }) => {
-        s += `<polygon points="${c.pts.map(q => pr(q).map(v => v.toFixed(1)).join(',')).join(' ')}"`
-           + ` fill="${c.fill}" fill-opacity="${op === undefined ? c.op : op}"`
-           + ` stroke="${c.trazo}" stroke-width="0.5" stroke-linejoin="round"/>`;
-      });
-  };
-
-  (R.atado && R.atado.usar ? R.atado.niveles : []).forEach(x => {
-    if (x.nula) return;
-    const hv = x.viga.h / 1000;
-    if (x.pareja) {
-      /* 3.16 · con tirantes, la pareja: dos perfiles con el hueco del tendón entre ellos, y en
-         cada tirante la chapa de anclaje sobre sus alas exteriores */
-      const u = x.viga.unidad, g2 = x.hueco / 2000, bu = u.b / 1000, tf = (u.tf || 0.08 * u.h) / 1000, tw = (u.tw || 0.05 * u.h) / 1000;
-      [1, -1].forEach(sg => {
-        let pts;
-        if (u.forma === 'U') {
-          /* UPN tumbada, con la espalda hacia el hueco */
-          pts = [[0, 0], [hv, 0], [hv, bu], [hv - tf, bu], [hv - tf, tw], [tf, tw], [tf, bu], [0, bu]].map(([v, w]) => [v, sg * (g2 + w)]);
-        } else {
-          pts = seccionDobleTe(u).pts.map(([v, w]) => [v, sg * (g2 + bu / 2) + w]);
-        }
-        pintar(barra(pts, [0, yI], [B, yI], [0, -1], -x.z, 0, VIGA_AT, 7, 1, 'rgba(70,24,16,.5)'));
-      });
-      if (x.chapa) {
-        const ac = x.chapa.a / 1000, tc = x.chapa.t / 1000;
-        const rect = [[hv, -ac / 2], [hv + tc, -ac / 2], [hv + tc, ac / 2], [hv, ac / 2]];
-        [0.3, 0.7].forEach(fx => pintar(barra(rect, [B * fx - ac / 2, yI], [B * fx + ac / 2, yI], [0, -1], -x.z, 0,
-          '#5e1d12', 8, 1, 'rgba(40,12,8,.6)')));
-      }
-    } else {
-    /* Con su sección: alma horizontal, que es como trabaja. */
-    const sec = seccionDobleTe(x.viga);
-    pintar(barra(sec.pts, [0, yI], [B, yI], [0, -1], -x.z, 0,
-                 VIGA_AT, 7, 1, 'rgba(70,24,16,.5)'));
-    }
-    /* el rótulo, por el extremo libre del muro: encima de la viga se perdía */
-    const et = pr([B + 0.15, yI - hv, -x.z]);
-    s += `<text x="${(et[0] + 6).toFixed(1)}" y="${(et[1] - 3).toFixed(1)}" font-size="9.5"`
-       + ` fill="${VIGA_AT}">atado ${esc(x.viga.nom)}${x.pareja ? ' · hueco ' + x.hueco + ' mm' : ''}</text>`;
+  /* las dos longitudes del tirante, acotadas sobre el primero: libre y bulbo */
+  tirCota.forEach(({ cab, en, Lw, Lt, sb, cb, recorte, tir }) => {
+    const o = [0, sb * 0.45, cb * 0.45], o2 = o.map(v => -v);
+    const k1 = cota3D(E, pr, [{ a: cab, b: en(Lw), off: o }, { a: cab, b: en(Lw), off: o2 }],
+      'libre ' + f1(tir.Lw) + ' m', { color: '#3f4852', prio: 3, minPx: 30 });
+    const k2 = Lt > Lw ? cota3D(E, pr, [{ a: en(Lw), b: en(Lt), off: o }, { a: en(Lw), b: en(Lt), off: o2 }],
+      'bulbo ' + f1(tir.Lb) + ' m · Ø ' + Math.round(+tir.dp || 150) + (recorte ? ' (recortado)' : ''), { color: '#6b6457', prio: 3, minPx: 30 }) : null;
+    [k1, k2].forEach(k => { if (k) { s += k.svg; ocupado.push(k.caja); rot.push(k.rotulo); } });
+  });
+  /* la separación de los tirantes y de los codales, acotada entre dos de ellos */
+  sepsCota.forEach(c => {
+    const k = cota3D(E, pr, [{ a: [c.a, c.y, c.z], b: [c.b, c.y, c.z], off: [0, 0, 0.45] }, { a: [c.a, c.y, c.z], b: [c.b, c.y, c.z], off: [0, 0, -0.45] }],
+      c.t, { color: c.color, prio: 4, minPx: 20 });
+    if (k) { s += k.svg; ocupado.push(k.caja); rot.push(k.rotulo); }
   });
 
-  /* --- codales y tirantes ---
-     El tirante va por DETRÁS del paramento, metido en el terreno retenido.
-     Pintado opaco encima de todo parecía estar delante, así que se dibuja
-     con la convención de delineación para lo que queda oculto: la longitud
-     libre a trazos y el bulbo como un trazo grueso y suave. Lo que de
-     verdad lo arregla, de todos modos, es la cámara: de frente al muro el
-     tirante se escorza a nada, y por eso la vista gira al trasdós. */
-  (R.apoyosProyecto || []).forEach(ap => {
-    const col = ap.tipo === 'anclaje' ? '#9c3d2e' : '#B23A1E';
-    const tir = ap.tipo === 'anclaje' && R.tirantes
-      ? R.tirantes.lista.find(t => Math.abs(t.z - ap.z) < 0.02) : null;
+  /* --- cotas H y D, en el extremo del tramo que se vea --- */
+  const extremos = [[B, 1], [0, -1]];
+  const ctH = cota3D(E, pr, extremos.map(([x, sg]) => ({ a: [x, yI, 0], b: [x, yI, -H], off: [sg * 0.45, -0.15, 0] })), 'H = ' + f2(H) + ' m', { prio: 5 });
+  const ctD = cota3D(E, pr, extremos.map(([x, sg]) => ({ a: [x, yI, -H], b: [x, yI, -Zel], off: [sg * 0.45, -0.15, 0] })),
+    'D = ' + f2(D) + ' m' + (recortado ? ' (recortada)' : ''), { color: '#B23A1E', prio: 5, siempre: false });
+  [ctH, ctD].forEach(c => { if (c) { s += c.svg; ocupado.push(c.caja); rot.push(c.rotulo); } });
 
-    [0.3, 0.7].forEach(fx => {
-      if (tir) {
-        const rb = tir.beta * Math.PI / 180;
-        const cb = Math.cos(rb), sb = Math.sin(rb);
-        const en = Lt => [B * fx, yI + Lt * cb, -ap.z - Lt * sb];
-        /* se recorta en el borde del bloque dibujado */
-        const Lmax = Math.max((Yd - yI) / Math.max(cb, 1e-6), 0.4);
-        const Lw = Math.min(tir.Lw, Lmax), Lt = Math.min(tir.Ltot, Lmax);
-        {
-          const a2 = pr(en(0)), b2 = pr(en(Lw)), c2 = pr(en(Lt));
-          s += `<line x1="${a2[0].toFixed(1)}" y1="${a2[1].toFixed(1)}"`
-             + ` x2="${b2[0].toFixed(1)}" y2="${b2[1].toFixed(1)}" stroke="${col}"`
-             + ` stroke-width="2.2" stroke-dasharray="7 5" opacity=".75"/>`;
-          if (Lt > Lw) {
-            /* el bulbo: la lechada en grueso y suave, con el tendón marcado
-               dentro para que se distinga de una mancha */
-            s += `<line x1="${b2[0].toFixed(1)}" y1="${b2[1].toFixed(1)}"`
-               + ` x2="${c2[0].toFixed(1)}" y2="${c2[1].toFixed(1)}" stroke="${col}"`
-               + ` stroke-width="9" stroke-linecap="round" opacity=".45"/>`;
-            s += `<line x1="${b2[0].toFixed(1)}" y1="${b2[1].toFixed(1)}"`
-               + ` x2="${c2[0].toFixed(1)}" y2="${c2[1].toFixed(1)}" stroke="${col}"`
-               + ` stroke-width="1.6" opacity=".85"/>`;
-          }
-        }
-        const a3 = pr(en(0));
-        s += `<circle cx="${a3[0].toFixed(1)}" cy="${a3[1].toFixed(1)}" r="3.4" fill="${col}"/>`;
-      } else {
-        const a = pr([B * fx, yI, -ap.z]);
-        const c = pr([B * fx, -Yex * 0.85, -ap.z]);
-        s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${c[0].toFixed(1)}"`
-           + ` y2="${c[1].toFixed(1)}" stroke="${col}" stroke-width="4.5" stroke-linecap="round"/>`;
-        s += `<circle cx="${a[0].toFixed(1)}" cy="${a[1].toFixed(1)}" r="3" fill="${col}"/>`;
-      }
-    });
-    const et = pr([B + 0.15, yI, -ap.z]);
-    s += `<text x="${(et[0] + 6).toFixed(1)}" y="${(et[1] + 11).toFixed(1)}" font-size="9.5"`
-       + ` fill="${col}">${f1(ap.R)} kN/m${tir ? ' · ' + f1(tir.Ltot) + ' m' : ''}</text>`;
+  /* --- rótulo de cada nivel: atado y apoyo en un mismo bloque, junto al extremo de la viga --- */
+  rotulosNiv.forEach(({ ap, tir, at }) => {
+    const col = ap.tipo === 'anclaje' ? '#9c3d2e' : '#2f6b4f';
+    /* en la prolongación de la viga, más allá de su extremo visible: así no cae encima */
+    const fin = [B + 0.1, yI - (at ? at.hv : 0), -ap.z], ini = [-0.1, yI - (at ? at.hv : 0), -ap.z];
+    const pv = !tapado(E, fin) ? fin : !tapado(E, ini) ? ini : null;
+    if (!pv) return;
+    const otro = pv === fin ? ini : fin, q0 = pr(pv), q1 = pr(otro);
+    const dl = Math.hypot(q0[0] - q1[0], q0[1] - q1[1]) || 1;
+    const ux = (q0[0] - q1[0]) / dl, uy = (q0[1] - q1[1]) / dl;
+    const q = [q0[0] + ux * 6, q0[1] + uy * 6 + (Math.abs(ux) < 0.5 ? 0 : 0)];
+    const l1 = at ? 'atado ' + at.x.viga.nom + (at.x.pareja ? ' · hueco ' + at.x.hueco + ' mm' : '') : (tir ? 'tirante' : 'codal');
+    const l2 = f1(ap.R) + ' kN/m' + (tir ? ' · ' + f1(tir.Ltot) + ' m' : '');
+    rot.push({ x: q[0] + (ux >= 0 ? 4 : -4), y: q[1] + (uy > 0.5 ? 12 : uy < -0.5 ? -14 : -4), t: l1, lineas: [l2], color: col, tam: 9.5, anc: ux > 0.35 ? 'start' : ux < -0.35 ? 'end' : 'middle', prio: 20 });
   });
 
-  /* --- rótulos de estrato, al margen --- */
+  /* --- estratos: leyenda al margen, con su trama (antes, rótulos con guías que cruzaban el dibujo) --- */
+  let yl = 40;
   ac = 0;
   estratos.forEach((L, iL) => {
     const z1 = -ac, z2 = -Math.min(ac + L.e, Zvis); ac += L.e;
     if (-z1 >= Zvis) return;
-    const p = pr([0, Yd, (z1 + z2) / 2]);
-    s += `<line x1="10" y1="${p[1].toFixed(1)}" x2="${p[0].toFixed(1)}" y2="${p[1].toFixed(1)}"`
-       + ` stroke="#9aa39b" stroke-width=".7" stroke-dasharray="3 2"/>`;
-    s += `<rect x="${(p[0] - 3).toFixed(1)}" y="${(p[1] - 3).toFixed(1)}" width="6" height="6"`
-       + ` fill="${TR[Math.min(iL, TR.length - 1)].col}" stroke="${ARISTA}" stroke-width=".6"/>`;
-    s += `<text x="10" y="${(p[1] - 2).toFixed(1)}" font-size="10" fill="#3F3A2B">${esc(L.n)}</text>`;
-    s += `<text x="10" y="${(p[1] + 9).toFixed(1)}" font-size="8.5" fill="#66716B">`
+    s += `<rect x="12" y="${yl - 8}" width="10" height="10" fill="${TR[Math.min(iL, TR.length - 1)].col}" stroke="${ARISTA}" stroke-width=".6"/>`;
+    s += `<text x="27" y="${yl}" font-size="10" fill="#3F3A2B">${esc(L.n)}</text>`;
+    s += `<text x="27" y="${yl + 11}" font-size="8.5" fill="#66716B">`
        + (iL === estratos.length - 1 ? `desde ${f1(-z1)} m · ` : `${f1(-z1)}–${f1(-z2)} m · `)
-       + `${L.dr === 'coh' ? 'cu = ' + Math.round(L.cu) + ' kPa' : 'φ′ = ' + L.phi.toFixed(0) + '°'}`
-       + `</text>`;
+       + `${L.dr === 'coh' ? 'cu = ' + Math.round(L.cu) + ' kPa' : 'φ′ = ' + L.phi.toFixed(0) + '°'}</text>`;
+    ocupado.push([8, yl - 10, 12 + Math.max(anchoAprox(L.n, 10), 120), yl + 14]);
+    yl += 28;
   });
+  s += colocarRotulos(rot, W, HS, ocupado);
 
-  /* --- cotas H y D --- */
-  const cot = (za, zb, txt, col) => {
-    const a = pr([B, yI, za]), c = pr([B, yI, zb]);
-    const x = Math.max(a[0], c[0]) + 18;
-    return `<line x1="${x.toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${x.toFixed(1)}"`
-         + ` y2="${c[1].toFixed(1)}" stroke="${col}" stroke-width="1"/>`
-         + `<line x1="${(x - 5).toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${(x + 5).toFixed(1)}"`
-         + ` y2="${a[1].toFixed(1)}" stroke="${col}"/>`
-         + `<line x1="${(x - 5).toFixed(1)}" y1="${c[1].toFixed(1)}" x2="${(x + 5).toFixed(1)}"`
-         + ` y2="${c[1].toFixed(1)}" stroke="${col}"/>`
-         + `<text x="${(x + 8).toFixed(1)}" y="${((a[1] + c[1]) / 2 + 3).toFixed(1)}" font-size="10"`
-         + ` fill="${col}">${txt}</text>`;
-  };
-  s += cot(0, -H, 'H = ' + f2(H) + ' m', '#16211E');
-  s += cot(-H, -Zel, 'D = ' + f2(D) + ' m' + (recortado ? ' (recortada)' : ''), '#B23A1E');
-
-  if (recortado) {
+  if (recortado && modo !== 'oculto') {
     const a = pr([0, -Yex, -Zvis]), c = pr([0, Yd, -Zvis]);
     let zz = '';
     for (let k = 0; k <= 14; k++) {
@@ -591,9 +634,9 @@ export function vista3D(R, cam = {}) {
       zz += `${(a[0] + (c[0] - a[0]) * t).toFixed(1)},`
           + `${(a[1] + (c[1] - a[1]) * t + (k % 2 ? 6 : -2)).toFixed(1)} `;
     }
-    s += `<polyline points="${zz}" fill="none" stroke="#8A7B5C" stroke-width="1.5"`
-       + ` stroke-linejoin="round"/>`;
+    s += `<polyline points="${zz}" fill="none" stroke="#8A7B5C" stroke-width="1.5" stroke-linejoin="round"/>`;
   }
+  s += brujula(C, 84, HS - 62, [{ v: [0, 1, 0], t: 'terreno', color: '#8a4b12' }, { v: [0, -1, 0], t: 'excavación', color: '#2f5f96' }, { v: [0, 0, 1], t: 'z', color: '#4a5c70' }]);
 
   /* --- rótulos generales --- */
   const nombre = esCarril ? car.nom : (t0 ? t0.nom : 'PANTALLA');
@@ -619,6 +662,14 @@ export function vista3D(R, cam = {}) {
      + `</text>`;
 
   return s + '</svg>';
+}
+
+const anchoAprox = (t, tam) => String(t).length * tam * 0.55;
+
+/** Caja alineada con los ejes, de [x0, x1] × [y0, y1] × [z0, z1]. */
+function prismaY([x0, x1], [y0, y1], [z0, z1], color, trazo = 'rgba(30,10,6,.5)') {
+  return prisma([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z1, z0, color, 7, 1, trazo).concat([{
+    pts: [[x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0]], nor: [0, 0, -1], fill: tono(color, 0.7), op: 1, trazo }]);
 }
 
 function svgVacio(texto) {

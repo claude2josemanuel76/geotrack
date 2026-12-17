@@ -21,7 +21,7 @@ import { generarInforme, hoja } from '../ui/informe.js';
 import { paginarInforme } from '../ui/paginar.js';
 import { hojasPlanosCelosia } from '../ui/celosiaplano.js';
 import { vistaPlanta, vistaFoso3D, seccionFoso } from '../ui/fosovista.js';
-import { montarOrbitaRaton } from '../ui/escena3d.js';
+import { montarOrbitaRaton, selectorTerreno } from '../ui/escena3d.js';
 import { S, $, f0, f1, f2, campo, casilla, rejilla, titulo, subtitulo, envolver, ayuda,
          seccion, cuerpo, comprobaciones, dato, marcarSucio, alCambiar, pintarPaso,
          ajustarModo, campoLogo } from '../ui/comun.js';
@@ -1270,6 +1270,21 @@ const vistasDe = () => (esFoso()
       { id: 'informe',   t: 'Nota de cálculo' },
     ]);
 
+/* 3.20.0: el terreno de la perspectiva, opaco, transparente u oculto, como en muros,
+   zapatas y losas. La nota de cálculo no pasa por aquí: sigue con el transparente. */
+let terreno3D = 'transparente';
+function perspectiva() {
+  const cam = esFoso() ? S.cam : S.camMuro;
+  cam.terreno = terreno3D;
+  const svg = esFoso() ? vistaFoso3D(S.F, S.m, cam) : vista3D(S.R, cam);
+  return orbitable() ? `<div class="esfuerzos">${selectorTerreno(terreno3D)}${svg}</div>` : svg;
+}
+function enlazarTerreno(c) {
+  c.querySelectorAll('[data-terreno]').forEach(b => {
+    b.onclick = () => { terreno3D = b.dataset.terreno; c.innerHTML = perspectiva(); enlazarTerreno(c); };
+  });
+}
+
 /* Cada vista se dibuja entera al mostrarse: no hay estado que mantener,
    salvo el punto de vista de la perspectiva del foso. */
 function pintarVista(c) {
@@ -1278,7 +1293,8 @@ function pintarVista(c) {
   if (S.vista === 'planta') {
     c.innerHTML = vistaPlanta(S.F);
   } else if (S.vista === '3d') {
-    c.innerHTML = esFoso() ? vistaFoso3D(S.F, S.m, S.cam) : vista3D(S.R, S.camMuro);
+    c.innerHTML = perspectiva();
+    enlazarTerreno(c);
   } else if (S.vista === 'esfuerzos') {
     c.innerHTML = vistaEsfuerzos(S.R);
   } else if (S.vista === 'global') {
@@ -1325,9 +1341,9 @@ function repintarPerspectiva() {
   requestAnimationFrame(() => {
     repintando = false;
     if (!orbitable()) return;
-    $('#lienzoContenido').innerHTML = esFoso()
-      ? vistaFoso3D(S.F, S.m, S.cam)
-      : vista3D(S.R, S.camMuro);
+    const c = $('#lienzoContenido');
+    c.innerHTML = perspectiva();
+    enlazarTerreno(c);
   });
 }
 

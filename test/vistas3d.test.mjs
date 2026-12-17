@@ -29,7 +29,8 @@ console.log('HINCA Suite · vistas 3D y sección de losas\n');
   }).length;
   ok(cubo.length === 6 && visibles(camaraOrbita([0.5, 0.5, 0.5], 10, 0.7, 0.5)) === 3 && visibles(camaraOrbita([0.5, 0.5, 0.5], 10, 0, Math.PI / 2)) === 1,
      'un cubo: seis caras; tres a la vista desde una esquina y solo la de arriba desde la vertical');
-  /* una sección en L troceada y extruida: las normales salen hacia fuera */
+  /* una sección en L extruida: las normales salen hacia fuera. 3.20.0: ya no se trocea (el
+     pintor común ordena caras grandes), así que son sus seis lados y las dos tapas. */
   const L = prismaSeccion([[0, 0], [3, 0], [3, 1], [1, 1], [1, 3], [0, 3]], (u, v, t) => [u, t, v], 0, 2, [0, 1, 0], { trozo: 0.5 });
   const haciaFuera = L.every(c => {
     const g = c.pts.reduce((a, p) => [a[0] + p[0] / c.pts.length, a[1] + p[1] / c.pts.length, a[2] + p[2] / c.pts.length], [0, 0, 0]);
@@ -37,7 +38,7 @@ console.log('HINCA Suite · vistas 3D y sección de losas\n');
     const dentro = q[1] > 0 && q[1] < 2 && q[0] > 0 && q[2] > 0 && ((q[0] < 3 && q[2] < 1) || (q[0] < 1 && q[2] < 3));
     return !dentro;
   });
-  ok(haciaFuera && L.length > 12, `sección en L: ${L.length} caras, todas con la normal hacia fuera`);
+  ok(haciaFuera && L.length === 8, `sección en L: ${L.length} caras, todas con la normal hacia fuera`);
   const P = entreCotas([[0, 0], [4, 0], [4, 3], [0, 3]], 1, 2);
   const A = P ? Math.abs(P.reduce((a, p, i) => a + p[0] * P[(i + 1) % P.length][1] - P[(i + 1) % P.length][0] * p[1], 0) / 2) : 0;
   ok(Math.abs(A - 4) < 1e-9 && entreCotas([[0, 0], [1, 0], [1, 1]], 2, 3) === null, 'la banda entre cotas recorta el polígono (4 m²) y fuera de ella no queda nada');

@@ -21,7 +21,10 @@ let total = 0, fallos = 0;
 const ok = (c, msg) => { total++; if (!c) { fallos++; console.log('  FALLO:', msg); } };
 const malo = s => /NaN|Infinity|undefined/.test(s);
 const primerPunto = s => (s.match(/<polygon points="([-\d.]+),([-\d.]+)/) || []).slice(1).map(Number);
-ok(PICADO_LIBRE[0] <= -1.2 && PICADO_LIBRE[1] >= 1.45 && PICADO_FOSO === PICADO_LIBRE, 'picado libre de abajo a casi cenital');
+/* 3.20.0: el picado ya no baja de −15°. Desde debajo del terreno la vista confundía (se veía
+   la cimentación por abajo y el terreno del revés) y no enseñaba nada que no se vea desde el
+   nivel del suelo; antes llegaba a −74°. */
+ok(PICADO_LIBRE[0] < -0.2 && PICADO_LIBRE[0] > -0.3 && PICADO_LIBRE[1] >= 1.45 && PICADO_FOSO === PICADO_LIBRE, 'picado de −15° a casi cenital');
 const cams = [{ az: 0.6, el: PICADO_LIBRE[0], zoom: 1 }, { az: 3.5, el: PICADO_LIBRE[1], zoom: 6, px: 300, py: -200 },
               { az: -2, el: 0, zoom: 0.3, px: -500, py: 400 }, { az: 1.2, el: 0.4, zoom: 1.5 }];
 

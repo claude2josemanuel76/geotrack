@@ -12,7 +12,7 @@
    superficie del terreno en z = 0. La cara inferior general de la
    losa queda a D bajo la superficie.
    ============================================================ */
-import { camaraOrbita, caja, entreCotas, prismaSeccion, escenaSVG } from '../escena3d.js';
+import { camaraOrbita, caja, entreCotas, prismaSeccion, escenaSVG, OP_TERRENO, TRAZO_TERRENO, EJES_PLANTA } from '../escena3d.js';
 import { tramaSuelo, CAPAS, tono } from '../formas.js';
 import { plantaDe } from '../../core/losa/planta.js';
 
@@ -77,7 +77,7 @@ export function losa3D(m, R, cam = camaraLosaInicial(), terreno = 'transparente'
   const cortes = (vals, a, b) => {
     const v = [...new Set(vals.map(x => +(+x).toFixed(6)))].filter(x => x >= a - 1e-9 && x <= b + 1e-9).sort((p, q) => p - q);
     const out = [];
-    const paso = Math.max(Lmax / 10, 0.4);
+    const paso = Infinity;   // 3.20.0: sin trocear; el pintor común ya ordena caras grandes
     for (let i = 0; i < v.length - 1; i++) {
       const n = Math.max(1, Math.ceil((v[i + 1] - v[i]) / paso - 1e-9));
       for (let k = 0; k < n; k++) out.push(v[i] + (v[i + 1] - v[i]) * k / n);
@@ -102,22 +102,32 @@ export function losa3D(m, R, cam = camaraLosaInicial(), terreno = 'transparente'
     }
   }
   const cH = (i, j) => (i < 0 || j < 0 || i >= nx || j >= ny ? 0 : canto[i][j]);
-  const cara = (pts, nor, luz) => caras.push({ pts, nor, fill: tono(HORMIGON, luz), orden: 5, op: 1, trazo: TRAZO });
+  /* 3.20.0: cada celda lleva solo las aristas de verdad (donde cambia el canto o acaba la losa);
+     las juntas entre celdas iguales no se dibujan, que se veían como una cuadrícula */
+  const cara = (pts, nor, luz, aristas) => caras.push({ pts, nor, fill: tono(HORMIGON, luz), op: 1, trazo: TRAZO, aristas });
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
     const c = canto[i][j]; if (!c) continue;
     const a = xs[i], b = xs[i + 1], p = ys[j], q = ys[j + 1], zi = zSup - c;
-    cara([[a, p, zSup], [b, p, zSup], [b, q, zSup], [a, q, zSup]], [0, 0, 1], 1.06);
-    cara([[a, q, zi], [b, q, zi], [b, p, zi], [a, p, zi]], [0, 0, -1], 0.72);
-    /* costados: hasta la cara inferior de la vecina (o entera si no hay vecina) */
-    const lado = (vec, pts2, nor, luz) => {
+    const W_ = cH(i - 1, j), E_ = cH(i + 1, j), S_ = cH(i, j - 1), N_ = cH(i, j + 1);
+    /* arriba: la cara de arriba es la misma en toda la losa; arista solo donde acaba */
+    cara([[a, p, zSup], [b, p, zSup], [b, q, zSup], [a, q, zSup]], [0, 0, 1], 1.06, [!S_, !E_, !N_, !W_]);
+    /* abajo: arista donde acaba o cambia el canto */
+    cara([[a, q, zi], [b, q, zi], [b, p, zi], [a, p, zi]], [0, 0, -1], 0.72, [N_ !== c, E_ !== c, S_ !== c, W_ !== c]);
+    /* costados: hasta la cara inferior de la vecina (o entera si no hay vecina). La arista vertical
+       de un extremo sobra si el costado sigue igual en la celda de al lado (sigA: el del primer punto) */
+    const lado = (vec, pts2, nor, luz, sigA, sigB) => {
       const zb = vec ? zSup - vec : zSup;
       if (zb <= zi + 1e-9) return;
-      cara(pts2(zi, zb), nor, luz);
+      cara(pts2(zi, zb), nor, luz, [true, !sigB, true, !sigA]);
     };
-    lado(cH(i - 1, j), (z0, z1) => [[a, q, z0], [a, p, z0], [a, p, z1], [a, q, z1]], [-1, 0, 0], 0.86);
-    lado(cH(i + 1, j), (z0, z1) => [[b, p, z0], [b, q, z0], [b, q, z1], [b, p, z1]], [1, 0, 0], 0.86);
-    lado(cH(i, j - 1), (z0, z1) => [[a, p, z0], [b, p, z0], [b, p, z1], [a, p, z1]], [0, -1, 0], 0.80);
-    lado(cH(i, j + 1), (z0, z1) => [[b, q, z0], [a, q, z0], [a, q, z1], [b, q, z1]], [0, 1, 0], 0.80);
+    lado(W_, (z0, z1) => [[a, q, z0], [a, p, z0], [a, p, z1], [a, q, z1]], [-1, 0, 0], 0.86,
+      cH(i, j + 1) === c && cH(i - 1, j + 1) === W_, cH(i, j - 1) === c && cH(i - 1, j - 1) === W_);
+    lado(E_, (z0, z1) => [[b, p, z0], [b, q, z0], [b, q, z1], [b, p, z1]], [1, 0, 0], 0.86,
+      cH(i, j - 1) === c && cH(i + 1, j - 1) === E_, cH(i, j + 1) === c && cH(i + 1, j + 1) === E_);
+    lado(S_, (z0, z1) => [[a, p, z0], [b, p, z0], [b, p, z1], [a, p, z1]], [0, -1, 0], 0.80,
+      cH(i - 1, j) === c && cH(i - 1, j - 1) === S_, cH(i + 1, j) === c && cH(i + 1, j - 1) === S_);
+    lado(N_, (z0, z1) => [[b, q, z0], [a, q, z0], [a, q, z1], [b, q, z1]], [0, 1, 0], 0.80,
+      cH(i + 1, j) === c && cH(i + 1, j + 1) === N_, cH(i - 1, j) === c && cH(i - 1, j + 1) === N_);
   }
   /* con planta por contorno las celdas del borde son escalonadas: la tapa exacta del contorno
      encima (un poco por encima, para que tape el escalonado) */
@@ -169,7 +179,7 @@ export function losa3D(m, R, cam = camaraLosaInicial(), terreno = 'transparente'
   const C = C0;
   const TX0 = X0 - mg, TX1 = X1 + mg, TY0 = Y0 - mg, TY1 = Y1 + mg;
   if (terreno !== 'oculto' && estratos.length) {
-    const opaco = terreno === 'opaco', op = opaco ? 1 : 0.16, orden = opaco ? 5 : 8;
+    const opaco = terreno === 'opaco', op = opaco ? 1 : OP_TERRENO, orden = opaco ? 5 : 8;
     const sx = C.o.x < cx ? -1 : 1, sy = C.o.y < cy ? -1 : 1;
     /* opaco: se retira el cuarto que da a la cámara */
     const plantas = opaco
@@ -186,7 +196,7 @@ export function losa3D(m, R, cam = camaraLosaInicial(), terreno = 'transparente'
         if (!P) return;
         mete(prismaSeccion(P, (u, v, t) => [u, t, v], y0, y1, [0, 1, 0],
           { color: CAPAS[i % CAPAS.length], orden, op, tapa: `url(#${TR[i].id})`,
-            trazo: opaco ? 'rgba(90,102,114,.2)' : 'rgba(90,102,114,.08)', trozo: Math.max(1.2, Lmax / 8) }));
+            trazo: opaco ? 'rgba(90,102,114,.2)' : TRAZO_TERRENO }));
       });
     });
     const zw = -(+((m.agua || {}).nf));
@@ -197,13 +207,19 @@ export function losa3D(m, R, cam = camaraLosaInicial(), terreno = 'transparente'
     }
   }
 
-  const rotulos = [
-    { p: [cx, Y0 - 0.15, zSup - h - 0.3], t: `Lx = ${f2(Lx)} m` },
-    { p: [X1 + 0.15, cy, zSup - h - 0.3], t: `Ly = ${f2(Ly)} m`, anc: 'start' },
-    { p: [X0 - 0.15, Y0, zSup - h / 2], t: `h = ${f2(h)} m`, anc: 'end' },
+  /* 3.20.0: cotas de verdad, a la altura de la losa y en el borde que se vea entero (con el
+     terreno opaco, solo las que deja ver el cuarto retirado) */
+  const sep = Math.max(0.6, 0.05 * Lmax), zb = zSup - h;
+  const cotas = [
+    { t: `Lx = ${f2(Lx)} m`, pos: [
+      { a: [X0, Y0, zb], b: [X1, Y0, zb], off: [0, -sep, 0] }, { a: [X0, Y1, zb], b: [X1, Y1, zb], off: [0, sep, 0] }] },
+    { t: `Ly = ${f2(Ly)} m`, pos: [
+      { a: [X1, Y0, zb], b: [X1, Y1, zb], off: [sep, 0, 0] }, { a: [X0, Y0, zb], b: [X0, Y1, zb], off: [-sep, 0, 0] }] },
+    { t: `h = ${f2(h)} m`, minPx: 14, pos: [[X0, Y0, -1, -1], [X1, Y0, 1, -1], [X1, Y1, 1, 1], [X0, Y1, -1, 1], [cx, Y0, 0, -1], [cx, Y1, 0, 1], [X0, cy, -1, 0], [X1, cy, 1, 0]]
+      .map(([x, y, ux, uy]) => ({ a: [x + ux * 0.02, y + uy * 0.02, zb], b: [x + ux * 0.02, y + uy * 0.02, zSup], off: [ux * 0.4, uy * 0.4, 0] })) },
   ];
   return escenaSVG(caras, C, {
-    zoom: cam.zoom, px: cam.px, py: cam.py, defs, rotulos,
+    zoom: cam.zoom, px: cam.px, py: cam.py, defs, cotas, ejes: EJES_PLANTA,
     titulo: 'Losa de cimentación en perspectiva' + (terreno === 'oculto' ? '' : ' con el terreno')
       + ` · cara inferior a ${f2(D)} m bajo la superficie`,
     pie: cam.informe ? '' : undefined,

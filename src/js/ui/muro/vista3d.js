@@ -11,7 +11,7 @@
    el trasdós), y a lo largo del muro, z hacia arriba con la base
    de la zapata en z = 0, como en la sección.
    ============================================================ */
-import { camaraOrbita, prismaSeccion, entreCotas, escenaSVG } from '../escena3d.js';
+import { camaraOrbita, prismaSeccion, entreCotas, escenaSVG, OP_TERRENO, TRAZO_TERRENO } from '../escena3d.js';
 import { tramaSuelo, tono, CAPAS } from '../formas.js';
 import { alturaTerreno } from '../../core/calculo.js';
 import { xIntrados } from '../../core/muro/modelo.js';
@@ -46,7 +46,7 @@ export function muro3D(m, G, cam = camaraMuroInicial(), terreno = 'transparente'
   const Xf = Math.max(1.5, 0.5 * Htot), Xr = B + Math.max(2.5, 0.9 * Htot);
   const Hs = Math.max(1.5, 0.45 * Htot) + (G.diente ? G.diente.h : 0);
   const a3 = (u, v, t) => [u, t, v], eje = [0, 1, 0];
-  const tramos = Math.max(4, Math.round(Lw / 0.9));
+  const tramos = 1;   // 3.20.0: de una pieza; el pintor común ordena bien sin trocear
   const caras = [];
   const extruir = (sec, o) => {
     for (let k = 0; k < tramos; k++) {
@@ -56,7 +56,7 @@ export function muro3D(m, G, cam = camaraMuroInicial(), terreno = 'transparente'
   };
 
   /* el hormigón */
-  extruir(contornoMuro(G), { color: HORMIGON, orden: 5, tapa: '#c9ced5', trazo: 'rgba(40,50,60,.30)', trozo: 0.8 });
+  extruir(contornoMuro(G), { color: HORMIGON, tapa: '#c9ced5', trazo: 'rgba(40,50,60,.45)' });
   const lineas = [];
 
   /* el terreno, por estratos medidos desde la coronación */
@@ -64,7 +64,7 @@ export function muro3D(m, G, cam = camaraMuroInicial(), terreno = 'transparente'
   const TR = estratos.map((s, i) => tramaSuelo(i, s.dr, 'm3d'));
   let defs = TR.map(t => t.def).join('');
   if (terreno !== 'oculto' && estratos.length) {
-    const op = terreno === 'transparente' ? 0.22 : 1, orden = terreno === 'transparente' ? 8 : 5;
+    const op = terreno === 'transparente' ? OP_TERRENO : 1, orden = 0;
     const sup = x => (x >= G.xB1 ? Htot + alturaTerreno(G.terreno, x - G.xB1) : G.yF);
     const muestras = (a, b) => {
       const n = Math.max(1, Math.ceil(Math.abs(b - a) / 0.25)), out = [];
@@ -87,7 +87,7 @@ export function muro3D(m, G, cam = camaraMuroInicial(), terreno = 'transparente'
       bloques.forEach(b => {
         const P = entreCotas(b, zBot, zTop);
         if (P) extruir(P, { color: CAPAS[i % CAPAS.length], orden, op, tapa: `url(#${TR[i].id})`,
-          trazo: terreno === 'transparente' ? 'rgba(90,102,114,.08)' : 'rgba(90,102,114,.2)', trozo: 0.9 });
+          trazo: terreno === 'transparente' ? TRAZO_TERRENO : 'rgba(90,102,114,.2)' });
       });
     });
     /* el agua: con el terreno transparente, una lámina a su nivel; opaco, su línea en la cara de corte */
@@ -103,19 +103,34 @@ export function muro3D(m, G, cam = camaraMuroInicial(), terreno = 'transparente'
     if (isFinite(nfI)) lamina(-Xf, nfI > G.hz ? xIntrados(G, nfI) : (nfI > 0 ? 0 : Xr), nfI);
   }
 
-  /* rótulos: dimensiones en la cara de corte y la sobrecarga sobre el trasdós */
-  const rotulos = [
-    { p: [B / 2, -0.02, -0.35], t: `B = ${f2(B)} m` },
-    { p: [Math.min(G.xF0, G.xF1) - 0.15, -0.02, G.hz + G.H / 2], t: `H = ${f2(G.H)} m`, anc: 'end' },
-    { p: [(G.xF1 + G.xB1) / 2, -0.02, Htot + 0.25], t: `${f2(G.tc)} m` },
+  /* 3.20.0: cotas de verdad en la cara de corte que se vea (la del principio o la del final del
+     tramo): la cadena puntera · talón y el ancho B bajo la zapata, el alzado H por delante y la
+     coronación por encima. Antes eran textos sueltos y no se sabía qué medían. */
+  const enCorte = (pa, pb, off) => [-0.02, Lw + 0.02].map(y => ({ a: [pa[0], y, pa[1]], b: [pb[0], y, pb[1]], off }));
+  const dz = Math.max(0.35, 0.09 * Htot);
+  const cotas = [
+    { t: `B = ${f2(B)} m`, pos: enCorte([0, 0], [B, 0], [0, 0, -2 * dz]), prio: 3, minPx: 40 },
+    { t: `H = ${f2(G.H)} m`, pos: enCorte([G.xF0, G.hz], [G.xF1, Htot], [-Math.max(0.5, 0.12 * Htot), 0, 0]), prio: 3 },
+    { t: `${f2(G.tc)} m`, pos: enCorte([G.xF1, Htot], [G.xB1, Htot], [0, 0, dz]), minPx: 12 },
   ];
-  if (G.Lp > 0) rotulos.push({ p: [G.Lp / 2, -0.02, G.hz + 0.25], t: `puntera ${f2(G.Lp)}`, tam: 10 });
-  if (G.Lt > 0) rotulos.push({ p: [G.xB0 + G.Lt / 2, -0.02, G.hz + 0.25], t: `talón ${f2(G.Lt)}`, tam: 10 });
+  if (G.Lp > 0) cotas.push({ t: `puntera ${f2(G.Lp)}`, pos: enCorte([0, 0], [G.Lp, 0], [0, 0, -dz]), tam: 9.5, minPx: 18 });
+  if (G.Lt > 0) cotas.push({ t: `talón ${f2(G.Lt)}`, pos: enCorte([G.xB0, 0], [B, 0], [0, 0, -dz]), tam: 9.5, minPx: 24 });
+  const rotulos = [];
   if (G.diente) rotulos.push({ p: [(G.diente.x0 + G.diente.x1) / 2, -0.02, -G.diente.h - 0.25], t: `diente ${f2(G.diente.b)} × ${f2(G.diente.h)}`, tam: 10 });
-  const q = +(m.cargas || {}).q || 0;
-  if (q > 0) rotulos.push({ p: [(B + Xr) / 2, Lw / 2, Htot + alturaTerreno(G.terreno, (B + Xr) / 2 - G.xB1) + 0.35], t: `q = ${f2(q)} kPa`, color: '#8a4b12' });
+  /* la sobrecarga: flechas sobre el trasdós, como en la pantalla */
+  const q = +(m.cargas || {}).q || 0, flechas = [];
+  if (q > 0) {
+    const zs = x => Htot + alturaTerreno(G.terreno, x - G.xB1), alto = Math.max(0.6, 0.18 * Htot), nq = 5;
+    for (let k = 0; k < nq; k++) {
+      const x = G.xB1 + 0.3 + (Xr - G.xB1 - 0.6) * (k + 0.5) / nq;
+      flechas.push({ a: [x, Lw / 2, zs(x) + alto], b: [x, Lw / 2, zs(x) + 0.02], color: '#8a4b12' });
+    }
+    const xm = G.xB1 + 0.3 + (Xr - G.xB1 - 0.6) * 0.5 / nq;
+    rotulos.push({ p: [xm, Lw / 2, zs(xm) + alto + 0.1], t: `q = ${f2(q)} kPa`, color: '#8a4b12', siempre: true });
+  }
 
   const C = camaraOrbita([B / 2, Lw / 2, Htot / 2 - Hs / 4], 3.0 * Math.max(Xr + Xf, Lw, Htot + Hs), cam.az, cam.el);
-  return escenaSVG(caras, C, { zoom: cam.zoom, px: cam.px, py: cam.py, defs, rotulos, lineas, pie: cam.informe ? '' : undefined,
+  return escenaSVG(caras, C, { zoom: cam.zoom, px: cam.px, py: cam.py, defs, rotulos, lineas, cotas, flechas, pie: cam.informe ? '' : undefined,
+    ejes: [{ v: [1, 0, 0], t: 'trasdós', color: '#8a4b12' }, { v: [0, 0, 1], t: 'z', color: '#4a5c70' }],
     titulo: `Muro en perspectiva · tramo de ${f2(Lw)} m` + (terreno === 'oculto' ? '' : ' con el terreno') });
 }
