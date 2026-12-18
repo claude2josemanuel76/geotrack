@@ -141,6 +141,7 @@ function pasoCargas(c) {
   d.style.cssText = 'display:flex;gap:18px;flex-wrap:wrap;margin-top:10px';
   casilla(d, 'Empuje activo mínimo en cohesivos (0,25·σv)', S.m.hip, 'optMin');
   casilla(d, 'Grieta de tracción rellena de agua', S.m.hip, 'optGrieta');
+  casilla(d, 'Obra provisional de corta duración (cohesivos: solo corto plazo)', S.m.hip, 'cortaDuracion');
   c.appendChild(d);
 }
 

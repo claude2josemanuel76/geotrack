@@ -927,8 +927,17 @@ export function comprobarFases(R, A, inp, estratos, conApoyos) {
    cortante con su interacción (comprobarLey, cortante.js) si se da cortante = {VRd, fAlma}; una
    altura sin equilibrio tampoco vale. Devuelve la altura, qué la limita y el alcance: la
    estabilidad global, el sifonamiento y el fondo no se comprueban aquí y no se afirman. */
+/**
+ * 3.21.0 · Las situaciones que se calculan. Con estratos cohesivos, corto plazo (sin drenaje, cu)
+ * y largo plazo (drenado); sin ellos, solo la drenada. Si el redactor declara la obra provisional
+ * de corta duración (hip.cortaDuracion), con cohesivos se calcula solo el corto plazo: es una
+ * decisión suya, que la nota de cálculo deja escrita y que debe justificar (duración de la obra
+ * frente a la consolidación del terreno). Sin cohesivos la opción no cambia nada.
+ */
+export const fasesCalculo = (hayCoh, inp) => (hayCoh ? (inp && inp.cortaDuracion ? ['CP'] : ['CP', 'LP']) : ['LP']);
+
 export function alturaMaxima(inp, estratos, Mcap, hayCoh, EI = 2.1 * 20000, cortante = null) {
-  const fases = hayCoh ? ['CP', 'LP'] : ['LP'];
+  const fases = fasesCalculo(hayCoh, inp);
   const falla = H => {
     const i2 = { ...inp, H, Dmax: Math.max(25, 5 * H),
       apoyos: inp.apoyos.filter(a => a.z < H * 0.95) };
@@ -1787,6 +1796,7 @@ function calcularUna(m, opciones = {}) {
     conSif: !m.agua.sinAgua && m.agua.sif !== false,
     FS: 1.5, gM: +m.acero.gM, fyT: +m.acero.fyT, fyC: +m.acero.fyC,
     alfa: +m.hip.alfa, optMin: !!m.hip.optMin, optGrieta: !!m.hip.optGrieta,
+    cortaDuracion: !!m.hip.cortaDuracion,              // 3.21.0: obra provisional de corta duración
     sMaxAdm: +m.acero.sMax,
     familia: m.acero.elemento === 'perfil' ? 'perfil' : 'carril',
     apoyos: (m.geom.apoyos || []).map(a => ({ z: +a.z, tipo: a.tipo, k: +a.k || 1e6 }))
@@ -1819,7 +1829,7 @@ function calcularUna(m, opciones = {}) {
   inp.gT = estratos.length ? +estratos[0].g || 0 : 0;
   const sadmT = inp.fyT / inp.gM, sadmC = inp.fyC / inp.gM;
   const hayCoh = estratos.some(s => s.dr === 'coh' && s.cu > 0);
-  const fases = hayCoh ? ['CP', 'LP'] : ['LP'];
+  const fases = fasesCalculo(hayCoh, inp);
   const A = fases.map(f => analizarFase(inp, estratos, f, sadmT, sadmC));
   const val = A.filter(a => a.ok);
   let gob = null;
@@ -1855,6 +1865,18 @@ function calcularUna(m, opciones = {}) {
 
   const R = { modelo: m, inp, estratos, estratosCar: m.estratos, A, gob,
               sadmT, sadmC, hayCoh, EX, avisos: [...coeficientesPantalla(m.normativa).avisos, ...avisosSustitucion(EX.sustituciones)] };   // GT-02, GT-17
+  /* 3.21.0 · obra provisional de corta duración: qué se ha dejado de comprobar */
+  R.soloCortoPlazo = !!inp.cortaDuracion && hayCoh;
+  if (R.soloCortoPlazo) {
+    R.avisos.push('Obra provisional de corta duración: con estratos cohesivos solo se calcula el corto plazo '
+      + '(sin drenaje, con cu); el largo plazo (drenado) no se comprueba. Es válido mientras la excavación esté '
+      + 'abierta menos tiempo del que tarda el terreno en consolidar; el redactor debe justificarlo.'
+      + (estratos.some(s => s.dr !== 'coh')
+        ? ' Los estratos granulares drenan al momento y se calculan en efectivas igualmente.' : ''));
+  } else if (inp.cortaDuracion) {
+    R.avisos.push('Obra provisional de corta duración: no hay estratos cohesivos, así que solo existe la situación '
+      + 'drenada y la opción no cambia el cálculo.');
+  }
   const T = inp.terreno;
   if (T.forma !== 'horizontal' && T.beta > 0) {
     const flojos = estratos.filter(s => s.phi > 0 && s.phi <= T.beta);

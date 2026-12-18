@@ -55,7 +55,8 @@ export function modeloPorDefecto() {
              perfil:null, carril:null, perfilH:null, soloSBH:true,
              /* elegir el perfil también por el desplazamiento en cabeza (servicio) */
              porDesp:false },
-    hip: { alfa:0.5, optMin:true, optGrieta:false },
+    /* cortaDuracion (3.21.0): obra provisional de corta duración, con cohesivos solo corto plazo */
+    hip: { alfa:0.5, optMin:true, optGrieta:false, cortaDuracion:false },
     /* Tirantes: lo que no sale del cálculo de la pantalla y hay que decidir
        en obra. tau nulo = se deduce del estrato que atraviesa el bulbo. */
     anclaje: { beta:25, sh:2.5, dp:150, tau:null, situacion:'provisional', libreMin:5.0 },   // GT-09: gA sale de la situación

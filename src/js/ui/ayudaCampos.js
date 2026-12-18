@@ -81,6 +81,7 @@ const HINCA = {
   'Sobrecarga uniforme q (kPa)': 'Carga repartida detrás de la pantalla: tráfico, acopios, edificios ligeros. Aumenta el empuje en toda la altura.',
   'Empuje activo mínimo en cohesivos (0,25·σv)': 'Impide que un suelo con cohesión dé un empuje casi nulo: el empuje activo no baja de 0,25 veces la tensión vertical.',
   'Grieta de tracción rellena de agua': 'En cohesivos, supone la grieta de la parte alta llena de agua, que empuja (más desfavorable).',
+  'Obra provisional de corta duración (cohesivos: solo corto plazo)': 'Con estratos cohesivos solo se calcula el corto plazo (sin drenaje, con cu) y no el largo plazo drenado. Vale si la excavación va a estar abierta menos tiempo del que tarda el terreno en consolidar; hay que justificarlo. La nota de cálculo lo dice.',
   'Hay viga de atado repartiendo la reacción entre apoyos': 'Una viga horizontal que reparte la reacción de los apoyos discretos (codales, tirantes) a lo largo de la pantalla. Se comprueba a flexión.',
   'Límite elástico fy (MPa)': 'Límite elástico del acero de ese elemento: 275 para S275, 355 para S355. Con él se comprueba su resistencia.',
   'Perfil de la viga': 'Perfil de la viga (de atado o de coronación). Con «automático» el programa elige el más ligero que cumple.',

@@ -332,7 +332,12 @@ function resultados(R, m) {
 
   let s = `<h2>Resultados del análisis</h2>`;
   s += `<p class="nota">Fase determinante: ${R.gob.fase === 'CP'
-    ? 'corto plazo (tensiones totales, cu)' : 'largo plazo (tensiones efectivas, φ′ y c′)'}.</p>`;
+    ? 'corto plazo (tensiones totales, cu)' : 'largo plazo (tensiones efectivas, φ′ y c′)'}.`
+     /* 3.21.0 */
+     + (R.soloCortoPlazo ? ' Se considera solo la situación a corto plazo por tratarse de una obra provisional de '
+       + 'corta duración: el largo plazo (drenado) no se ha comprobado. Corresponde al redactor justificar que la '
+       + 'excavación permanece abierta menos tiempo del que tarda el terreno cohesivo en consolidar.' : '')
+     + `</p>`;
 
   s += `<h3>${R.verif && !R.alargada && !R.porEnfoque1 ? 'Solución verificada' : 'Solución adoptada'}</h3>`;
   if (R.alargada) s += `<p class="nota">${esc(explicaAlargada(R.alargada, R.EX))}</p>`;
