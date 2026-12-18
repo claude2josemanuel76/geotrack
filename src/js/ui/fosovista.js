@@ -433,8 +433,13 @@ export function vistaFoso3D(R, m, cam) {
   const yC = sy < 0 ? 0 : L, yP = sy < 0 ? L : 0, yF = sy < 0 ? L + ap : -ap;
   const quad = (x1, x2, y1, y2, z) => [[x1, y1, z], [x2, y1, z], [x2, y2, z], [x1, y2, z]];
 
-  /* 1 · superficie del terreno retenido, desde la cara de fuera del acero */
-  const sol = 0.06;
+  /* 1 · superficie del terreno retenido, desde la cara de fuera del acero.
+     3.20.3 · con carriles el terreno empieza detrás de ellos (el patín contra el terreno): los
+     carriles quedan por delante, enteros, y no embebidos a medio canto. */
+  const conCarriles = P.elemento === 'carril' && P.mejorCarril;
+  const hCar = conCarriles ? (P.mejorCarril.c.h || 160) / 1000 : 0;
+  const sol = conCarriles ? -hCar : 0.06;              // retranqueo hacia fuera (−) o solape (+)
+  const ret = conCarriles ? hCar : 0;                  // los cortes, también desde detrás del carril
   add(quad(xP + sol * sx, xF, yC, yF, 0), rell(0), [0, 0, 1]);
   add(quad(xC, xP + sol * sx, yP + sol * sy, yF, 0), rell(0), [0, 0, 1]);
 
@@ -448,8 +453,8 @@ export function vistaFoso3D(R, m, cam) {
     ac += +Lx.e || 0;
     const z2 = -Math.min(ac, Zvis);
     if (-z1 >= Zvis) return;
-    add(plX(yP, yF, z1, z2), rell(i), nx);
-    add(plY(xP, xF, z1, z2), rell(i), ny);
+    add(plX(yP - ret * sy, yF, z1, z2), rell(i), nx);
+    add(plY(xP - ret * sx, xF, z1, z2), rell(i), ny);
     const za = Math.min(z1, -H), zc = z2;
     if (za > zc) {
       add(plX(0, L, za, zc), rell(i), nx);
@@ -473,13 +478,14 @@ export function vistaFoso3D(R, m, cam) {
     prisma(pol, 0, -Zvis, ACERO, 0, corte ? OP_DELANTE : 1, corte ? 'rgba(40,56,70,.22)' : 'rgba(0,0,0,.34)')
       .forEach(c => { if (corte) c.noTapa = true; caras.push(c); });
   };
-  const conCarriles = P.elemento === 'carril' && P.mejorCarril;
   lados.forEach(lado => {
     const a = aceroEnLado(lado, P);
     hEl = a.h;
-    /* entre carriles no se entiba: detrás de los vanos hay terreno */
+    /* entre carriles no se entiba: detrás de los vanos hay terreno. 3.20.3 · su cara va por
+       detrás de los carriles (antes a medio canto, con los carriles metidos en ella) y llega
+       hasta la esquina de fuera, donde se encuentra con la del lado vecino */
     if (conCarriles && !lado.corte) {
-      const q1 = enLado(lado, 0, a.h / 2), q2 = enLado(lado, lado.lg, a.h / 2);
+      const q1 = enLado(lado, -a.h, a.h), q2 = enLado(lado, lado.lg + a.h, a.h);
       let az2 = 0;
       estratos.forEach((Lx, i) => {
         const z1 = -az2, z2 = -Math.min(az2 + (+Lx.e || 0), H);
@@ -491,7 +497,22 @@ export function vistaFoso3D(R, m, cam) {
     }
     a.piezas.forEach(pol => hincar(pol, lado.corte));
   });
-  esquinasDe(B, L, hEl, sx, sy).forEach(e => hincar(e.pol, e.corte));
+  /* 3.20.3 · con carriles, en cada esquina un carril de verdad (como en la medición), en el
+     cuadro de esquina y orientado como los de los lados largos, con el patín contra su terreno:
+     la viga de coronación de esos lados va corrida hasta él y apoya en su cabeza. Antes era un
+     bloque macizo del canto del carril. */
+  if (conCarriles) {
+    const secC = seccionElemento(P.mejorCarril.c).pts;
+    const largosEnX = B >= L;                          // los lados largos van en x (y = 0, y = L)
+    esquinasDe(B, L, hEl, sx, sy).forEach(e => {
+      const pol = secC.map(([u, w]) => largosEnX
+        ? [e.c[0] + e.sx * hEl / 2 + u, e.c[1] + e.sy * (hEl / 2 - w)]
+        : [e.c[0] + e.sx * (hEl / 2 - w), e.c[1] + e.sy * hEl / 2 + u]);
+      hincar(pol, e.corte);
+    });
+  } else {
+    esquinasDe(B, L, hEl, sx, sy).forEach(e => hincar(e.pol, e.corte));
+  }
 
   /* 5 · anillos y codales, nivel a nivel.
      La viga va con el ALMA HORIZONTAL (flecta en planta, sobre su eje fuerte), por dentro del
@@ -544,7 +565,10 @@ export function vistaFoso3D(R, m, cam) {
       /* corridos: los dos lados largos (en un foso cuadrado, los de y = 0 e y = L) */
       const largo = lado => (B >= L ? Math.abs(lado.t[0]) > 0.5 : Math.abs(lado.t[1]) > 0.5);
       lados.forEach(lado => {
-        const [u0, u1] = largo(lado) ? [0, lado.lg] : [sec.h, lado.lg - sec.h];
+        /* 3.20.3 · con carriles, la de los lados largos sigue hasta el carril de esquina, que
+           está fuera de la luz libre, para apoyar en él */
+        const [u0, u1] = largo(lado) ? (conCarriles ? [-hEl, lado.lg + hEl] : [0, lado.lg])
+          : [sec.h, lado.lg - sec.h];
         seccionesPerfil(vg.viga).piezas.forEach(pz => barra(pz, enLado(lado, u0, 0), enLado(lado, u1, 0), lado.n, -zN, -sec.h, VIGA, 0, 1, 'rgba(70,24,16,.5)')
           .forEach(c => caras.push(c)));
       });

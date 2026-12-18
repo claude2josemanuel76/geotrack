@@ -270,7 +270,8 @@ export function prepararEscena(caras, lineas, ojo) {
 }
 
 /** ¿Tapa algo opaco el punto p visto desde el ojo? (rayo contra las caras que miran al ojo) */
-export function tapado(E, p, opMin = 0.6) {
+/* 3.20.3: umbral 0,7 (antes 0,6): el terreno transparente pasa a 0,62 y no debe ocultar rótulos ni cotas */
+export function tapado(E, p, opMin = 0.7) {
   const o = E.ojo, dir = resta(p, o);
   for (const v of E.visibles) {
     const c = v.c;

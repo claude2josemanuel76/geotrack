@@ -166,7 +166,7 @@ export const PICADO_LIBRE = [-0.26, 1.50];
 
 /* 3.20.0: el terreno transparente, igual en todas las perspectivas: lo bastante para leer los
    estratos y lo bastante poco para ver lo que hay dentro */
-export const OP_TERRENO = 0.48;   // 3.20.1: algo menos transparente (antes 0,34)
+export const OP_TERRENO = 0.62;   // 3.20.3: menos transparente (0,34 en 3.20.0; 0,48 en 3.20.1)
 export const TRAZO_TERRENO = 'rgba(90,102,114,.32)';
 /* ejes de la brújula de las cimentaciones (x, y en planta; z arriba) */
 export const EJES_PLANTA = [{ v: [1, 0, 0], t: 'x', color: '#8a4b12' }, { v: [0, 1, 0], t: 'y', color: '#2f5f96' }, { v: [0, 0, 1], t: 'z', color: '#4a5c70' }];

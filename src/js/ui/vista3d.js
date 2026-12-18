@@ -25,7 +25,7 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', 
 const ACERO = '#53687A';
 const OPACO = 0.9;
 /* 3.20.0: el terreno transparente, igual que en muros, zapatas y losas (escena3d.OP_TERRENO) */
-const OP_TERRENO = 0.48;   // 3.20.1: algo menos transparente (antes 0,34)
+const OP_TERRENO = 0.62;   // 3.20.3: menos transparente (0,34 en 3.20.0; 0,48 en 3.20.1)
 
 /**
  * Barra de sección circular (ocho caras) de a a b: el tendón y el bulbo de los tirantes.
@@ -318,7 +318,7 @@ export function vista3D(R, cam = {}) {
   const yPlano = conTalud ? yT + 0.002 : Yd;
   const borde = coronacion
     ? [...coronacion.map(([u, v]) => [u, v, 0]), [B, yPlano, 0], [0, yPlano, 0]]
-    : [[0, yI, 0], [B, yI, 0], [B, yPlano, 0], [0, yPlano, 0]];
+    : [[0, yT, 0], [B, yT, 0], [B, yPlano, 0], [0, yPlano, 0]];   // 3.20.3: desde el patín, detrás del carril
   add(borde, relleno(0), 0, [0, 0, 1], OPACO);
   if (conTalud) {
     const N = 40, ys = Array.from({ length: N + 1 }, (_, k) => yPlano + (Yd - yPlano) * k / N);
@@ -345,7 +345,7 @@ export function vista3D(R, cam = {}) {
   /* Borde cercano del bloque en el plano de corte. Tiene que coincidir con el
      de la superficie: si la cara de corte arrancaba más atrás, entre las dos
      quedaba una franja vacía que se veía como una banda blanca en el lateral. */
-  const yCorte = coronacion ? coronacion[0][1] : yI;
+  const yCorte = coronacion ? coronacion[0][1] : yT;   // 3.20.3: con carriles, detrás de ellos
 
   /* --- 2 · cara de corte en x = 0 --- */
   let ac = 0;
@@ -387,7 +387,9 @@ export function vista3D(R, cam = {}) {
     estratos.forEach((L, i) => {
       const z1 = -za, z2 = -Math.min(za + L.e, H); za += L.e;
       if (-z1 >= H) return;
-      add([[0, yI, z1], [B, yI, z1], [B, yI, z2], [0, yI, z2]],
+      /* 3.20.3: la cara del terreno, en el plano de los patines, por detrás de los carriles;
+         antes iba en la cara de excavación y los carriles quedaban metidos en el terreno */
+      add([[0, yT, z1], [B, yT, z1], [B, yT, z2], [0, yT, z2]],
           relleno(i), 3, [0, -1, 0], OPACO);
     });
   }
